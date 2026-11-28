@@ -14,7 +14,7 @@ public class CategoryLimitCalculatorTests
 
     private static CategoryLimitCalculator Calculator(params AppRule[] rules) => new(CategoryDefaults.Limits, rules);
 
-    private static CategoryResolution Resolve(string exe, params AppRule[] rules) => new CategoryResolver(rules).Resolve(exe);
+    private static CategoryResolution Resolve(string exe, params AppRule[] rules) => new CategoryResolver(rules, TestFolders.WindowsApps).Resolve(exe);
 
     private static readonly Dictionary<AppCategory, int> NoUsage = new();
 

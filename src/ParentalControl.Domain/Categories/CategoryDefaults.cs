@@ -106,6 +106,40 @@ public static class CategoryDefaults
         return new BlockedBrowserSeedPlan(insert, block);
     }
 
+    /// <summary>
+    /// The Package Family Names of the default Package Rules and their categories (store-package-rules, design D5).
+    /// Windows 11 ships these inbox apps as Store packages below WindowsApps, so the Windows folder rule does not cover
+    /// them. Microsoft Store (it installs games), Xbox, the video apps and the games get no default rule.
+    /// </summary>
+    public static IReadOnlyList<(string FamilyName, AppCategory Category)> Packages { get; } =
+    [
+        ("Microsoft.WindowsNotepad_8wekyb3d8bbwe", AppCategory.System),                // Notepad.exe
+        ("Microsoft.WindowsTerminal_8wekyb3d8bbwe", AppCategory.System),               // WindowsTerminal.exe
+        ("MicrosoftWindows.Client.WebExperience_cw5n1h2txyewy", AppCategory.System),   // WidgetBoard.exe (Widgets board)
+        ("Microsoft.WindowsCalculator_8wekyb3d8bbwe", AppCategory.System),             // CalculatorApp.exe
+        ("Microsoft.ScreenSketch_8wekyb3d8bbwe", AppCategory.System),                  // SnippingTool.exe
+        ("Microsoft.WindowsAlarms_8wekyb3d8bbwe", AppCategory.System),                 // Time.exe (Clock)
+        ("Microsoft.Paint_8wekyb3d8bbwe", AppCategory.Creative),                       // mspaint.exe
+    ];
+
+    /// <summary>The default Package Rules, without ids (Id = 0), no App Limit and no block.</summary>
+    public static IReadOnlyList<AppRule> PackageRules() =>
+        Packages.Select(p => new AppRule(0, RuleMatchType.Package, p.FamilyName, p.Category)).ToList();
+
+    /// <summary>
+    /// The one-time seed of the default Package Rules on a database with <paramref name="existing"/> rules: each default
+    /// rule without an existing Package Rule of the same family name (letter case ignored). It never changes an
+    /// existing rule, so a category that the parent set stays.
+    /// </summary>
+    public static IReadOnlyList<AppRule> PlanPackageSeed(IEnumerable<AppRule> existing)
+    {
+        var present = new HashSet<string>(
+            existing.Where(r => r.MatchType == RuleMatchType.Package)
+                .Select(r => AppRule.NormalizePattern(RuleMatchType.Package, r.Pattern) ?? r.Pattern),
+            StringComparer.OrdinalIgnoreCase);
+        return PackageRules().Where(r => !present.Contains(r.Pattern)).ToList();
+    }
+
     /// <summary>The drive root of a folder, for example "C:" for "C:\Windows".</summary>
     private static string SystemDrive(string folder)
     {

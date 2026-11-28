@@ -30,7 +30,7 @@ public class BlockedSuspensionPlannerTests
     /// <summary>The verdict as the enforcer builds it.</summary>
     private static Func<int, string, ExeVerdict> Verdict(List<AppRule> rules, int unknownUsed = 0)
     {
-        var resolver = new CategoryResolver(rules);
+        var resolver = new CategoryResolver(rules, TestFolders.WindowsApps);
         var day = new CategoryLimitCalculator(CategoryDefaults.Limits, rules)
             .Evaluate(Tuesday, new Dictionary<AppCategory, int> { [AppCategory.Unknown] = unknownUsed }, 0);
         return (_, path) =>

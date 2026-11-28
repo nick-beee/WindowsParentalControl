@@ -75,6 +75,8 @@ public sealed class ServiceStartup
                 _sink.Attach(fileLogger);
                 _attachedLogsDirectory = DatabaseManager.LogsDirectory;
             }
+            // store-package-rules, design D2: a Package Rule matches only an exe below this folder.
+            Logger.Information("Package Rules use the WindowsApps folder {Folder}", CategoryRepository.LocalWindowsAppsFolder());
             return null;
         }
         catch (Exception ex)

@@ -8,6 +8,7 @@ public static class CategoryRepository
 {
     public const string KeyCategoriesSeeded = "categories_seeded";
     public const string KeyBlockedDefaultsSeeded = "blocked_defaults_seeded";
+    public const string KeyPackageDefaultsSeeded = "package_defaults_seeded";
 
     public static Dictionary<AppCategory, DailyLimit> GetLimits()
     {
@@ -182,6 +183,66 @@ public static class CategoryRepository
         CategoryConfigCache.Invalidate();
     }
 
+    /// <summary>
+    /// While the setting <see cref="KeyPackageDefaultsSeeded"/> is absent, it writes each default Package Rule that has
+    /// no Package Rule of the same family name, then sets the key (store-package-rules, design D5). All in one
+    /// transaction. It never changes an existing rule. Thus a default rule that the parent deletes stays deleted.
+    /// </summary>
+    internal static void SeedPackageRulesIfNeeded(SqliteConnection connection)
+    {
+        using var transaction = connection.BeginTransaction();
+
+        using (var check = connection.CreateCommand())
+        {
+            check.Transaction = transaction;
+            check.CommandText = "SELECT COUNT(*) FROM app_settings WHERE key = @key";
+            check.Parameters.AddWithValue("@key", KeyPackageDefaultsSeeded);
+            if (Convert.ToInt32(check.ExecuteScalar()) > 0)
+                return; // the transaction rolls back on dispose; it wrote nothing
+        }
+
+        var existing = new List<AppRule>();
+        using (var read = connection.CreateCommand())
+        {
+            read.Transaction = transaction;
+            read.CommandText = "SELECT id, pattern, category FROM app_rules WHERE match_type = 'package'";
+            using var reader = read.ExecuteReader();
+            while (reader.Read())
+            {
+                if (!AppCategories.TryParse(reader.GetString(2), out var category))
+                    category = AppCategory.Unknown;
+                existing.Add(new AppRule(reader.GetInt64(0), RuleMatchType.Package, reader.GetString(1), category));
+            }
+        }
+
+        var now = DateTime.UtcNow.ToString("o");
+        foreach (var rule in CategoryDefaults.PlanPackageSeed(existing))
+        {
+            using var insert = connection.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = """
+                INSERT OR IGNORE INTO app_rules (match_type, pattern, category, weekday_minutes, weekend_minutes, is_default, created_at, is_blocked)
+                VALUES ('package', @pattern, @category, NULL, NULL, 1, @now, 0)
+                """;
+            insert.Parameters.AddWithValue("@pattern", rule.Pattern);
+            insert.Parameters.AddWithValue("@category", rule.Category.ToString());
+            insert.Parameters.AddWithValue("@now", now);
+            insert.ExecuteNonQuery();
+        }
+
+        using (var mark = connection.CreateCommand())
+        {
+            mark.Transaction = transaction;
+            mark.CommandText = "INSERT INTO app_settings (key, value) VALUES (@key, @value)";
+            mark.Parameters.AddWithValue("@key", KeyPackageDefaultsSeeded);
+            mark.Parameters.AddWithValue("@value", DateTime.UtcNow.ToString("o"));
+            mark.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        CategoryConfigCache.Invalidate();
+    }
+
     private static readonly Lazy<ProtectedPrograms> LocalProtected = new(() =>
     {
         // The install folder of the installer, and the folder of this program. The service, the agent and the
@@ -202,6 +263,14 @@ public static class CategoryRepository
 
     /// <summary>The programs of this computer that a block never closes or suspends.</summary>
     public static ProtectedPrograms LocalProtectedPrograms() => LocalProtected.Value;
+
+    /// <summary>
+    /// The real WindowsApps folder of this computer: the Program Files known folder (<c>SHGetKnownFolderPath</c> with
+    /// <c>FOLDERID_ProgramFiles</c>) plus <c>\WindowsApps</c>. A Package Rule matches only an exe below it
+    /// (store-package-rules, design D2). The service runs as a 64-bit process, so the value is <c>C:\Program Files</c>.
+    /// </summary>
+    public static string LocalWindowsAppsFolder() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
 
     /// <summary>The folders of this computer for the default rules.</summary>
     internal static DefaultRuleFolders LocalDefaultRuleFolders()

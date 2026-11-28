@@ -26,7 +26,12 @@ The system SHALL count Category Usage per Restricted User, App Category and day 
 - **THEN** no Category Usage increases
 
 #### Scenario: Store app
-- **WHEN** the Windows Calculator from the Microsoft Store is the Foreground Window
+- **WHEN** the Windows Calculator from the Microsoft Store is the Foreground Window and the default Package Rule for Calculator exists
+- **THEN** the only process of the sample is `CalculatorApp.exe` in `C:\Program Files\WindowsApps`, and it is in System
+- **AND** no Category Usage increases
+
+#### Scenario: Store app without a rule
+- **WHEN** the parent deleted the default Package Rule for Calculator and the Windows Calculator is the Foreground Window
 - **THEN** the only counted process is `CalculatorApp.exe` in `C:\Program Files\WindowsApps`, and its time counts in Unknown
 
 #### Scenario: False Study samples from the child

@@ -1898,6 +1898,9 @@ Console.WriteLine("✅ Lock Deferral in the tracker Passed.");
 
 BlockedProgramChecks.RunData();
 
+// store-package-rules, task 2.5: the rebuild of app_rules, the seed of the default Package Rules, the repository.
+StorePackageRuleChecks.Run();
+
 // harden-clock-and-disk: the write switch, the usage ledger, the Control Time Zone.
 ClockAndStorageChecks.Run(user);
 

@@ -128,6 +128,52 @@ describe('CategoriesPanel', () => {
     expect(screen.getByLabelText(t.newRuleBlocked)).not.toBeChecked()
   })
 
+  // store-package-rules, design D8: a Package Rule shows as a Store app and has no block switch.
+  const widgets = 'MicrosoftWindows.Client.WebExperience_cw5n1h2txyewy'
+
+  it('shows a Package Rule as a Store app without a block switch', () => {
+    mockFetch({})
+    renderPanel()
+    const row = screen.getByText(widgets).closest('tr')!
+    expect(within(row).getByText(t.matchPackage)).toBeInTheDocument()
+    expect(within(row).queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: t.blockRule(widgets) })).toBeNull()
+  })
+
+  it('changes the category of a Package Rule with its match type', async () => {
+    const calls = mockFetch({ 'PUT /api/admin/app-rules/6': { success: true } })
+    renderPanel()
+    await userEvent.selectOptions(screen.getByLabelText(`${t.colCategory}: ${widgets}`), 'Unknown')
+    await userEvent.click(screen.getByRole('button', { name: t.saveRule(widgets) }))
+    expect(last(calls, 'PUT /api/admin/app-rules/6')?.body).toEqual({
+      matchType: 'package',
+      pattern: widgets,
+      category: 'Unknown',
+      weekdayMinutes: null,
+      weekendMinutes: null,
+    })
+  })
+
+  it('adds a Package Rule, and the block box is off for it', async () => {
+    const calls = mockFetch({ 'POST /api/admin/app-rules': { success: true, id: 10 } })
+    renderPanel()
+    await userEvent.click(screen.getByLabelText(t.newRuleBlocked))
+    await userEvent.selectOptions(screen.getByLabelText(t.colType), 'package')
+    expect(screen.getByLabelText(t.newRuleBlocked)).toBeDisabled()
+    expect(screen.getByLabelText(t.newRuleBlocked)).not.toBeChecked()
+    expect(screen.getByLabelText(t.colPattern)).toHaveAttribute('placeholder', t.packagePlaceholder)
+    await userEvent.type(screen.getByLabelText(t.colPattern), 'Microsoft.MinecraftUWP_8wekyb3d8bbwe')
+    await userEvent.click(screen.getByRole('button', { name: /Regel hinzufügen/ }))
+    expect(last(calls, 'POST /api/admin/app-rules')?.body).toEqual({
+      matchType: 'package',
+      pattern: 'Microsoft.MinecraftUWP_8wekyb3d8bbwe',
+      category: 'Games',
+      weekdayMinutes: null,
+      weekendMinutes: null,
+      blocked: false,
+    })
+  })
+
   it('deletes a rule after the confirmation', async () => {
     const calls = mockFetch({ 'DELETE /api/admin/app-rules/3': { success: true } })
     vi.spyOn(window, 'confirm').mockReturnValue(true)

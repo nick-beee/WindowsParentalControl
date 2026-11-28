@@ -76,6 +76,17 @@ function LimitRow({ row, usage, reload }: { row: CategoryLimitRow; usage: string
   )
 }
 
+function matchLabel(matchType: RuleMatchType): string {
+  switch (matchType) {
+    case 'file':
+      return t.matchFile
+    case 'folder':
+      return t.matchFolder
+    case 'package':
+      return t.matchPackage
+  }
+}
+
 function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () => Promise<void>; reloadDashboard: () => void }) {
   const notify = useNotify()
   const [category, setCategory] = useState<Category>(rule.category)
@@ -133,23 +144,30 @@ function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () 
   return (
     <tr>
       <td>
-        {rule.matchType === 'file' ? t.matchFile : t.matchFolder} {rule.isDefault && <small>{t.defaultRule}</small>}
+        {matchLabel(rule.matchType)} {rule.isDefault && <small>{t.defaultRule}</small>}
       </td>
       <td>
         <code>{rule.pattern}</code>{' '}
         {rule.defaultBrowser && <span className="badge badge-neutral">🌐 {t.defaultBrowserBadge}</span>}
       </td>
       <td>
-        <label className="check">
-          <input
-            type="checkbox"
-            aria-label={t.blockRule(rule.pattern)}
-            checked={rule.blocked}
-            disabled={blockPending}
-            onChange={(e) => void setBlocked(e.target.checked)}
-          />
-          {rule.blocked && <span className="badge badge-declined">{t.blockedBadge}</span>}
-        </label>
+        {/* A Package Rule never has a block (store-package-rules, design D6): no switch. */}
+        {rule.matchType === 'package' ? (
+          <span className="muted" title={t.packageNoBlock}>
+            –
+          </span>
+        ) : (
+          <label className="check">
+            <input
+              type="checkbox"
+              aria-label={t.blockRule(rule.pattern)}
+              checked={rule.blocked}
+              disabled={blockPending}
+              onChange={(e) => void setBlocked(e.target.checked)}
+            />
+            {rule.blocked && <span className="badge badge-declined">{t.blockedBadge}</span>}
+          </label>
+        )}
       </td>
       <td>
         <CategorySelect value={category} onChange={(c) => c && setCategory(c)} label={`${t.colCategory}: ${rule.pattern}`} />
@@ -198,6 +216,7 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
   const [weekday, setWeekday] = useState('')
   const [weekend, setWeekend] = useState('')
   const [blocked, setBlocked] = useState(false)
+  const isPackage = matchType === 'package'
 
   async function add() {
     try {
@@ -207,7 +226,7 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
         category,
         weekdayMinutes: minutesOrNull(weekday),
         weekendMinutes: minutesOrNull(weekend),
-        blocked,
+        blocked: isPackage ? false : blocked,
       })
       setPattern('')
       setWeekday('')
@@ -225,13 +244,20 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
       <select className="input input-sm" aria-label={t.colType} value={matchType} onChange={(e) => setMatchType(e.target.value as RuleMatchType)}>
         <option value="file">{t.matchFile}</option>
         <option value="folder">{t.matchFolder}</option>
+        <option value="package">{t.matchPackage}</option>
       </select>
-      <input className="input input-sm input-wide" aria-label={t.colPattern} placeholder={t.patternPlaceholder} value={pattern} onChange={(e) => setPattern(e.target.value)} />
+      <input
+        className="input input-sm input-wide"
+        aria-label={t.colPattern}
+        placeholder={isPackage ? t.packagePlaceholder : t.patternPlaceholder}
+        value={pattern}
+        onChange={(e) => setPattern(e.target.value)}
+      />
       <CategorySelect value={category} onChange={(c) => c && setCategory(c)} label={t.colCategory} />
       <input className="input input-sm" type="number" min={0} max={1440} aria-label={t.appLimitWeekdayPlaceholder} placeholder={t.appLimitWeekdayPlaceholder} value={weekday} onChange={(e) => setWeekday(e.target.value)} />
       <input className="input input-sm" type="number" min={0} max={1440} aria-label={t.appLimitWeekendPlaceholder} placeholder={t.appLimitWeekendPlaceholder} value={weekend} onChange={(e) => setWeekend(e.target.value)} />
-      <label className="check">
-        <input type="checkbox" checked={blocked} onChange={(e) => setBlocked(e.target.checked)} />
+      <label className="check" title={isPackage ? t.packageNoBlock : undefined}>
+        <input type="checkbox" checked={blocked && !isPackage} disabled={isPackage} onChange={(e) => setBlocked(e.target.checked)} />
         <span>{t.newRuleBlocked}</span>
       </label>
       <button type="button" className="btn btn-primary" onClick={() => void add()}>

@@ -69,6 +69,8 @@ export const rules: AppRule[] = [
   { id: 3, matchType: 'file', pattern: 'Minecraft.exe', category: 'Games', weekdayMinutes: 90, weekendMinutes: null, isDefault: false, blocked: false, defaultBrowser: false },
   { id: 4, matchType: 'file', pattern: 'chrome.exe', category: 'Unknown', weekdayMinutes: null, weekendMinutes: null, isDefault: true, blocked: true, defaultBrowser: true },
   { id: 5, matchType: 'file', pattern: 'explorer.exe', category: 'System', weekdayMinutes: null, weekendMinutes: null, isDefault: true, blocked: false, defaultBrowser: false },
+  // A default Package Rule (store-package-rules).
+  { id: 6, matchType: 'package', pattern: 'MicrosoftWindows.Client.WebExperience_cw5n1h2txyewy', category: 'System', weekdayMinutes: null, weekendMinutes: null, isDefault: true, blocked: false, defaultBrowser: false },
 ]
 
 export const schedule: Schedule = {

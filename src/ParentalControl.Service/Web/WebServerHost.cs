@@ -1598,7 +1598,13 @@ public sealed class WebServerHost : BackgroundService
                 rules = AppRuleRepository.GetAllRows().Select(r => new
                 {
                     id = r.Rule.Id,
-                    matchType = r.Rule.MatchType == RuleMatchType.File ? "file" : "folder",
+                    matchType = r.Rule.MatchType switch
+                    {
+                        RuleMatchType.File => "file",
+                        RuleMatchType.Folder => "folder",
+                        RuleMatchType.Package => "package",
+                        _ => throw new InvalidOperationException($"Unknown match type {r.Rule.MatchType}."),
+                    },
                     pattern = r.Rule.Pattern,
                     category = r.Rule.Category.ToString(),
                     weekdayMinutes = r.Rule.AppLimit?.WeekdayMinutes,
@@ -1799,9 +1805,15 @@ public sealed class WebServerHost : BackgroundService
         catch (JsonException) { return (null, "Invalid JSON."); }
 
         var typeText = root.TryGetProperty("matchType", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
-        RuleMatchType? matchType = typeText?.ToLowerInvariant() switch { "file" => RuleMatchType.File, "folder" => RuleMatchType.Folder, _ => null };
+        RuleMatchType? matchType = typeText?.ToLowerInvariant() switch
+        {
+            "file" => RuleMatchType.File,
+            "folder" => RuleMatchType.Folder,
+            "package" => RuleMatchType.Package, // store-package-rules, design D8
+            _ => null,
+        };
         if (matchType is null)
-            return (null, "matchType must be \"file\" or \"folder\".");
+            return (null, "matchType must be \"file\", \"folder\" or \"package\".");
 
         var pattern = root.TryGetProperty("pattern", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? "" : "";
         if (!root.TryGetProperty("category", out var c) || c.ValueKind != JsonValueKind.String || !AppCategories.TryParse(c.GetString(), out var category))

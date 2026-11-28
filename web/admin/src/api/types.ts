@@ -214,7 +214,8 @@ export interface Categories {
   maxMinutes: number
 }
 
-export type RuleMatchType = 'file' | 'folder'
+/** `package`: a Package Rule for a Store app; its pattern is a package family name. It never has a block. */
+export type RuleMatchType = 'file' | 'folder' | 'package'
 
 export interface AppRule {
   id: number
