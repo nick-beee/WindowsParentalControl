@@ -42,6 +42,7 @@ Windows VM 102 on the Proxmox host pve2 (192.168.1.98) is the test target: Windo
 - Before you install the service on the VM, check that the snapshot `test-base-net10` exists. Roll back to it if a test leaves the VM in a bad state. `test-base-net10` has OpenSSH, the .NET 10 SDK and the .NET 8 SDK, Node 24 (for the web admin build) and `Kid`, but no Parental Control. Main targets .NET 10, so use `test-base-net10` for tests of main.
 - The older snapshot `test-base` has only the .NET 8 SDK. It stays until the change `session-probe-and-agent-channel` (#43) merges, because its spike tools target `net8.0-windows`. The oldest snapshot `clean-before-parental` has none of these: after a rollback to it, SSH does not work.
 - Test the session lock and the re-login in the Proxmox console (noVNC or SPICE). Do not test it over RDP: an RDP session sends other session events.
+- The child's PC runs Windows 11. VM 103 (`ssh winvm11`, snapshot `w11-base`) is the Windows 11 test target; run each Windows check that depends on the shell, the taskbar or Store apps on VM 103 too. Run only one test VM at a time (RAM of pve2). `docs/vm.md` has the details.
 - The VM is not the child's PC. Do the final test on the child's PC.
 - `docs/vm.md` has the VM details: snapshots, sound card, and how to drive the console from the Mac (screenshot, keys, programs as `Kid`).
 

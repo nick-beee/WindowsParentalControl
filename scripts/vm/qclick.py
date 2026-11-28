@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # usage: python3 qclick.py <x> <y> [W H] [move]   (screen pixels of the VM console); runs on pve2
-import json, socket, sys, time
+# VMID=<id> sets the VM (default 102). W H are the console size (VM 102: 1024 768; VM 103: 1280 800).
+import json, os, socket, sys, time
 a = [v for v in sys.argv[1:] if v != 'move']; move_only = 'move' in sys.argv[1:]
 x, y = float(a[0]), float(a[1])
 W = float(a[2]) if len(a) > 2 else 1024; H = float(a[3]) if len(a) > 3 else 768
-s = socket.socket(socket.AF_UNIX); s.connect('/var/run/qemu-server/102.qmp'); f = s.makefile('rw')
+s = socket.socket(socket.AF_UNIX); s.connect('/var/run/qemu-server/%s.qmp' % os.environ.get('VMID', '102')); f = s.makefile('rw')
 def cmd(c):
     f.write(json.dumps(c) + '\n'); f.flush()
     while True:

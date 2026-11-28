@@ -55,6 +55,20 @@ A session lock or a logon must happen in the console, not over RDP. You can driv
 - **Foreground:** a program that a scheduled task starts cannot take the foreground. Click its window (`qclick.py`), or run `SpikeKid click <x> <y>` / `front.ps1` as `Kid`. Check the result in the probe trace (`PARENTAL_CONTROL_TEST_PROBE_TRACE=1` in the `Environment` value of the service, VM-test build only).
 - **Short unlock:** an unlock during a lock that the service applies again lasts about 1–2 seconds. To see the widget in it, run `screendump` from pve2 1.2 s after the `ret` key, not through `shot.sh`.
 
+## Windows 11 VM 103
+
+The child's PC runs Windows 11 (the user, 2026-11-28). VM 103 is the Windows 11 test target.
+
+- Windows 11 Pro 26300.9457, German (de-DE), not activated. The ISO came from microsoft.com (SHA-256 checked against the published value); it is `pve-files:iso/Win11_26300_de-de_x64.iso` on pve2.
+- q35, UEFI with Secure Boot (pre-enrolled keys), TPM 2.0 (swtpm), 6 cores, 6 GB RAM, 64 GB SATA disk, e1000e network, a sound card (`ich9-intel-hda`, `driver=none`). No VirtIO drivers and no guest agent.
+- SSH: `ssh winvm11` (user `nick`, key `~/.ssh/id_ed25519_winvm`, shell `cmd`). The address comes from DHCP (192.168.1.39 on 2026-11-28). Another old device has an SSH entry for 192.168.1.39 in `~/.ssh/config`; use the alias. Reserve the address in OPNsense, or find it with `ip neigh | grep -i bc:24:11:79:9c:ae` on pve2 after a ping sweep.
+- Accounts: `nick` (administrator) and `Kid` (standard user, signed in once). The passwords are in a local file of the user, not in the repo.
+- Snapshot `w11-base`: OpenSSH, .NET SDK 10.0.404, Node 24.22.3, the privacy pages off by policy, no automatic restart while a user is signed in. No Parental Control. Roll back with `qm rollback 103 w11-base`.
+- RAM: pve2 has 31 GB, and the other VMs use most of it. Run only one test VM at a time: stop VM 102 before you start VM 103, and the reverse.
+- The console is 1280×800: `VMID=103 python3 /root/qclick.py <x> <y> 1280 800`, and `qm sendkey 103 …`, `screendump` through `qm monitor 103`.
+- Keyboard: the layout is German. `qm sendkey` sends US key codes, so `y` and `z` are swapped. Swap them when you type a password with `typekeys.py`.
+- The scripts in `scripts/vm/` use the alias `winvm` and VM 102. For VM 103, use `winvm11` and `VMID=103` (or edit a copy).
+
 ## Service on the VM
 
 - The service log is in `C:\ProgramData\ParentalControl\logs\` (the newest file).
