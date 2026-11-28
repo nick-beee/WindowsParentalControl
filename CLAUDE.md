@@ -31,7 +31,7 @@ The `openspec` command on this Mac is a wrapper in `~/.local/bin` pinned to 1.14
 - Put new pure logic (categories, limits, rules, break timers) in classes without WinAPI calls. Then a test for it can run on the Mac too.
 - The pure logic is in `src/ParentalControl.Domain` (`net10.0`). Its xUnit tests are in `tests/ParentalControl.Domain.Tests`. Run them on the Mac with `dotnet test tests/ParentalControl.Domain.Tests`. `scripts/vm-test.sh` and CI also run them.
 - CI: `.github/workflows/ci.yml` builds each project and runs the tests on `windows-latest` for each push to `main` and each PR.
-- The installer: `build.ps1` (Inno Setup, Windows only). `.github/workflows/release.yml` builds it on a `v*` tag. The update button reads the releases of the fork (`AppVersion.GitHubRepo`); a release of the fork needs a version above 1.5.0. Change it in all places at once: `AppVersion.Current` and `DisplayName`, `MyAppVersion` in `installer/ParentalControl.iss`, and the version asserts in the tests. The tag must equal that version: if the tag is higher, each client sees an update on every check.
+- The installer: `build.ps1` (Inno Setup, Windows only). `.github/workflows/release.yml` builds it on a `v*` tag. The update button reads the releases of the fork (`AppVersion.GitHubRepo`); a new release needs a version above the last release of the fork (v1.6.0 on 2026-11-28). Change it in all places at once: `AppVersion.Current` and `DisplayName`, `MyAppVersion` in `installer/ParentalControl.iss`, and the version asserts in the tests. The tag must equal that version: if the tag is higher, each client sees an update on every check.
 
 ## Test VM
 
