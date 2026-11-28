@@ -21,6 +21,8 @@ A folder rule for all of `WindowsApps` is not possible, because Store games (Min
 
 Decided by the orchestrator under the user's delegation (2026-11-28).
 
+Approved by the orchestrator under the user's delegation (2026-11-28): the precedence file, then package, then folder; Paint in Creative; the Widgets board and a console game inside Windows Terminal as accepted risks; the forged Microsoft identity as an accepted risk (design D3).
+
 ## Out of scope
 
 - A `WindowsApps` folder on another volume (for example `D:\WindowsApps`), and a package root that an administrator moved in the registry. An exe there matches no Package Rule and counts by the other rules.

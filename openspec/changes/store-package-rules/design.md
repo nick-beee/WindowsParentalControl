@@ -74,7 +74,12 @@ The issue says that a child cannot write below `WindowsApps`; only TrustedInstal
 
 So a Package Rule matches the full `<Name>_<PublisherId>`, never a name prefix and never a name without the PublisherId. A package that a developer registers from a folder (`Add-AppxPackage -Register`) runs from that folder, not from `WindowsApps`, so it does not match. To turn on the developer mode needs an administrator.
 
-It is not confirmed that Windows refuses a sideloaded package whose certificate the child trusted only in its own user certificate store. Such a package would also need the publisher name `CN=Microsoft Corporation, ...` to get the PublisherId `8wekyb3d8bbwe`, and the same name as an inbox package. See Risks.
+**A forged Microsoft identity.** The PublisherId is a hash of the publisher subject name only, not of the certificate. A self-signed certificate with the subject of Microsoft thus gives the same PublisherId `8wekyb3d8bbwe`. The forgery therefore needs one of these:
+
+- A certificate that the machine trusts for a package. An import into the LocalMachine certificate store needs administrator rights.
+- The Developer Mode, or a loose registration with `Add-AppxPackage -Register`. To turn on the Developer Mode needs administrator rights (`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock`, value `AllowDevelopmentWithoutDevLicense`). A loose registration runs from its own folder, not from `WindowsApps`, so it does not match anyway.
+
+The child is a standard user. This is an accepted risk (approved by the orchestrator, 2026-11-28). Task 4.6 checks on VM 103 that `Kid` cannot turn on the Developer Mode.
 
 ### D4. Rule precedence: file, then package, then folder
 
@@ -167,7 +172,7 @@ A Package Rule changes only a category. A limit still suspends a process or lock
 
 ## Risks / Trade-offs
 
-- [A sideloaded package with a forged Microsoft identity] → The child needs a certificate with the publisher name of Microsoft that Windows trusts for a package, and the name of an inbox package. It is not confirmed that a certificate in the user store of the child is not enough. The result would be System for that package. Mitigation: none in this change. The attack needs a tool and a certificate setup; the parent sees the app in the App Usage table. Rules by signature are stage 4.
+- [A sideloaded package with a forged Microsoft identity] → It needs a certificate that the machine trusts or the Developer Mode, and both need administrator rights (D3). Accepted risk. The parent sees the app in the App Usage table. Rules by signature are stage 4.
 - [The Widgets board shows a news feed with videos] → The time in the board counts nothing. A link opens Edge, which is a Blocked Program. The parent can change the rule to Unknown in the web admin.
 - [A console program runs inside Windows Terminal] → A console game in a Terminal window counts nothing. This is the same as on Windows 10, where `conhost.exe` below `C:\Windows` owned the window.
 - [A wrong family name in the default list] → The app stays in Unknown (no match), and nothing else changes. Task 4.2 checks the names on VM 103.
@@ -181,5 +186,4 @@ A Package Rule changes only a category. A limit still suspends a process or lock
 
 ## Open Questions
 
-- Is Paint a fit for Creative, or does the parent want Paint in System? Creative has no default limit, so Paint has no limit by default, but its time shows as Creative usage. The parent can change the rule. This does not change the specs.
-- Does Windows install a sideloaded package whose certificate is only in the user store of a standard user? A test on VM 103 can answer it later (D3, Risks). The answer does not change this change.
+None. The orchestrator decided Paint (Creative) and the accepted risks on 2026-11-28.
