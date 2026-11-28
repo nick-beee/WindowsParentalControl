@@ -83,6 +83,16 @@ switch (cmd)
         Console.WriteLine($"prompt {id} for {user.Username}");
         break;
     }
+    case "grace":
+    {
+        // grace <user> [minutes] [reason]: a PENDING Grace Request, as the request page stores it. Since #53,
+        // /api/request needs a Request Token from the Request Window, so a script cannot send one with a username.
+        var user = UserRepository.GetByUsername(args[1])!;
+        var minutes = int.Parse(args.ElementAtOrDefault(2) ?? "10");
+        var req = GraceRequestRepository.Create(user.Id, today, minutes, args.ElementAtOrDefault(3) ?? "VM test");
+        Console.WriteLine($"grace request {req.Id} for {user.Username}: {minutes} min, PENDING");
+        break;
+    }
     case "records":
         foreach (var r in SuspensionRepository.GetAll()) Console.WriteLine(r);
         break;
@@ -114,7 +124,7 @@ switch (cmd)
         Console.WriteLine(SettingsRepository.Get(args[1]));
         break;
     default:
-        Console.WriteLine("restrict <user> [min] | usage <user> | set-usage <user> <category> <min> | records | limits | totp setup [secret] | totp code | msg <key>");
+        Console.WriteLine("restrict <user> [min] | usage <user> | set-usage <user> <category> <min> | grace <user> [min] [reason] | records | limits | totp setup [secret] | totp code | msg <key>");
         break;
 }
 
