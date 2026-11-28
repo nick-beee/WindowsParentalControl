@@ -1,15 +1,19 @@
 # VM test helpers
 
-These helpers run a console test on the test VM (VM 102) from the Mac, without a person at the console. `docs/vm.md` describes the VM and the method. Use them on the test VM only: they change the service database and install the service without the installer.
+These helpers run a console test on a test VM (VM 102 or the Windows 11 VM 103) from the Mac, without a person at the console. `docs/vm.md` describes the VM and the method. Use them on the test VM only: they change the service database and install the service without the installer.
 
-The Mac scripts use the SSH alias `winvm` and the Proxmox host `root@192.168.1.98`. Set `PVE` and `VMID` to use another host or VM.
+The Mac scripts use the Proxmox host `root@192.168.1.98` and VM 102 by default. The environment variables select another target:
+
+- `WINVM` sets the SSH alias for `vm-test.sh`, `kid-run.sh` and `spike.sh`. The default is `winvm` (VM 102). For the Windows 11 VM 103, set `WINVM=winvm11`.
+- `VMID` sets the VM for `shot.sh` and `qclick.py`. The default is `102`. For VM 103, set `VMID=103`.
+- `PVE` sets another Proxmox host.
 
 ## Mac scripts
 
 | Script | What it does |
 |---|---|
 | `shot.sh <out.png>` | Takes a screenshot of the VM console (`screendump`) and converts it to PNG with `magick`. |
-| `qclick.py <x> <y> [move]` | Runs on pve2: an absolute mouse click (or move) on the VM console through the QMP socket. See `docs/vm.md`. |
+| `qclick.py <x> <y> [W H] [move\|right]` | Runs on pve2: an absolute mouse click on the VM console through the QMP socket. `move` moves the pointer only. `right` gives a right click. See `docs/vm.md`. |
 | `typekeys.py [vmid]` | Reads text on stdin and prints one `qm sendkey` line per character. Pipe the output to the Proxmox host. |
 | `kid-run.sh <script.ps1> [args]` | Copies a script from `guest/` to `C:\Users\Public` and runs it as `Kid` in the console session, through a scheduled task with `/ru Kid /it`. |
 | `spike.sh deploy\|conf\|kid\|kidcmd\|log` | The spike of `session-probe-and-agent-channel` (task group 1): publishes the spike tools, sets the config of the spike service, runs `SpikeKid` or a command line as `Kid`, prints the service log. The usage is at the top of the script. |
