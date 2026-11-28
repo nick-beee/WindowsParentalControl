@@ -348,8 +348,8 @@ Debug.Assert(latestReq != null && latestReq.Id == schedReq.Id, "Latest request s
 Console.WriteLine("✅ Schedule Exception Precedence & Extended Grace Requests Verification Passed.");
 
 // 15. Test AppVersion & UpdateService SemVer Logic
-Debug.Assert(AppVersion.Current == "1.5.0", "Current version should be 1.5.0");
-Debug.Assert(AppVersion.DisplayName == "v1.5.0", "Display name should be v1.5.0");
+Debug.Assert(AppVersion.Current == "1.6.0", "Current version should be 1.6.0");
+Debug.Assert(AppVersion.DisplayName == "v1.6.0", "Display name should be v1.6.0");
 // The fork must never offer the upstream installer as an update.
 Debug.Assert(AppVersion.GitHubRepo == "nick-beee/WindowsParentalControl", "Updates must come from the fork");
 

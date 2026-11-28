@@ -37,3 +37,6 @@ scripts/vm/guest/kidstart.txt
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Agent worktrees of Claude Code (scripts/vm-test.sh copies untracked files that are not ignored)
+.claude/worktrees/
