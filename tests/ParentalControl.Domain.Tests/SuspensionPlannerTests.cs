@@ -36,7 +36,7 @@ public class SuspensionPlannerTests
     /// <summary>The verdict as the enforcer builds it: the real resolver and calculator.</summary>
     private static Func<int, string, ExeVerdict> Verdict(List<AppRule> rules, DateOnly date, int gamesUsed, int unknownUsed = 0, int bonus = 0)
     {
-        var resolver = new CategoryResolver(rules);
+        var resolver = new CategoryResolver(rules, TestFolders.WindowsApps);
         var day = new CategoryLimitCalculator(CategoryDefaults.Limits, rules).Evaluate(
             date, new Dictionary<AppCategory, int> { [AppCategory.Games] = gamesUsed, [AppCategory.Unknown] = unknownUsed }, bonus);
         return (_, path) =>
@@ -381,5 +381,26 @@ public class SuspensionPlannerTests
     {
         var after = Plan([Proc(10, Game)], Verdict(Rules, Tuesday, gamesUsed: 125), records: [Record(10, Game)]);
         Assert.True(Assert.Single(after.ToSuspend).IsRecorded);
+    }
+
+    // store-package-rules (design Context): the planner needs no change; a System Package Rule gives System.
+    private const string StoreNotepad = @"C:\Program Files\WindowsApps\Microsoft.WindowsNotepad_11.2609.11.0_x64__8wekyb3d8bbwe\Notepad\Notepad.exe";
+
+    [Fact]
+    public void Store_exe_with_a_System_Package_Rule_is_never_suspended_while_Unknown_is_exhausted()
+    {
+        var rules = Rules.Concat(CategoryDefaults.PackageRules()).ToList();
+        var plan = Plan([Proc(10, StoreNotepad), Proc(11, NewExe)], Verdict(rules, Tuesday, gamesUsed: 0, unknownUsed: 120),
+            Seen(StoreNotepad, NewExe));
+        var action = Assert.Single(plan.ToSuspend);
+        Assert.Equal(11, action.Process.Pid);
+    }
+
+    [Fact]
+    public void Store_exe_without_a_Package_Rule_is_suspended_when_Unknown_is_exhausted()
+    {
+        var plan = Plan([Proc(10, StoreNotepad)], Verdict(Rules, Tuesday, gamesUsed: 0, unknownUsed: 120), Seen(StoreNotepad));
+        var action = Assert.Single(plan.ToSuspend);
+        Assert.Equal(AppCategory.Unknown, action.Category);
     }
 }

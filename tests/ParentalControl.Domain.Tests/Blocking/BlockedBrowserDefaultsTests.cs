@@ -39,7 +39,7 @@ public class BlockedBrowserDefaultsTests
     [Fact]
     public void Tor_Browser_and_Opera_GX_are_blocked()
     {
-        var resolver = new CategoryResolver(CategoryDefaults.BlockedBrowserRules());
+        var resolver = new CategoryResolver(CategoryDefaults.BlockedBrowserRules(), TestFolders.WindowsApps);
         Assert.True(resolver.Resolve(@"C:\Users\Kid\Desktop\Tor Browser\Browser\firefox.exe").Rule!.IsBlocked);
         Assert.True(resolver.Resolve(@"C:\Users\Kid\AppData\Local\Programs\Opera GX\opera.exe").Rule!.IsBlocked);
     }

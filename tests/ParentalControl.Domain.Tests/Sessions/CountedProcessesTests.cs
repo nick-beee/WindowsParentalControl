@@ -545,4 +545,35 @@ public class CountedProcessesTests
             Context(suspended: p => p == GameP));
         Assert.Empty(s.Counted);
     }
+
+    // store-package-rules (design Context): the counting needs no change; the resolver gives System for a default
+    // Package Rule, and a game below C:\Games\ still counts in Games.
+    private const string StoreTerminal = @"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.24.11911.0_x64__8wekyb3d8bbwe\WindowsTerminal.exe";
+
+    private static SampleSelection SelectWithDefaults(params SampleEntry[] entries)
+    {
+        var rules = CategoryDefaults.Rules(new DefaultRuleFolders(@"C:\Windows", @"C:\Program Files", @"C:\Program Files (x86)",
+                @"C:\Program Files\ParentalControl"))
+            .Append(new AppRule(100, RuleMatchType.Folder, @"C:\Games\", AppCategory.Games))
+            .Concat(CategoryDefaults.PackageRules());
+        var resolver = new CategoryResolver(rules, TestFolders.WindowsApps);
+        var context = new SelectionContext(path => resolver.Resolve(path).Category, @"C:\Windows", AgentByPath, p => p == AgentP, false,
+            _ => false, _ => true, null);
+        return CountedProcesses.Select(new SampleReading(entries), context, Trusted);
+    }
+
+    [Fact]
+    public void Windows_Terminal_in_front_with_the_default_Package_Rule_counts_nothing()
+    {
+        var selection = SelectWithDefaults(E(ProbeRole.Foreground, OtherP, StoreTerminal));
+        Assert.Empty(selection.Counted);
+        Assert.Empty(selection.Categories);
+    }
+
+    [Fact]
+    public void Game_below_C_Games_in_front_still_counts_Games()
+    {
+        var selection = SelectWithDefaults(E(ProbeRole.Foreground, GameP, Game));
+        Assert.Equal([AppCategory.Games], Cats(selection));
+    }
 }

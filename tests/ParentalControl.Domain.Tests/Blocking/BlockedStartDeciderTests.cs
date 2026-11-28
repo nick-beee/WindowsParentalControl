@@ -17,7 +17,7 @@ public class BlockedStartDeciderTests
         new AppRule(5, RuleMatchType.File, "systool.exe", AppCategory.System, IsBlocked: true),
         new AppRule(6, RuleMatchType.Folder, @"C:\Users\Kid\Downloads\", AppCategory.Unknown, IsBlocked: true),
         new AppRule(7, RuleMatchType.Folder, @"C:\Program Files (x86)\Microsoft\", AppCategory.Unknown, IsBlocked: true),
-    ]);
+    ], TestFolders.WindowsApps);
 
     private static BlockDecision Decide(string? path, double createdAfterEpochSeconds = 5, double detectedAfterCreationSeconds = 1,
         bool restricted = true, BlockParent? parent = null)
@@ -116,6 +116,36 @@ public class BlockedStartDeciderTests
         var names = typeof(BlockedStartInput).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name).ToList();
         Assert.Equal(["Resolution", "IsRestrictedSession", "CreatedUtc", "DetectedUtc", "BlockEpochUtc", "Parent"], names);
         Assert.Single(typeof(BlockedStartDecider).GetMethods(BindingFlags.Public | BindingFlags.Static), m => m.Name == "Decide");
+    }
+
+    // store-package-rules, design D4: a blocked file rule still blocks a Store exe; a System Package Rule alone does not.
+    private const string StoreNotepad = @"C:\Program Files\WindowsApps\Microsoft.WindowsNotepad_11.2609.11.0_x64__8wekyb3d8bbwe\Notepad\Notepad.exe";
+    private static readonly AppRule NotepadPackage = new(20, RuleMatchType.Package, "Microsoft.WindowsNotepad_8wekyb3d8bbwe", AppCategory.System);
+
+    private static BlockDecision DecideWith(CategoryResolver resolver, string path)
+    {
+        var created = Epoch.AddSeconds(5);
+        return BlockedStartDecider.Decide(new BlockedStartInput(
+            resolver.Resolve(path), true, created, created.AddSeconds(1), Epoch, null), Protected);
+    }
+
+    [Fact]
+    public void Blocked_file_rule_closes_the_Store_Notepad_also_with_the_System_Package_Rule()
+    {
+        var resolver = new CategoryResolver([
+            new AppRule(1, RuleMatchType.File, "Notepad.exe", AppCategory.Unknown, IsBlocked: true),
+            NotepadPackage,
+        ], TestFolders.WindowsApps);
+        Assert.Equal(BlockDecision.Close, DecideWith(resolver, StoreNotepad));
+        // The stub below C:\Windows stays protected.
+        Assert.Equal(BlockDecision.Ignore, DecideWith(resolver, @"C:\Windows\System32\notepad.exe"));
+    }
+
+    [Fact]
+    public void System_Package_Rule_alone_is_ignored()
+    {
+        var resolver = new CategoryResolver([NotepadPackage], TestFolders.WindowsApps);
+        Assert.Equal(BlockDecision.Ignore, DecideWith(resolver, StoreNotepad));
     }
 }
 

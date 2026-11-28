@@ -203,6 +203,14 @@ public static class CategoryRepository
     /// <summary>The programs of this computer that a block never closes or suspends.</summary>
     public static ProtectedPrograms LocalProtectedPrograms() => LocalProtected.Value;
 
+    /// <summary>
+    /// The real WindowsApps folder of this computer: the Program Files known folder (<c>SHGetKnownFolderPath</c> with
+    /// <c>FOLDERID_ProgramFiles</c>) plus <c>\WindowsApps</c>. A Package Rule matches only an exe below it
+    /// (store-package-rules, design D2). The service runs as a 64-bit process, so the value is <c>C:\Program Files</c>.
+    /// </summary>
+    public static string LocalWindowsAppsFolder() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
+
     /// <summary>The folders of this computer for the default rules.</summary>
     internal static DefaultRuleFolders LocalDefaultRuleFolders()
     {

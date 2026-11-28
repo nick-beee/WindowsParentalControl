@@ -16,7 +16,7 @@ public class SuspensionNoticeTests
 
     private static SuspensionNotice Notice(DayLimits day, string exe, params AppRule[] rules)
     {
-        var resolution = new CategoryResolver(rules).Resolve(exe);
+        var resolution = new CategoryResolver(rules, TestFolders.WindowsApps).Resolve(exe);
         return SuspensionNotice.For(resolution.Category, day.LimitFor(resolution), "Spiele");
     }
 

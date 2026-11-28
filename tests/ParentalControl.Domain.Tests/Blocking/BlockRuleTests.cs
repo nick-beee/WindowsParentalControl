@@ -15,6 +15,19 @@ public class BlockRuleTests
     public void Block_on_System_is_refused() =>
         Assert.NotNull(Validate(RuleMatchType.File, "tool.exe", AppCategory.System));
 
+    // store-package-rules, design D6: a Package Rule never has a block.
+    [Theory]
+    [InlineData(AppCategory.Games)]
+    [InlineData(AppCategory.Unknown)]
+    public void Block_on_a_Package_Rule_is_refused(AppCategory category) =>
+        Assert.Equal("A rule for a Store app cannot have a block.",
+            Validate(RuleMatchType.Package, "Microsoft.MinecraftUWP_8wekyb3d8bbwe", category));
+
+    [Fact]
+    public void Package_Rule_without_a_block_is_valid() =>
+        Assert.Null(AppRule.Validate(RuleMatchType.Package, "Microsoft.MinecraftUWP_8wekyb3d8bbwe", AppCategory.Games, null,
+            isBlocked: false, Protected));
+
     [Theory]
     [InlineData(@"C:\Windows")]
     [InlineData(@"C:\windows\System32\")]
@@ -66,7 +79,7 @@ public class BlockRuleTests
         var resolver = new CategoryResolver([
             new AppRule(1, RuleMatchType.Folder, @"C:\Tools\", AppCategory.Unknown, IsBlocked: true),
             new AppRule(2, RuleMatchType.File, "calc2.exe", AppCategory.Study),
-        ]);
+        ], TestFolders.WindowsApps);
         var r = resolver.Resolve(@"C:\Tools\calc2.exe");
         Assert.False(r.Rule!.IsBlocked);
         Assert.Equal(AppCategory.Study, r.Category);
@@ -79,7 +92,7 @@ public class BlockRuleTests
         var resolver = new CategoryResolver([
             new AppRule(1, RuleMatchType.Folder, @"C:\Apps\", AppCategory.Unknown, IsBlocked: true),
             new AppRule(2, RuleMatchType.Folder, @"C:\Apps\School\", AppCategory.Study),
-        ]);
+        ], TestFolders.WindowsApps);
         Assert.False(resolver.Resolve(@"C:\Apps\School\x.exe").Rule!.IsBlocked);
         Assert.True(resolver.Resolve(@"C:\Apps\Other\y.exe").Rule!.IsBlocked);
     }
@@ -90,7 +103,7 @@ public class BlockRuleTests
         var resolver = new CategoryResolver([
             new AppRule(1, RuleMatchType.Folder, @"C:\Program Files\Google\", AppCategory.Study),
             new AppRule(2, RuleMatchType.File, "chrome.exe", AppCategory.Unknown, IsBlocked: true),
-        ]);
+        ], TestFolders.WindowsApps);
         Assert.True(resolver.Resolve(@"C:\Program Files\Google\Chrome\Application\chrome.exe").Rule!.IsBlocked);
         Assert.False(resolver.Resolve(@"C:\Program Files\Google\Drive\drive.exe").Rule!.IsBlocked);
     }
@@ -105,7 +118,7 @@ public class BlockRuleTests
         var chrome = new AppRule(5, RuleMatchType.File, "chrome.exe", AppCategory.Video, new DailyLimit(60, 60), IsBlocked: true);
         var day = new CategoryLimitCalculator(CategoryDefaults.Limits, [chrome])
             .Evaluate(Tuesday, new Dictionary<AppCategory, int> { [AppCategory.Video] = 57 }, 0);
-        var resolution = new CategoryResolver([chrome]).Resolve(@"C:\Chrome\chrome.exe");
+        var resolution = new CategoryResolver([chrome], TestFolders.WindowsApps).Resolve(@"C:\Chrome\chrome.exe");
 
         Assert.DoesNotContain(day.All, s => s.IsAppLimit);
         Assert.DoesNotContain(day.DueWarnings([resolution]), s => s.IsAppLimit);
@@ -119,7 +132,7 @@ public class BlockRuleTests
         var chrome = new AppRule(5, RuleMatchType.File, "chrome.exe", AppCategory.Video, new DailyLimit(60, 60));
         var day = new CategoryLimitCalculator(CategoryDefaults.Limits, [chrome])
             .Evaluate(Tuesday, new Dictionary<AppCategory, int> { [AppCategory.Video] = 57 }, 0);
-        var resolution = new CategoryResolver([chrome]).Resolve(@"C:\Chrome\chrome.exe");
+        var resolution = new CategoryResolver([chrome], TestFolders.WindowsApps).Resolve(@"C:\Chrome\chrome.exe");
         Assert.Equal(60, day.LimitFor(resolution)!.LimitMinutes);
         Assert.Contains(day.DueWarnings([resolution]), s => s.IsAppLimit);
     }
