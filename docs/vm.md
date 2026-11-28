@@ -67,7 +67,7 @@ The child's PC runs Windows 11 (the user, 2026-11-28). VM 103 is the Windows 11 
 - RAM: pve2 has 31 GB, and the other VMs use most of it. Run only one test VM at a time: stop VM 102 before you start VM 103, and the reverse.
 - The console is 1280×800: `VMID=103 python3 /root/qclick.py <x> <y> 1280 800`, and `qm sendkey 103 …`, `screendump` through `qm monitor 103`.
 - Keyboard: the layout is German. `qm sendkey` sends US key codes, so `y` and `z` are swapped. Swap them when you type a password with `typekeys.py`.
-- The scripts in `scripts/vm/` use the alias `winvm` and VM 102. For VM 103, use `winvm11` and `VMID=103` (or edit a copy).
+- The scripts use VM 102 by default. For VM 103, set `WINVM=winvm11` for `scripts/vm-test.sh`, `scripts/vm/kid-run.sh` and `scripts/vm/spike.sh`. Set `VMID=103` for `scripts/vm/shot.sh` and `scripts/vm/qclick.py`. Example: `WINVM=winvm11 scripts/vm-test.sh`.
 
 ## Service on the VM
 
