@@ -278,7 +278,7 @@ public static class DatabaseManager
 
             CREATE TABLE IF NOT EXISTS app_rules (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                match_type TEXT NOT NULL CHECK (match_type IN ('file', 'folder')),
+                match_type TEXT NOT NULL CHECK (match_type IN ('file', 'folder', 'package')),
                 pattern TEXT NOT NULL,
                 category TEXT NOT NULL,
                 weekday_minutes INTEGER NULL,
@@ -453,11 +453,18 @@ public static class DatabaseManager
         // Language Preset and child texts: "de" for a new install; an update keeps the edited texts.
         SettingsRepository.SeedChildMessages(connection);
 
+        // Package Rules (store-package-rules, design D7): an old table refuses the match type 'package' in its CHECK.
+        // SQLite cannot change a CHECK, so the table is rebuilt one time, with each row and each id.
+        AppRuleRepository.RebuildForPackageRulesIfNeeded(connection);
+
         // App Categories: default limits for missing categories; default rules one time only.
         CategoryRepository.SeedIfNeeded(connection, CategoryRepository.LocalDefaultRuleFolders());
 
         // Default blocked browsers: one time per install, also on a database that has the default rules already.
         CategoryRepository.SeedBlockedBrowsersIfNeeded(connection);
+
+        // Default Package Rules (store-package-rules, design D5): one time per install, also on an existing database.
+        CategoryRepository.SeedPackageRulesIfNeeded(connection);
     }
 
     /// <summary>
