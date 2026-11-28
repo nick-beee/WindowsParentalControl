@@ -62,7 +62,7 @@ No regression line on VM 102 (Windows 10). On Windows 10, Notepad and `conhost.e
 
 ## 5. Docs
 
-- [ ] 5.1 `GLOSSARY.md`: the new terms "Package Rule" and "Package Family Name"; the entry "App Rule" names the three match types and the precedence file, then package, then folder; the entry "Blocked Program" says that a Package Rule has no block. Verify that the terms match the delta specs.
+- [x] 5.1 `GLOSSARY.md`: the new terms "Package Rule" and "Package Family Name"; the entry "App Rule" names the three match types and the precedence file, then package, then folder; the entry "Blocked Program" says that a Package Rule has no block. Verify that the terms match the delta specs.
 - [ ] 5.2 `openspec validate store-package-rules --strict` and `openspec validate --all --strict` pass.
 
 ## Workflow follow-up
