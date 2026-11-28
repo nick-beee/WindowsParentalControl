@@ -40,8 +40,8 @@ A new value `RuleMatchType.Package` (stored as `'package'`). The pattern is a Pa
 
 A new static class `StorePackage` in `src/ParentalControl.Domain/Categories/StorePackage.cs` has two functions:
 
-- `TryGetFamilyName(string canonicalPath, string canonicalWindowsAppsFolder, out string familyName)`. It returns true only if all of these are true:
-  - The path is below the WindowsApps folder (`WindowsPath.IsBelow`, with a trailing `\`). The input is the canonical form of `WindowsPath.Canonicalize`, so `..` parts, `/`, quotes and the `\\?\` prefix are already removed.
+- `TryGetFamilyName(string? exePath, string? windowsAppsFolder, out string familyName)`. It returns true only if all of these are true:
+  - The path is below the WindowsApps folder (`WindowsPath.IsBelow`, with a trailing `\`). The function first makes both inputs canonical with `WindowsPath.Canonicalize`, so `..` parts, `/`, quotes and the `\\?\` prefix are removed.
   - The first segment below the folder is the package folder, and at least one more segment (the exe or a sub-folder) follows. An exe directly in `WindowsApps\` does not match.
   - The package folder name splits at `_` into exactly 5 parts: Name, Version, Arch, ResourceId and PublisherId. An empty ResourceId gives the double underscore (`_x64__8wekyb3d8bbwe`). A resource package has a ResourceId (`_neutral_split.scale-100_8wekyb3d8bbwe`), and a bundle folder has `~`.
   - Name: 3 to 50 characters of `A-Z a-z 0-9 . -`. Version: 4 numbers from 0 to 65535, separated by `.`. Arch: one of `x86`, `x64`, `arm`, `arm64`, `neutral` (letter case ignored). ResourceId: empty, or 1 to 30 characters of `A-Z a-z 0-9 . - ~`. PublisherId: 13 characters of `a-z 0-9` (letter case ignored).
@@ -106,7 +106,7 @@ Rejected: package before file ("most specific wins"). It would lift a blocked fi
 | Package Family Name | App | Exe | Category | Reason |
 |---|---|---|---|---|
 | `Microsoft.WindowsNotepad_8wekyb3d8bbwe` | Notepad | `Notepad.exe` | System | parity with Windows 10 (`C:\Windows\notepad.exe`) |
-| `Microsoft.WindowsTerminal_8wekyb3d8bbwe` | Windows Terminal | `WindowsTerminal.exe` | System | the default console host of Windows 11; on Windows 10, `conhost.exe` below `C:\Windows` was System |
+| `Microsoft.WindowsTerminal_8wekyb3d8bbwe` | Windows Terminal | `WindowsTerminal.exe` | System | the default console host of Windows 11; on Windows 10, `conhost.exe` below `C:\Windows` was System (a console game started with a double click differs, see Risks) |
 | `MicrosoftWindows.Client.WebExperience_cw5n1h2txyewy` | Widgets board | `WidgetBoard.exe` | System | a part of the shell (Win+W) |
 | `Microsoft.WindowsCalculator_8wekyb3d8bbwe` | Calculator | `CalculatorApp.exe` | System | a tool, no content |
 | `Microsoft.ScreenSketch_8wekyb3d8bbwe` | Snipping Tool | `SnippingTool.exe` | System | a tool of the shell (Win+Shift+S) |
@@ -174,7 +174,7 @@ A Package Rule changes only a category. A limit still suspends a process or lock
 
 - [A sideloaded package with a forged Microsoft identity] → It needs a certificate that the machine trusts or the Developer Mode, and both need administrator rights (D3). Accepted risk. The parent sees the app in the App Usage table. Rules by signature are stage 4.
 - [The Widgets board shows a news feed with videos] → The time in the board counts nothing. A link opens Edge, which is a Blocked Program. The parent can change the rule to Unknown in the web admin.
-- [A console program runs inside Windows Terminal] → A console game in a Terminal window counts nothing. This is the same as on Windows 10, where `conhost.exe` below `C:\Windows` owned the window.
+- [A console program runs inside Windows Terminal] → A console game in a Terminal window counts nothing. Inside `cmd.exe` the result is the same on Windows 10. But on Windows 10, `conhost.exe` sets the owner of the console window to the client process (`ConsoleSetWindowOwner`), so a console game that the child starts with a double click counts as itself there. On Windows 11 the same game opens in Windows Terminal and counts as System. So the accepted risk is a little larger than parity with Windows 10. This is not verified on a VM. The parent can change the Terminal rule to Unknown.
 - [A wrong family name in the default list] → The app stays in Unknown (no match), and nothing else changes. Task 4.2 checks the names on VM 103.
 - [The rebuild fails in the middle] → The transaction rolls back, and the service sees a database failure as before (Storage Lockdown). The next start tries again.
 - [Calculator changes on Windows 10 too] → Calculator is a Store app on Windows 10 too, so it moves from Unknown to System there. This is the intended result.

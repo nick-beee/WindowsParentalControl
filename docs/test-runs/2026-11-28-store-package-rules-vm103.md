@@ -1,6 +1,6 @@
 # store-package-rules on VM 103 (2026-11-28)
 
-This run checks the change `store-package-rules` (issue #75) on Windows 11. The task list of the change has the same results with each detail (`openspec/changes/store-package-rules/tasks.md`, group 4).
+This run checks the change `store-package-rules` (issue #75) on Windows 11. The task list of the change has the same results with each detail (`openspec/changes/archive/2026-11-28-store-package-rules/tasks.md`, group 4).
 
 Result: all checks pass. Notepad, Windows Terminal and the Widgets board count nothing on Windows 11, a game below `C:\Games\` still counts as Games, and the upgrade adds the default Package Rules one time. The run found no violation of the hard rule.
 
