@@ -2,6 +2,7 @@
 #   docker compose -f deploy/server/compose.yaml up -d
 #   docker compose -f deploy/server/compose.yaml logs server   # shows the Setup Token at the first start
 # Then open https://<host>:8443/admin. The certificate is self-signed unless you set PCS_TLS_CERT and PCS_TLS_KEY.
+# docs/server.md has the install, the Tailscale setup, the backup and all settings.
 # Protect the backup of the volume: it holds the Server Signing Key and the TOTP secret.
 services:
   server:
@@ -24,13 +25,26 @@ services:
       # A certificate of your own (for example from Let's Encrypt), mounted read-only:
       # PCS_TLS_CERT: /certs/fullchain.pem
       # PCS_TLS_KEY: /certs/privkey.pem
-      # A TLS proxy on this host (for example "tailscale serve http://127.0.0.1:8080"): plain HTTP on port 8080 only
-      # from it. With the loopback port above, Docker forwards the requests of the host from the gateway of the
-      # network of this service; name that one address (docker network inspect), never a wide network.
-      # PCS_TRUSTED_PROXY: 172.18.0.1
+      # A TLS proxy on this host (for example "tailscale serve --bg http://127.0.0.1:8080"): plain HTTP on port 8080
+      # only from it. With the loopback port above, Docker forwards the requests of the host from the gateway of the
+      # network of this service. Name that one address, never a wide network, and give the network a fixed subnet
+      # (the "networks" lines below), so the gateway stays the same after "docker compose down". docs/server.md, 5.3.
+      # PCS_TRUSTED_PROXY: 172.31.240.1
     volumes:
       - pcs-data:/data
       # - /etc/letsencrypt/live/pcserver:/certs:ro
+    # Only with PCS_TRUSTED_PROXY: the network with the fixed subnet below.
+    # networks:
+    #   - pcs
+
+# Only with PCS_TRUSTED_PROXY: a fixed subnet, so the gateway (the address of PCS_TRUSTED_PROXY) does not change.
+# Use a free subnet if this one is in use on the host.
+# networks:
+#   pcs:
+#     ipam:
+#       config:
+#         - subnet: 172.31.240.0/24
+#           gateway: 172.31.240.1
 
 volumes:
   pcs-data:

@@ -141,7 +141,7 @@ In this setup, the server runs in its own LXC container on a Proxmox host. Tails
 ### 5.3 Start the server behind `tailscale serve`
 
 1. Make the folder `/opt/pcserver` and the image as in sections 3 and 4.
-2. Write this file as `/opt/pcserver/compose.yaml`:
+2. Write this file as `/opt/pcserver/compose.yaml`. The `compose.yaml` of the repository has the same lines as comments.
 
    ```yaml
    services:
@@ -235,7 +235,8 @@ A PC that paired with the self-signed certificate pinned its key. Do not change 
    ```
    ==================== Parental Control Server: Setup Token ====================
    ABCDEFGH IJKLMNOP QRSTUVWX YZ234567
-   Open https://<server>/admin and enter this token to set up the sign-in.
+   Open https://<server>:8443/admin (or https://<proxy address>/admin behind a TLS proxy)
+   and enter this token to set up the sign-in.
    The token is valid one time, until 2026-12-01 11:34 UTC.
    ```
 
@@ -418,13 +419,16 @@ To apply new `PCS_TLS_NAMES` at once, delete `/data/keys/tls.pem` and restart th
 
 The Admin app shows the status in the card **Policy-Server**: the address, the Device ID, the last contact, the applied revision and the last error. The service writes an event for each kind of error, at most one time per hour.
 
-The last error starts with a kind, for example `connection: …` or `http: The server answered HTTP 401.`.
+The last error starts with a kind, for example `connection: …` or `http: The server answered HTTP 401 (time).`. For a refused request, the code in the parentheses comes from the server.
 
 | Last error or symptom | Cause and action |
 | :--- | :--- |
 | `connection: …` (network, DNS, timeout) | The PC cannot reach the server. Check the address, the network and Tailscale on the PC. The PC tries again after 5 seconds, then after a longer time, up to every 5 minutes. |
 | `connection: …` with a TLS or certificate text | The certificate is not trusted and does not match the pin. Did the server get a new certificate key (a new volume, or a deleted `tls-key.pem`)? Pair the PC again. |
-| `http: The server answered HTTP 401.` | The server refused the signature of the request. The log of the server gives the reason: run `docker compose logs server` and look for "Device request … refused". `TimeOutOfRange`: the time of the request is more than 5 minutes from the server time. After one refusal the PC takes the time from the server, so the error goes away. If it stays, check the clock of the server host (NTP). "unknown Device ID": the server does not know this PC, for example after a restore of an older backup. Pair the PC again. |
+| `http: The server answered HTTP 401 (time).` | The time of the request is more than 5 minutes from the server time. After one refusal the PC takes the time from the server, so the error goes away. If it stays, check the clock of the server host (NTP). |
+| `http: The server answered HTTP 401 (unknownDevice).` | The server does not know this PC, for example after a restore of an older backup. Pair the PC again. |
+| `http: The server answered HTTP 401 (signature)`, `(replayed)` or `(unsigned)` | The server refused the signature of the request. The log of the server has the details: run `docker compose logs server` and look for "Device request … refused". If it stays, unpair the PC and pair it again. |
+| `http: The server answered HTTP …` without a code | A proxy or the server gave an error without a code. Look in the log of the proxy and of the server. |
 | `removed: …` and "Der Server hat diesen PC entfernt" | Someone removed the PC on the server. See section 10. |
 | `BadSignature`, `NotNewer`, `OtherDevice` or `Malformed` | The PC refused a revision. `NotNewer` comes after a restore of an older backup: pair the PC again. `BadSignature` means that the server has another Server Signing Key than at the Pairing: pair the PC again. |
 | A refusal of a value (for example a protected program) | The PC refused a revision with a bad value. See `revisionBehind` below. |

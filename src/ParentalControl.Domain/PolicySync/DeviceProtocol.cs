@@ -53,6 +53,55 @@ public static class DeviceRoutes
     public static string PairCancel(string deviceId) => $"{Pair}/{Uri.EscapeDataString(deviceId)}";
 }
 
+/// <summary>
+/// The refusal code in the body of a refused device request, for example <c>{"error": "time", ...}</c> (the server
+/// answers <c>unsigned</c>, <c>unknownDevice</c>, <c>signature</c>, <c>time</c>, <c>replayed</c> or <c>removed</c>).
+/// The PC puts it into its last error, so the parent sees the reason without the server log.
+/// </summary>
+public static class DeviceRefusal
+{
+    /// <summary>The longest code that the PC takes over. A longer value is not a code of the server.</summary>
+    public const int MaxCodeLength = 32;
+
+    /// <summary>
+    /// The value of <c>error</c> if the body is a JSON object and the value is a short code of ASCII letters, digits and
+    /// <c>_</c>; else null. A body of a proxy (HTML, text) or of an attacker thus never reaches the last error.
+    /// </summary>
+    public static string? Code(ReadOnlySpan<byte> body)
+    {
+        if (body.IsEmpty || body.Length > 4096)
+            return null;
+        try
+        {
+            var reader = new Utf8JsonReader(body);
+            using var document = JsonDocument.ParseValue(ref reader);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("error", out var error)
+                || error.ValueKind != JsonValueKind.String)
+                return null;
+            var code = error.GetString();
+            if (string.IsNullOrEmpty(code) || code.Length > MaxCodeLength)
+                return null;
+            foreach (var c in code)
+            {
+                if (!(char.IsAsciiLetterOrDigit(c) || c == '_'))
+                    return null;
+            }
+            return code;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The text of the last error for an HTTP status other than 200, 204 and 410, with the code if there is one.</summary>
+    public static string Describe(int status, ReadOnlySpan<byte> body) =>
+        Code(body) is { } code
+            ? string.Create(CultureInfo.InvariantCulture, $"The server answered HTTP {status} ({code}).")
+            : string.Create(CultureInfo.InvariantCulture, $"The server answered HTTP {status}.");
+}
+
 /// <summary>A signed document: the exact bytes that the server signed, and the detached signature (IEEE P1363).</summary>
 /// <param name="Document">The UTF-8 bytes of a <see cref="PolicyRevisionDocument"/> or a <see cref="ServerCommandDocument"/>.</param>
 public sealed record SignedDocument(

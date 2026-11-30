@@ -452,12 +452,12 @@ public sealed class ServerPairing
     /// an answer that is not valid): the PC saved nothing, but the server can list the device.
     /// </summary>
     internal const string MaybeAcceptedHint =
-        " Dieser PC hat nichts gespeichert. Falls der Server den PC trotzdem angenommen hat, entfernen Sie ihn im Web-Admin des Servers.";
+        " Dieser PC hat nichts gespeichert. Falls der Server den PC trotzdem angenommen hat, entfernen Sie ihn in der Web-Verwaltung des Servers.";
 
     private static string PairStatusText(int status) => status switch
     {
         400 => "Der Server hat die Anfrage abgelehnt (Status 400).",
-        401 or 403 or 404 or 409 or 410 => "Der Pairing-Code ist falsch, abgelaufen oder schon benutzt. Erzeugen Sie im Web-Admin des Servers einen neuen Code.",
+        401 or 403 or 404 or 409 or 410 => "Der Pairing-Code ist falsch, abgelaufen oder schon benutzt. Erzeugen Sie in der Web-Verwaltung des Servers einen neuen Pairing-Code.",
         429 => "Zu viele Versuche. Warten Sie einige Minuten und versuchen Sie es dann erneut.",
         _ => $"Der Server antwortet mit dem Status {status}.",
     };

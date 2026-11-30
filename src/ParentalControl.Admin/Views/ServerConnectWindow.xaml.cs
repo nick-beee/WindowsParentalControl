@@ -51,7 +51,7 @@ public partial class ServerConnectWindow : Window
                     "Windows vertraut dem Zertifikat dieses Servers nicht. Das ist normal für das selbst signierte Zertifikat des Servers.\n\n" +
                     $"Fingerabdruck des Zertifikats:\n{certificate.Fingerprint}\n\n" +
                     $"Inhaber: {certificate.Subject}\nGültig bis: {certificate.NotAfterUtc.ToLocalTime():dd.MM.yyyy}\n\n" +
-                    "Vergleichen Sie den Fingerabdruck mit dem Fingerabdruck des Zertifikats im Web-Admin des Servers. " +
+                    "Vergleichen Sie den Fingerabdruck mit dem Fingerabdruck des Zertifikats in der Web-Verwaltung des Servers. " +
                     "Wählen Sie „Ja“ nur, wenn beide gleich sind. Der PC vertraut danach nur diesem Zertifikat.",
                     "Zertifikat bestätigen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
                 if (trust != MessageBoxResult.Yes)
@@ -70,7 +70,7 @@ public partial class ServerConnectWindow : Window
             var confirm = MessageBox.Show(this,
                 $"Der Server hat den PC als Gerät „{pending.DeviceId}“ angenommen.\n\n" +
                 $"Fingerabdruck des Server-Signaturschlüssels:\n{pending.ServerKeyFingerprint}\n\n" +
-                "Vergleichen Sie ihn mit dem Fingerabdruck im Web-Admin des Servers. Wählen Sie „Ja“ nur, wenn beide gleich sind. " +
+                "Vergleichen Sie ihn mit dem Fingerabdruck in der Web-Verwaltung des Servers. Wählen Sie „Ja“ nur, wenn beide gleich sind. " +
                 "Bei „Nein“ bleibt der PC im lokalen Modus, und es wird nichts gespeichert.",
                 "Fingerabdruck bestätigen", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes)
@@ -79,7 +79,7 @@ public partial class ServerConnectWindow : Window
                 var confirmed = await _pairing.CancelAsync(pending, CancellationToken.None);
                 StatusText.Text = confirmed
                     ? "Abgebrochen. Der PC bleibt im lokalen Modus. Der Server hat das Gerät entfernt."
-                    : "Abgebrochen. Der PC bleibt im lokalen Modus. Der Server hat den Abbruch nicht bestätigt: Entfernen Sie das Gerät im Web-Admin des Servers.";
+                    : "Abgebrochen. Der PC bleibt im lokalen Modus. Der Server hat den Abbruch nicht bestätigt: Entfernen Sie das Gerät in der Web-Verwaltung des Servers.";
                 return;
             }
 
@@ -87,7 +87,7 @@ public partial class ServerConnectWindow : Window
             AppliedRevision = await _pairing.ConfirmAsync(pending, CancellationToken.None);
             MessageBox.Show(this,
                 $"Dieser PC ist jetzt mit dem Server {url} verbunden (Revision {AppliedRevision}).\n\n" +
-                "Der Dienst startet die Verbindung innerhalb von 30 Sekunden. Limits, Zeitpläne und Ausnahmen ändern Sie ab jetzt im Web-Admin des Servers.",
+                "Der Dienst startet die Verbindung innerhalb von 30 Sekunden. Limits, Zeitpläne und Ausnahmen ändern Sie ab jetzt in der Web-Verwaltung des Servers.",
                 "Verbunden", MessageBoxButton.OK, MessageBoxImage.Information);
             _busy = false;
             DialogResult = true;

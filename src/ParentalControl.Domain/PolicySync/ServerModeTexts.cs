@@ -11,7 +11,7 @@ public static class ServerModeTexts
 
     /// <summary>The text of the read-only policy editors of the Admin app in Server Mode (design D12).</summary>
     public static string ReadOnlyEditors(string serverUrl) =>
-        Managed(serverUrl) + " Limits, Zeitpläne, Ausnahmen, Pausen und Nachrichten ändern Sie im Web-Admin des Servers. "
+        Managed(serverUrl) + " Limits, Zeitpläne, Ausnahmen, Pausen und Nachrichten ändern Sie in der Web-Verwaltung des Servers. "
         + "Bonusminuten, die Zeitzone, Telegram, die Anmeldung (TOTP) und der Datenordner bleiben hier änderbar.";
 
     /// <summary>The Telegram answer if a Device Policy Edit does not reach the server (design D13).</summary>

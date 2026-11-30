@@ -60,7 +60,8 @@ public class DeviceAuthTests
         var old = pc.Signed(HttpMethod.Get, DeviceRoutes.PollAfter(0), at: server.Time.GetUtcNow() - TimeSpan.FromMinutes(6));
         var oldResponse = await pc.Client.SendAsync(old);
         Assert.Equal(HttpStatusCode.Unauthorized, oldResponse.StatusCode);
-        Assert.Equal("time", (await ServerFixture.ReadJsonAsync(oldResponse)).GetProperty("error").GetString());
+        // The PC reads the same code for its last error (DeviceRefusal).
+        Assert.Equal("The server answered HTTP 401 (time).", DeviceRefusal.Describe(401, await oldResponse.Content.ReadAsByteArrayAsync()));
     }
 
     [Fact]

@@ -40,7 +40,7 @@
 
                 <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2">
                     <StackPanel>
-                        <TextBlock Text="Empfohlen: Ein Policy-Server verwaltet die Limits dieses PCs. Sie ändern sie dann im Web-Admin des Servers, auch vom Handy. Der PC setzt die Limits weiter selbst durch, auch wenn der Server nicht erreichbar ist."
+                        <TextBlock Text="Empfohlen: Ein Policy-Server verwaltet die Limits dieses PCs. Sie ändern sie dann in der Web-Verwaltung des Servers, auch vom Handy. Der PC setzt die Limits weiter selbst durch, auch wenn der Server nicht erreichbar ist."
                                    TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,16" LineHeight="20" />
                         <Border Visibility="{Binding IsRemovedByServer, Converter={StaticResource BooleanToVisibilityConverter}}"
                                 Background="#FEE2E2" BorderBrush="#DC2626" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,12">

@@ -257,7 +257,7 @@ public partial class SettingsViewModel : ObservableObject
         var answer = MessageBox.Show(
             $"Diesen PC vom Server {link.ServerUrl} trennen?\n\n" +
             "Der PC behält die zuletzt angewendete Richtlinie und ist danach im lokalen Modus: Sie ändern die Limits wieder hier " +
-            "und im lokalen Web-Admin. Der Geräteschlüssel wird gelöscht. Für eine neue Verbindung brauchen Sie einen neuen Pairing-Code.",
+            "und in der lokalen Web-Verwaltung. Der Geräteschlüssel wird gelöscht. Für eine neue Verbindung brauchen Sie einen neuen Pairing-Code.",
             "Vom Server trennen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes)
             return;
@@ -269,10 +269,10 @@ public partial class SettingsViewModel : ObservableObject
             var result = await new ServerPairing().UnpairAsync(CancellationToken.None);
             var lines = new List<string> { "Getrennt. Der PC ist im lokalen Modus und behält die letzte Richtlinie." };
             if (!result.ServerConfirmed)
-                lines.Add("Der Server hat das Trennen nicht bestätigt (" + result.ServerError + "). Entfernen Sie das Gerät im Web-Admin des Servers.");
+                lines.Add("Der Server hat das Trennen nicht bestätigt (" + result.ServerError + "). Entfernen Sie das Gerät in der Web-Verwaltung des Servers.");
             if (result.KeyError is not null)
                 lines.Add("Der Geräteschlüssel konnte nicht gelöscht werden: " + result.KeyError);
-            lines.Add("Der lokale Web-Admin arbeitet innerhalb von 30 Sekunden wieder.");
+            lines.Add("Die lokale Web-Verwaltung arbeitet innerhalb von 30 Sekunden wieder.");
             ServerActionStatus = string.Join(Environment.NewLine, lines);
         }
         catch (Exception ex)

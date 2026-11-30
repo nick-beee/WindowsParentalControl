@@ -429,7 +429,7 @@ static class ServerPairingChecks
             CreateHandler = _ => new StatusHandler(HttpStatusCode.InternalServerError),
         };
         var serverError = await PairingError(() => failing.StartAsync("https://pcs.invalid", server.Code, null, CancellationToken.None));
-        Debug.Assert(serverError is not null && serverError.Message.Contains("Web-Admin des Servers") && NothingSaved(),
+        Debug.Assert(serverError is not null && serverError.Message.Contains("Web-Verwaltung des Servers") && NothingSaved(),
             "5.2: a 5xx should name the removal in the server web admin: " + serverError?.Message);
 
         await app.StopAsync();
