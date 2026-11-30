@@ -12,8 +12,12 @@ public sealed record BreakRuleChange(int UserId, BreakRule OldRule, BreakRule Ne
 /// <summary>The result of <see cref="PolicyRevisionStore.Apply"/>.</summary>
 /// <param name="GrantsApplied">The number of Bonus Grants that went into <c>bonus_grants</c> for the first time.</param>
 /// <param name="SkippedGrants">The ids of the Bonus Grants for a SID that has no user row.</param>
+/// <param name="NoticeErrors">
+/// The errors of the in-process notices after the commit (a handler of <see cref="CategoryConfigCache.Changed"/> that
+/// threw, for example). The revision is committed in any case; the caller logs them.
+/// </param>
 public sealed record PolicyApplyResult(long Revision, IReadOnlyList<BreakRuleChange> BreakRuleChanges, int GrantsApplied,
-    IReadOnlyList<string> SkippedGrants);
+    IReadOnlyList<string> SkippedGrants, IReadOnlyList<string> NoticeErrors);
 
 public enum PolicyApplyRefusal
 {
@@ -173,12 +177,20 @@ public static class PolicyRevisionStore
         }
 
         // After the commit: the in-process notices (design D2). The category enforcer and the block enforcer read the
-        // new rules at once; the category enforcer checks the new Bonus Minutes at once.
-        CategoryConfigCache.Invalidate();
+        // new rules at once; the category enforcer checks the new Bonus Minutes at once. The revision is committed, so
+        // a failed notice never throws: the caller must still run the break rule path and must not report a rollback.
+        var noticeErrors = new List<string>();
+        Notify(CategoryConfigCache.Invalidate, "category cache", noticeErrors);
         if (grantsApplied > 0)
-            UsageRepository.NotifyBonusMinutesAdded();
-        ServerMode.Refresh();
-        return new PolicyApplyResult(revision.Revision, breakChanges, grantsApplied, skippedGrants);
+            Notify(UsageRepository.NotifyBonusMinutesAdded, "bonus event", noticeErrors);
+        Notify(() => ServerMode.Refresh(), "server mode read", noticeErrors);
+        return new PolicyApplyResult(revision.Revision, breakChanges, grantsApplied, skippedGrants, noticeErrors);
+    }
+
+    private static void Notify(Action notice, string name, List<string> errors)
+    {
+        try { notice(); }
+        catch (Exception ex) { errors.Add($"{name}: {ex.GetType().Name}: {ex.Message}"); }
     }
 
     /// <summary>Deletes the Bonus Grants older than <paramref name="cutoff"/> (the retention of the usage rows).</summary>

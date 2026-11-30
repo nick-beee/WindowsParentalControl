@@ -72,15 +72,15 @@ public sealed class ServerSyncSession
     public ServerDeviceClient Client => _client;
 
     /// <summary>
-    /// One long poll. Returns true for a valid answer without a refusal (the worker polls again at once), false for each
-    /// failure (the worker waits with <see cref="ServerSyncBackoff"/>).
+    /// One long poll. The worker polls again at once after <see cref="ServerPollOutcome.Ok"/> and waits with
+    /// <see cref="ServerSyncRetry"/> after the other outcomes. The commands of an answer run also if its revision is refused.
     /// </summary>
-    public async Task<bool> PollOnceAsync(CancellationToken cancellationToken)
+    public async Task<ServerPollOutcome> PollOnceAsync(CancellationToken cancellationToken)
     {
         // The applied revision of the database, not of the start: the apply of an earlier poll raised it.
         var link = ServerLinkRepository.Get();
         if (link is null || link.HasOtherConnection(_client.Link))
-            return false; // the worker stops or starts again this connection at its next read of server_link
+            return ServerPollOutcome.Failed; // the worker stops or starts again this connection at its next read of server_link
 
         await FlushResultsAsync(cancellationToken);
 
@@ -96,7 +96,7 @@ public sealed class ServerSyncSession
         catch (Exception ex) when (ex is HttpRequestException or TimeoutException or IOException or OperationCanceledException)
         {
             _reporter.Report("connection", $"{ex.GetType().Name}: {ex.Message}");
-            return false;
+            return ServerPollOutcome.Failed;
         }
 
         switch (response.Status)
@@ -104,28 +104,28 @@ public sealed class ServerSyncSession
             case DeviceRoutes.NothingNewStatus:
                 ServerLinkRepository.RecordContact(DateTime.UtcNow, removedByServer: false);
                 ServerLinkRepository.SetLastError(null);
-                return true;
+                return ServerPollOutcome.Ok;
 
             case DeviceRoutes.RemovedStatus:
                 // The parent removed the Device on the server. The PC keeps the policy and stays in Server Mode (design D9).
                 ServerLinkRepository.RecordContact(DateTime.UtcNow, removedByServer: true);
                 _reporter.Report("removed", "The server removed this Device (HTTP 410). The PC keeps the applied policy.");
-                return false;
+                return ServerPollOutcome.Failed;
 
             case 200:
                 ServerLinkRepository.RecordContact(DateTime.UtcNow, removedByServer: false);
-                var ok = await HandleAnswerAsync(link, response.Body, cancellationToken);
-                if (ok)
+                var outcome = await HandleAnswerAsync(link, response.Body, cancellationToken);
+                if (outcome == ServerPollOutcome.Ok)
                     ServerLinkRepository.SetLastError(null);
-                return ok;
+                return outcome;
 
             default:
                 _reporter.Report("http", $"The server answered HTTP {response.Status}.");
-                return false;
+                return ServerPollOutcome.Failed;
         }
     }
 
-    private async Task<bool> HandleAnswerAsync(ServerLink link, byte[] body, CancellationToken cancellationToken)
+    private async Task<ServerPollOutcome> HandleAnswerAsync(ServerLink link, byte[] body, CancellationToken cancellationToken)
     {
         PollResponse answer;
         try
@@ -135,9 +135,10 @@ public sealed class ServerSyncSession
         catch (JsonException ex)
         {
             _reporter.Report("malformed", $"The poll answer is not valid: {ex.Message}");
-            return false;
+            return ServerPollOutcome.Failed;
         }
 
+        // A refused revision does not stop the commands of the same answer (design D18: a command expires after 2 minutes).
         var ok = true;
         if (answer.Revision is { } signed)
             ok = ApplyRevision(link, signed);
@@ -150,7 +151,7 @@ public sealed class ServerSyncSession
         }
 
         await FlushResultsAsync(cancellationToken);
-        return ok;
+        return ok ? ServerPollOutcome.Ok : ServerPollOutcome.RevisionRefused;
     }
 
     /// <summary>The check of design D6, D8 and the apply in one transaction. False for a refusal or a failed apply.</summary>

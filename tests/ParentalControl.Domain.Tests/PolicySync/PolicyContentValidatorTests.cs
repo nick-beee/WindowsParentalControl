@@ -121,4 +121,54 @@ public class ServerSyncBackoffTests
         backoff.Reset();
         Assert.Equal(TimeSpan.FromSeconds(5), backoff.NextDelay());
     }
+
+    [Fact]
+    public void A_max_limits_the_wait()
+    {
+        var backoff = new ServerSyncBackoff(TimeSpan.FromSeconds(30));
+        var waits = Enumerable.Range(0, 6).Select(_ => backoff.NextDelay().TotalSeconds).ToArray();
+        Assert.Equal(new double[] { 5, 10, 20, 30, 30, 30 }, waits);
+    }
+}
+
+public class ServerSyncRetryTests
+{
+    [Fact]
+    public void A_refused_revision_waits_at_most_30_seconds()
+    {
+        var retry = new ServerSyncRetry();
+        var waits = Enumerable.Range(0, 8).Select(_ => retry.DelayAfter(ServerPollOutcome.RevisionRefused)!.Value.TotalSeconds).ToArray();
+        Assert.Equal(new double[] { 5, 10, 20, 30, 30, 30, 30, 30 }, waits);
+        Assert.True(waits.All(w => w < ServerCommandCheck.Lifetime.TotalSeconds));
+    }
+
+    [Fact]
+    public void A_connection_failure_waits_up_to_5_minutes()
+    {
+        var retry = new ServerSyncRetry();
+        var waits = Enumerable.Range(0, 8).Select(_ => retry.DelayAfter(ServerPollOutcome.Failed)!.Value.TotalSeconds).ToArray();
+        Assert.Equal(new double[] { 5, 10, 20, 40, 80, 160, 300, 300 }, waits);
+    }
+
+    [Fact]
+    public void A_valid_answer_resets_both_waits()
+    {
+        var retry = new ServerSyncRetry();
+        retry.DelayAfter(ServerPollOutcome.Failed);
+        retry.DelayAfter(ServerPollOutcome.Failed);
+        retry.DelayAfter(ServerPollOutcome.RevisionRefused);
+        Assert.Null(retry.DelayAfter(ServerPollOutcome.Ok));
+        Assert.Equal(TimeSpan.FromSeconds(5), retry.DelayAfter(ServerPollOutcome.Failed));
+        Assert.Equal(TimeSpan.FromSeconds(5), retry.DelayAfter(ServerPollOutcome.RevisionRefused));
+    }
+
+    [Fact]
+    public void A_refused_revision_after_connection_failures_starts_at_5_seconds()
+    {
+        var retry = new ServerSyncRetry();
+        for (var i = 0; i < 5; i++)
+            retry.DelayAfter(ServerPollOutcome.Failed);
+        Assert.Equal(TimeSpan.FromSeconds(5), retry.DelayAfter(ServerPollOutcome.RevisionRefused));
+        Assert.Equal(TimeSpan.FromSeconds(5), retry.DelayAfter(ServerPollOutcome.Failed));
+    }
 }

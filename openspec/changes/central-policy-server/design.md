@@ -187,6 +187,19 @@ The server web admin can send three commands for a user of a device: `lock` (wit
 - A Device ID has 1 to 64 characters of `[A-Za-z0-9_-]`. A command id is 16 random bytes in base64url.
 - A lock countdown outside 5 to 60 seconds makes the command invalid; the PC does not clamp it.
 
+### Notes from the build (PR #89)
+
+The PC side of tasks 6.1–6.3, 7.1 and 13.3 fixed these points. The orchestrator accepted them.
+
+- **Server time (D5).** The PC takes the `Date` of each answer with a status below 500, also of a refusal (401). Each such answer passed the TLS check (the OS trust or the pin), so the `Date` comes from the server. A PC that starts with a wrong clock is refused one time and then signs with the server time. A 5xx can come from a proxy, so its `Date` is not used.
+- **App Rules (D8, step 3).** The apply matches the App Rules by (match type, pattern without letter case). An unchanged rule keeps its row and its id, because the daily warning keys use the id (`rule:{id}`).
+- **App Categories (D8, step 3).** The apply writes one row for each App Category. A category that the revision does not name gets no limit. So the seed at the next start does not add a default limit again.
+- **Value check (D8, D9).** One bad value refuses the whole revision (`PolicyContentValidator`). Examples are a time that is not "HH:mm", minutes out of range, an unknown category, or an App Rule that `AppRule.Validate` refuses. A Bonus Grant for a SID that has no user row is skipped and logged.
+- **Retention.** The PC deletes the `bonus_grants` rows after the retention of the usage rows, and the ids of `server_commands` after 7 days. Both use the server time, not the clock of the PC. A clock that the child moves forward thus cannot delete the id of a grant, which would apply it again.
+- **Command results.** `server_commands` has one more column, `result_detail`, for the short reason of a result.
+- **Refused revisions and commands (D4, D18).** The PC runs the commands of a poll answer also if it refuses the revision of the answer. While the server sends a revision that the PC refuses, the wait before the next poll is at most 30 seconds (`ServerSyncRetry`). So a command with its expiry of 2 minutes still arrives. A connection failure keeps the wait of 5 seconds to 5 minutes.
+- **Follow-up.** A Bonus Grant of the server does not show the child message `msg_bonus_granted`, which the local grant of the web admin shows.
+
 ## New tables and columns
 
 On the PC (`data.db`, created with `CREATE TABLE IF NOT EXISTS` as the other tables):

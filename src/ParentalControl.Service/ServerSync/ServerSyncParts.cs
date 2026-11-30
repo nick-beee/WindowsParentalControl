@@ -83,7 +83,9 @@ public sealed class ServerCommandRunner(ParentActions actions, Serilog.ILogger l
     {
         if (command.Kind == ServerCommandKind.EndBreak)
         {
-            var user = UserRepository.GetBySid(command.Sid);
+            // A SID has no letter case meaning: the same compare as ParentActions.SessionsOf.
+            var user = UserRepository.GetBySid(command.Sid)
+                ?? UserRepository.GetAll().FirstOrDefault(u => string.Equals(u.Sid, command.Sid, StringComparison.OrdinalIgnoreCase));
             if (user is not { IsRestricted: true })
                 return new ServerCommandResult(ServerCommandResult.Failed, "No Restricted User with this SID.");
             return actions.EndBreak(user) == ParentEndOutcome.Ended
@@ -128,12 +130,38 @@ public sealed class ServerPolicySync(BreakEnforcer breakEnforcer, Serilog.ILogge
                 logger.Error(ex, "The break rule path after revision {Revision} failed for user {UserId}", revision.Revision, change.UserId);
             }
         }
+        foreach (var error in result.NoticeErrors)
+            logger.Error("Revision {Revision} is applied, but a notice after the commit failed: {Error}", revision.Revision, error);
         if (result.SkippedGrants.Count > 0)
             logger.Warning("Revision {Revision}: Bonus Grants for a SID without a user row skipped: {Grants}",
                 revision.Revision, string.Join(", ", result.SkippedGrants));
         logger.Information("Policy Revision {Revision} applied ({Grants} new Bonus Grants, {Rules} Break Rule changes)",
             revision.Revision, result.GrantsApplied, result.BreakRuleChanges.Count);
         return result;
+    }
+
+    /// <summary>
+    /// The notices for a revision that another process applied (the Admin app applies the first revision of a Pairing,
+    /// design D7). The sync worker calls it when it starts a new or a changed connection: the category cache reads the
+    /// tables again, the category enforcer checks the Bonus Minutes, and the break rule path runs for each changed rule.
+    /// It never throws.
+    /// </summary>
+    public void OnAppliedElsewhere()
+    {
+        Try(CategoryConfigCache.Invalidate, "category cache");
+        Try(UsageRepository.NotifyBonusMinutesAdded, "bonus event");
+        Try(() =>
+        {
+            var changed = breakEnforcer.RecheckStoredRules();
+            if (changed > 0)
+                logger.Information("{Count} Break Rule(s) changed by another process; the break rule path ran", changed);
+        }, "break rule path");
+
+        void Try(Action action, string name)
+        {
+            try { action(); }
+            catch (Exception ex) { logger.Error(ex, "The {Notice} for a revision of another process failed", name); }
+        }
     }
 }
 

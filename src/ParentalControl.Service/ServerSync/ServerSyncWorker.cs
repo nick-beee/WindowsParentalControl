@@ -10,7 +10,8 @@ namespace ParentalControl.Service.ServerSync;
 /// the connection. In Local Mode the worker only reads the row: no key, no HTTP client, no request.
 /// <para>
 /// Fail closed (design D9): no failure changes the policy tables or goes back to Local Mode. After a failure the
-/// worker waits 5 seconds, then two times longer, at most 5 minutes.
+/// worker waits 5 seconds, then two times longer, at most 5 minutes; while the server sends a revision that the PC
+/// refuses, at most 30 seconds (<see cref="ServerSyncRetry"/>).
 /// </para>
 /// </summary>
 public sealed class ServerSyncWorker : BackgroundService
@@ -171,6 +172,10 @@ public sealed class ServerSyncWorker : BackgroundService
             return;
         }
 
+        // A new or a changed row: the Admin app can have applied the first revision of a Pairing in its own process,
+        // which this process did not see. Read the category tables again and run the break rule path.
+        _policySync.OnAppliedElsewhere();
+
         var session = new ServerSyncSession(client, _policySync, _runner, _reporter, _logger);
         var cts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         var loop = Task.Run(() => RunConnectionAsync(session, cts.Token), CancellationToken.None);
@@ -195,15 +200,15 @@ public sealed class ServerSyncWorker : BackgroundService
     private async Task RunConnectionAsync(ServerSyncSession session, CancellationToken cancellationToken)
     {
         var usage = Task.Run(() => RunUsageLoopAsync(session, cancellationToken), CancellationToken.None);
-        var backoff = new ServerSyncBackoff();
+        var retry = new ServerSyncRetry();
         var lastCleanup = DateTime.MinValue;
         while (!cancellationToken.IsCancellationRequested)
         {
             var started = Environment.TickCount64;
-            bool ok;
+            ServerPollOutcome outcome;
             try
             {
-                ok = await session.PollOnceAsync(cancellationToken);
+                outcome = await session.PollOnceAsync(cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -214,7 +219,7 @@ public sealed class ServerSyncWorker : BackgroundService
                 // Each failure is caught here: an exception must never end the sync of the PC.
                 _logger.Error(ex, "Error in the server sync");
                 _reporter.Report("internal", $"{ex.GetType().Name}: {ex.Message}");
-                ok = false;
+                outcome = ServerPollOutcome.Failed;
             }
 
             if (DateTime.UtcNow - lastCleanup > CleanupInterval)
@@ -225,17 +230,18 @@ public sealed class ServerSyncWorker : BackgroundService
 
             try
             {
-                if (ok)
+                // 5 s to 5 min after a connection failure; at most 30 s while the server sends a refused revision, so
+                // a Server Command still arrives before its expiry.
+                if (retry.DelayAfter(outcome) is { } delay)
                 {
-                    backoff.Reset();
+                    await Task.Delay(delay, cancellationToken);
+                }
+                else
+                {
                     // A server that answers at once again and again does not make a busy loop.
                     var elapsed = TimeSpan.FromMilliseconds(Environment.TickCount64 - started);
                     if (elapsed < MinPollSpacing)
                         await Task.Delay(MinPollSpacing - elapsed, cancellationToken);
-                }
-                else
-                {
-                    await Task.Delay(backoff.NextDelay(), cancellationToken);
                 }
             }
             catch (OperationCanceledException)

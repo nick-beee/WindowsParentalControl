@@ -229,9 +229,34 @@ static class ServerModeChecks
             Debug.Assert(CategoryRepository.GetLimits()[AppCategory.Games] == new DailyLimit(60, 90) && AppRuleRepository.GetAll().Count == 1,
                 "6.2: a failed apply should keep the categories and the rules");
 
-            // The same grant after the rollback applies one time.
-            result = sync.Apply(Document(3, Policy(100, new PolicyBreakRule(true, 60, 10), [g1, new PolicyBonusGrant("G2", KidSid, Day, 20)])));
+            // The same grant after the rollback applies one time. A handler of CategoryConfigCache.Changed that throws after
+            // the commit does not hide the commit: the result comes back and the break rule path runs.
+            Action throwing = () => throw new InvalidOperationException("test handler failure");
+            CategoryConfigCache.Changed += throwing;
+            try
+            {
+                BreakRepository.SaveState(kid.Id, new BreakState(40, DateTime.UtcNow, null, null, true, false));
+                result = sync.Apply(Document(3, Policy(100, new PolicyBreakRule(true, 20, 10), [g1, new PolicyBonusGrant("G2", KidSid, Day, 20)])));
+            }
+            finally { CategoryConfigCache.Changed -= throwing; }
             Debug.Assert(result.GrantsApplied == 1 && Bonus(kid) == 65, "6.2: a new grant after the rollback should apply one time: " + Bonus(kid));
+            Debug.Assert(Applied() == 3 && result.NoticeErrors.Count == 1 && result.NoticeErrors[0].Contains("test handler failure"),
+                "6.2: a failed notice after the commit should be reported, not thrown: " + string.Join("; ", result.NoticeErrors));
+            Debug.Assert(BreakRepository.GetState(kid.Id) is { ContinuousUseMinutes: 15, Warned5: false },
+                "6.2: the break rule path should run after a failed notice (Continuous Use capped at N - 5 = 15): " + BreakRepository.GetState(kid.Id));
+
+            // 2. A revision that another process applied (the Admin app at a Pairing): the break rule path of the worker
+            // start compares the rule of the last step of the service with the stored rule.
+            var breaks = new BreakEnforcer(Logger);
+            breaks.GetStatus(); // a step: the enforcer sees the rule (true, 20, 10)
+            BreakRepository.SetRule(kid.Id, new BreakRule(false, 20, 10)); // the other process writes a new rule
+            BreakRepository.SaveState(kid.Id, new BreakState(12, DateTime.UtcNow, null, null, false, false));
+            var cacheBefore = cacheEvents;
+            new ServerPolicySync(breaks, Logger).OnAppliedElsewhere();
+            Debug.Assert(cacheEvents == cacheBefore + 1, "6.3: a revision of another process should reset the category cache");
+            Debug.Assert(BreakRepository.GetState(kid.Id).ContinuousUseMinutes == 0, "6.3: the break rule path should run for a rule of another process (off resets the cycle)");
+            Debug.Assert(breaks.RecheckStoredRules() == 0, "6.3: a second check should find no change");
+            BreakRepository.SetRule(kid.Id, new BreakRule(true, 20, 10));
         }
         finally
         {
@@ -337,7 +362,7 @@ static class ServerModeChecks
 
         // Before the first answer the request time is the system clock.
         server.Poll = _ => Answer(204, clock.System);
-        Debug.Assert(await session.PollOnceAsync(CancellationToken.None), "6.3: a 204 answer should be a valid answer");
+        Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.Ok, "6.3: a 204 answer should be a valid answer");
         var first = server.Requests.Last();
         Debug.Assert(first.SignatureValid && first.Path == $"/api/device/poll?after={applied}", "6.3: the poll should be signed: " + first.Path);
         Debug.Assert(first.Auth!.UnixSeconds == clock.System.ToUnixTimeSeconds(), "6.3: before the first answer the request time is the system clock");
@@ -363,9 +388,9 @@ static class ServerModeChecks
             DeviceAuthorization.TryParse(request.Headers.GetValues("Authorization").First(), out var auth);
             return Math.Abs(auth!.UnixSeconds - serverDate.ToUnixTimeSeconds()) > 300 ? Answer(401, serverDate) : Answer(204, serverDate);
         };
-        Debug.Assert(!await startSession.PollOnceAsync(CancellationToken.None), "6.3: a request with a wrong system clock should be refused");
+        Debug.Assert(await startSession.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.Failed, "6.3: a request with a wrong system clock should be refused");
         startClock.Mono += 2_000;
-        Debug.Assert(await startSession.PollOnceAsync(CancellationToken.None), "6.3: the next request should use the server time of the refusal");
+        Debug.Assert(await startSession.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.Ok, "6.3: the next request should use the server time of the refusal");
         Debug.Assert(startServer.Requests.Last().Auth!.UnixSeconds == serverDate.AddSeconds(2).ToUnixTimeSeconds(),
             "6.3: the request time after the refusal should be the server Date plus the monotonic time");
 
@@ -373,40 +398,40 @@ static class ServerModeChecks
         using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var eventsBefore = SyncEvents();
         server.Poll = _ => PollAnswer(serverDate, Sign(otherKey, Document(applied + 1, Policy(5, null, []))));
-        Debug.Assert(!await session.PollOnceAsync(CancellationToken.None) && reporter.LastKind == "BadSignature" && PolicyKept(),
+        Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.RevisionRefused && reporter.LastKind == "BadSignature" && PolicyKept(),
             "6.3: a bad signature should keep the policy: " + reporter.LastKind);
         Debug.Assert(SyncEvents() == eventsBefore + 1, "6.3: a bad signature should write an event");
         Debug.Assert(ServerLinkRepository.Get()!.LastError?.StartsWith("BadSignature") == true, "6.3: the error should be in last_error");
-        Debug.Assert(!await session.PollOnceAsync(CancellationToken.None) && SyncEvents() == eventsBefore + 1,
+        Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.RevisionRefused && SyncEvents() == eventsBefore + 1,
             "6.3: the same kind of failure should write at most one event per hour");
 
         server.Poll = _ => PollAnswer(serverDate, Sign(serverKey, Document(applied - 1, Policy(5, null, []))));
-        Debug.Assert(!await session.PollOnceAsync(CancellationToken.None) && reporter.LastKind == "NotNewer" && PolicyKept(),
+        Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.RevisionRefused && reporter.LastKind == "NotNewer" && PolicyKept(),
             "6.3: an older revision should keep the policy: " + reporter.LastKind);
         Debug.Assert(SyncEvents() == eventsBefore + 2, "6.3: an older revision should write an event");
 
         server.Poll = _ => PollAnswer(serverDate, Sign(serverKey, Document(applied + 1, Policy(5, null, []), "dev-other")));
-        Debug.Assert(!await session.PollOnceAsync(CancellationToken.None) && reporter.LastKind == "OtherDevice" && PolicyKept(),
+        Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.RevisionRefused && reporter.LastKind == "OtherDevice" && PolicyKept(),
             "6.3: another Device ID should keep the policy: " + reporter.LastKind);
 
         // A secret in the settings refuses the revision.
         var secretPolicy = Policy(5, null, []) with { Settings = new Dictionary<string, string> { ["telegram_bot_token"] = "x" } };
         server.Poll = _ => PollAnswer(serverDate, Sign(serverKey, Document(applied + 1, secretPolicy)));
-        Debug.Assert(!await session.PollOnceAsync(CancellationToken.None) && reporter.LastKind == "SettingNotAllowed" && PolicyKept(),
+        Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.RevisionRefused && reporter.LastKind == "SettingNotAllowed" && PolicyKept(),
             "6.3: a secret in the settings should keep the policy: " + reporter.LastKind);
 
         // 410: the server removed the Device. The PC keeps the policy and stays in Server Mode.
         server.Poll = _ => Answer(410, serverDate);
-        Debug.Assert(!await session.PollOnceAsync(CancellationToken.None) && PolicyKept(), "6.3: 410 should keep the policy");
+        Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.Failed && PolicyKept(), "6.3: 410 should keep the policy");
         Debug.Assert(ServerLinkRepository.Get() is { RemovedByServer: true } && ServerMode.IsServerMode, "6.3: 410 should set removed_by_server and keep Server Mode");
 
         // A network error keeps the policy.
         server.Poll = _ => throw new HttpRequestException("no route to host");
-        Debug.Assert(!await session.PollOnceAsync(CancellationToken.None) && reporter.LastKind == "connection" && PolicyKept(), "6.3: a network error should keep the policy");
+        Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.Failed && reporter.LastKind == "connection" && PolicyKept(), "6.3: a network error should keep the policy");
 
         // A valid newer revision applies, and the status is clean again.
         server.Poll = _ => PollAnswer(serverDate, Sign(serverKey, Document(applied + 1, Policy(110, new PolicyBreakRule(true, 60, 10), []))));
-        Debug.Assert(await session.PollOnceAsync(CancellationToken.None), "6.3: a valid newer revision should apply");
+        Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.Ok, "6.3: a valid newer revision should apply");
         Debug.Assert(Applied() == applied + 1 && LimitRepository.GetByUserId(kid.Id)!.DailyMinutes == 110, "6.3: the new limit should apply");
         var status = ServerLinkRepository.Get()!;
         Debug.Assert(!status.RemovedByServer && status.LastError is null && status.LastContactUtc is not null, "6.3: a valid answer should clear the status");
@@ -432,7 +457,7 @@ static class ServerModeChecks
         var lockCommand = Command(ServerCommandCheck.KindLock, serverDate.AddMinutes(2), new ServerCommandParameters(15, "Abendessen"));
         var signedLock = Sign(serverKey, lockCommand);
         server.Poll = _ => PollAnswer(serverDate, null, signedLock);
-        Debug.Assert(await session.PollOnceAsync(CancellationToken.None), "13.3: a poll with a command should be a valid answer");
+        Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.Ok, "13.3: a poll with a command should be a valid answer");
         Debug.Assert(runner.Runs.Count == 1 && ServerCommandRepository.Contains(lockCommand.CommandId), "13.3: the lock should run one time and its id be recorded");
         var resultPost = server.Requests.Single(r => r.Path == DeviceRoutes.CommandResult(lockCommand.CommandId));
         var sentResult = PolicyJson.Deserialize<ServerCommandResult>(resultPost.Body);
@@ -453,19 +478,32 @@ static class ServerModeChecks
         Debug.Assert(runner.Runs.Count == 1 && reporter.LastKind == "command_Expired", "13.3: an expired command should not run: " + reporter.LastKind);
         Debug.Assert(!ServerCommandRepository.Contains(expired.CommandId), "13.3: an expired command should not be recorded");
 
+        // A refused revision does not stop a command of the same answer (design D18).
+        using (var badRevisionKey = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+        {
+            var withRefused = Command(ServerCommandCheck.KindLock, later.AddMinutes(2), new ServerCommandParameters(10, null));
+            server.Poll = _ => PollAnswer(later, Sign(badRevisionKey, Document(Applied() + 1, Policy(5, null, []))), Sign(serverKey, withRefused));
+            var outcome = await session.PollOnceAsync(CancellationToken.None);
+            Debug.Assert(outcome == ServerPollOutcome.RevisionRefused, "13.3: a refused revision should give RevisionRefused: " + outcome);
+            Debug.Assert(runner.Runs.Count == 2 && runner.Runs[1].CommandId == withRefused.CommandId,
+                "13.3: the command of an answer with a refused revision should run");
+        }
+
         // A command signed by another key does not run.
         using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         server.Poll = _ => PollAnswer(later, null, Sign(otherKey, Command(ServerCommandCheck.KindSignOut, later.AddMinutes(2))));
         await session.PollOnceAsync(CancellationToken.None);
-        Debug.Assert(runner.Runs.Count == 1 && reporter.LastKind == "command_BadSignature", "13.3: a bad signature should not run: " + reporter.LastKind);
+        Debug.Assert(runner.Runs.Count == 2 && reporter.LastKind == "command_BadSignature", "13.3: a bad signature should not run: " + reporter.LastKind);
 
         // end_break without a running Break: no_break (it needs no session). The result send fails first and is retried.
         BreakRepository.SaveState(kid.Id, BreakState.Empty);
         server.ResultStatus = 500;
-        var endBreak = Command(ServerCommandCheck.KindEndBreak, later.AddMinutes(2));
+        // The SID in lower case: the lookup ignores the letter case, as for the sessions.
+        var endBreak = new ServerCommandDocument(ServerCommandCheck.NewCommandId(), DeviceId, ServerCommandCheck.KindEndBreak,
+            KidSid.ToLowerInvariant(), null, later.AddMinutes(2));
         server.Poll = _ => PollAnswer(later, null, Sign(serverKey, endBreak));
         await session.PollOnceAsync(CancellationToken.None);
-        Debug.Assert(runner.Runs.Count == 2, "13.3: end_break should run");
+        Debug.Assert(runner.Runs.Count == 3, "13.3: end_break should run");
         Debug.Assert(ServerCommandRepository.GetUnsentResults().SingleOrDefault() is { Result: ServerCommandResult.NoBreak },
             "13.3: end_break without a Break should give no_break, kept for a later send");
         server.ResultStatus = 204;
@@ -483,7 +521,7 @@ static class ServerModeChecks
             cmd.ExecuteNonQuery();
         }
         Debug.Assert(ServerCommandRepository.FailUnfinished(ServerCommandResult.Failed, "stopped") == 1, "13.3: an unfinished command should get failed");
-        Debug.Assert(ServerCommandRepository.DeleteExpired(later.AddDays(8)) >= 2 && !ServerCommandRepository.Contains(lockCommand.CommandId),
+        Debug.Assert(ServerCommandRepository.DeleteExpired(later.AddDays(8)) >= 3 && !ServerCommandRepository.Contains(lockCommand.CommandId),
             "13.3: the ids should go after 7 days");
     }
 
