@@ -1922,6 +1922,9 @@ await ServerPairingChecks.RunAsync();
 // central-policy-server, task 10.3: the shared API cases of the policy routes (the server tests run the same cases).
 await AdminApiParityChecks.RunAsync();
 
+// Issue #101: the administrators by the SID of the Administrators group, not by a localized name.
+LocalUserDiscoveryChecks.Run();
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);
