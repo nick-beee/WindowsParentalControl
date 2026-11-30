@@ -146,8 +146,15 @@ public partial class DashboardViewModel : ObservableObject
                 }
             }
 
+            // In Server Mode the service can write a row for an administrator session, and the app does not delete it
+            // (#96). So the standard list never shows an administrator account.
+            var adminSids = new HashSet<string>(
+                systemUsers.Where(u => u.IsAdmin).Select(u => u.Sid), StringComparer.OrdinalIgnoreCase);
             var dbUsers = UserRepository.GetAll();
-            var standard = dbUsers.Select(UserRow.FromDatabase).ToList();
+            var standard = dbUsers
+                .Where(u => !adminSids.Contains(u.Sid))
+                .Select(UserRow.FromDatabase)
+                .ToList();
             var admins = systemUsers
                 .Where(u => u.IsAdmin)
                 .Select(u => UserRow.ForAdmin(u.Sid, u.Username))
@@ -156,7 +163,9 @@ public partial class DashboardViewModel : ObservableObject
             StandardUsers = new ObservableCollection<UserRow>(standard);
             AdminUsers = new ObservableCollection<UserRow>(admins);
 
-            SidToUsername = standard.Concat(admins).ToDictionary(u => u.Sid, u => u.Username);
+            SidToUsername = standard.Concat(admins)
+                .GroupBy(u => u.Sid, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Username, StringComparer.OrdinalIgnoreCase);
         }
         catch (Exception ex)
         {
