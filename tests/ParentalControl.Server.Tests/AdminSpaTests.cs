@@ -76,6 +76,22 @@ public class AdminSpaTests
         Assert.Equal(ServerRoutes.AdminPage, response.Headers.Location?.OriginalString);
     }
 
+    /// <summary>
+    /// The setup view shows the text of the server first; de.ts has copies for an answer without a text. Each copy must
+    /// equal its constant in ServerTexts.
+    /// </summary>
+    [Theory]
+    [InlineData("serverSetupTokenInvalid", ServerTexts.InvalidSetupToken)]
+    [InlineData("serverSetupAlreadyDone", ServerTexts.AlreadySetUp)]
+    [InlineData("serverSetupRestart", ServerTexts.SetupRestart)]
+    public void The_setup_texts_of_the_web_admin_are_copies_of_ServerTexts(string key, string expected)
+    {
+        var de = File.ReadAllText(Path.Combine(RepoRoot(), "web/admin/src/i18n/de.ts"));
+        var match = Regex.Match(de, $@"\b{key}:\s*'(?<text>[^']*)'");
+        Assert.True(match.Success, $"de.ts has no text {key}");
+        Assert.Equal(expected, match.Groups["text"].Value);
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
