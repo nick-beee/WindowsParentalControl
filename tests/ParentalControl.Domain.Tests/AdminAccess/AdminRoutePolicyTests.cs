@@ -143,4 +143,21 @@ public class AdminRoutePolicyTests
     {
         Assert.Equal(AdminGateResult.Forbidden, AdminRoutePolicy.Decide(AdminRouteClass.Admin, "POST", "http://", null, true));
     }
+
+    [Fact]
+    public void Https_host_accepts_only_the_https_origin()
+    {
+        // The Policy Server is HTTPS only (central-policy-server, design D15).
+        Assert.Equal(AdminGateResult.Pass, AdminRoutePolicy.Decide(AdminRouteClass.Login, "POST", "https://pcs.example:8443", "https", "pcs.example:8443", false));
+        Assert.Equal(AdminGateResult.Forbidden, AdminRoutePolicy.Decide(AdminRouteClass.Login, "POST", "http://pcs.example:8443", "https", "pcs.example:8443", false));
+        Assert.Equal(AdminGateResult.Forbidden, AdminRoutePolicy.Decide(AdminRouteClass.Admin, "POST", "https://evil.example", "https", "pcs.example:8443", true));
+    }
+
+    [Fact]
+    public void The_overload_without_a_scheme_uses_http()
+    {
+        Assert.True(AdminRoutePolicy.IsSameOrigin("http://localhost:5050", "localhost:5050"));
+        Assert.False(AdminRoutePolicy.IsSameOrigin("https://localhost:5050", "localhost:5050"));
+        Assert.True(AdminRoutePolicy.IsSameOrigin("https://localhost:5050", "https", "localhost:5050"));
+    }
 }

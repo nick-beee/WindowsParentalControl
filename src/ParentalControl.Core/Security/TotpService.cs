@@ -14,12 +14,8 @@ public static class TotpService
         return TotpSecret.Encode(RandomNumberGenerator.GetBytes(byteLength));
     }
 
-    public static string GenerateOtpauthUri(string issuer, string account, string secret)
-    {
-        var escapedIssuer = Uri.EscapeDataString(issuer);
-        var escapedAccount = Uri.EscapeDataString(account);
-        return $"otpauth://totp/{escapedIssuer}:{escapedAccount}?secret={secret}&issuer={escapedIssuer}&algorithm=SHA1&digits=6&period=30";
-    }
+    public static string GenerateOtpauthUri(string issuer, string account, string secret) =>
+        Totp.OtpauthUri(issuer, account, secret);
 
     public static byte[] GenerateQrCodePng(string uri, int pixelsPerModule = 5)
     {

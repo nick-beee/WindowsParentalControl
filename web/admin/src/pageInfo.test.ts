@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readPageView, readVersion } from './pageInfo'
+import { readPageHost, readPageView, readVersion } from './pageInfo'
 
 function addMeta(d: Document, name: string, content: string) {
   const meta = d.createElement('meta')
@@ -29,4 +29,17 @@ describe('readVersion', () => {
   it('reads the version', () => expect(readVersion(doc('app'))).toBe('v1.6.0'))
   it('ignores the placeholder of a page that the service did not fill', () =>
     expect(readVersion(doc('app', '__PC_VERSION__'))).toBe(''))
+})
+
+describe('readPageHost', () => {
+  function withHost(host: string | null): Document {
+    const d = doc('login')
+    if (host !== null) addMeta(d, 'pc-admin-host', host)
+    return d
+  }
+
+  it('reads server', () => expect(readPageHost(withHost('server'))).toBe('server'))
+  it.each([null, '', 'pc', '__PC_ADMIN_HOST__', 'Server'])('gives pc for %s', (host) => {
+    expect(readPageHost(withHost(host))).toBe('pc')
+  })
 })

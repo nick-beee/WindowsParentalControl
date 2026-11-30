@@ -70,12 +70,20 @@ public static class AdminRoutePolicy
     /// <see cref="AdminGateResult.Unauthorized"/>.
     /// </summary>
     /// <param name="sessionValid">True only if the sign-in is set up and the request has a valid Admin Session.</param>
-    public static AdminGateResult Decide(AdminRouteClass routeClass, string method, string? origin, string? host, bool sessionValid)
+    public static AdminGateResult Decide(AdminRouteClass routeClass, string method, string? origin, string? host, bool sessionValid) =>
+        Decide(routeClass, method, origin, "http", host, sessionValid);
+
+    /// <summary>
+    /// The gate decision for one request to a host with the scheme <paramref name="scheme"/>. The PC uses
+    /// <c>http</c> (#7); the Policy Server is HTTPS only (central-policy-server, design D15), so it uses <c>https</c>,
+    /// also behind its TLS proxy, because the browser sees the HTTPS origin.
+    /// </summary>
+    public static AdminGateResult Decide(AdminRouteClass routeClass, string method, string? origin, string scheme, string? host, bool sessionValid)
     {
         if (routeClass == AdminRouteClass.Open)
             return AdminGateResult.Pass;
 
-        if (ChangesState(method) && !string.IsNullOrEmpty(origin) && !IsSameOrigin(origin, host))
+        if (ChangesState(method) && !string.IsNullOrEmpty(origin) && !IsSameOrigin(origin, scheme, host))
             return AdminGateResult.Forbidden;
 
         if (routeClass == AdminRouteClass.Admin && !sessionValid)
@@ -88,8 +96,11 @@ public static class AdminRoutePolicy
         !(HttpMethodIs(method, "GET") || HttpMethodIs(method, "HEAD") || HttpMethodIs(method, "OPTIONS") || HttpMethodIs(method, "TRACE"));
 
     /// <summary>The web server uses plain HTTP (#7), so its origin is <c>http://</c> plus the <c>Host</c> header.</summary>
-    public static bool IsSameOrigin(string origin, string? host) =>
-        !string.IsNullOrEmpty(host) && origin.Equals("http://" + host, StringComparison.OrdinalIgnoreCase);
+    public static bool IsSameOrigin(string origin, string? host) => IsSameOrigin(origin, "http", host);
+
+    /// <summary>True if <paramref name="origin"/> is <paramref name="scheme"/> plus <c>://</c> plus the <c>Host</c> header.</summary>
+    public static bool IsSameOrigin(string origin, string scheme, string? host) =>
+        !string.IsNullOrEmpty(host) && origin.Equals(scheme + "://" + host, StringComparison.OrdinalIgnoreCase);
 
     private static bool HttpMethodIs(string method, string expected) =>
         method.Equals(expected, StringComparison.OrdinalIgnoreCase);

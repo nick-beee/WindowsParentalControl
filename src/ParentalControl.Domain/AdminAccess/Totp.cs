@@ -19,6 +19,17 @@ public static class Totp
 
     public static long StepAt(DateTimeOffset time) => time.ToUnixTimeSeconds() / StepSeconds;
 
+    /// <summary>
+    /// The <c>otpauth://</c> URI of a secret for an authenticator app (the content of the QR code of the setup). The
+    /// Admin app on the PC and the Policy Server use it.
+    /// </summary>
+    public static string OtpauthUri(string issuer, string account, string secret)
+    {
+        var escapedIssuer = Uri.EscapeDataString(issuer);
+        var escapedAccount = Uri.EscapeDataString(account);
+        return $"otpauth://totp/{escapedIssuer}:{escapedAccount}?secret={secret}&issuer={escapedIssuer}&algorithm=SHA1&digits={Digits}&period={StepSeconds}";
+    }
+
     public static string ComputeCode(ReadOnlySpan<byte> key, long step)
     {
         Span<byte> counter = stackalloc byte[8];

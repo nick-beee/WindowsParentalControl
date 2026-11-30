@@ -19,6 +19,16 @@ export function readPageView(doc: Document = document): PageView {
   return VIEWS.includes(value as PageView) ? (value as PageView) : 'login'
 }
 
+/**
+ * The host of the page (meta tag pc-admin-host, central-policy-server design D16): the service on the PC or the Policy
+ * Server. A missing or unknown value gives 'pc', the host that existed before the server.
+ */
+export type PageHost = 'pc' | 'server'
+
+export function readPageHost(doc: Document = document): PageHost {
+  return meta('pc-admin-host', doc) === 'server' ? 'server' : 'pc'
+}
+
 /** The version of the service, for example "v1.6.0". Empty if the page has no value. */
 export function readVersion(doc: Document = document): string {
   const value = meta('pc-version', doc) ?? ''

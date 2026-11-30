@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    The Policy Server (central-policy-server, design D3): an ASP.NET Core minimal API that runs on Linux in one
+    container. It has no WinAPI call, so it builds on each OS. The Dockerfile in deploy/server publishes it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>ParentalControl.Server</AssemblyName>
+    <RootNamespace>ParentalControl.Server</RootNamespace>
+    <!-- The Mac has only a newer .NET runtime. The container and CI run it on .NET 10. -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageReference Include="QRCoder" Version="1.8.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ParentalControl.Domain\ParentalControl.Domain.csproj" />
+  </ItemGroup>
+
+  <!--
+    The web admin (web/admin) is not built here: two npm builds in one solution build would write the same dist folder.
+    The server reads the files of the build from a folder at its start (Web/ServerAdminSpa.cs). The Dockerfile copies
+    web/admin/dist into that folder. For a local run, this copies dist next to the dll if it exists.
+  -->
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)../../web/admin/dist/index.html')">
+    <Content Include="$(MSBuildThisFileDirectory)../../web/admin/dist/**/*" Link="admin/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ParentalControl.Server.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,109 @@
+using ParentalControl.Server.Admin;
+using ParentalControl.Server.Data;
+using ParentalControl.Server.Security;
+using ParentalControl.Server.Web;
+
+namespace ParentalControl.Server.Hosting;
+
+/// <summary>
+/// Builds the Policy Server: the services, Kestrel, the pipeline and the routes. <c>Program</c> runs it; a test calls
+/// <see cref="Build"/> with <c>UseTestServer()</c> and its own settings in <paramref name="configure"/>.
+/// </summary>
+public static class ServerApp
+{
+    /// <param name="configure">Changes the builder before the build, for example the settings or the TimeProvider of a test.</param>
+    /// <param name="mapRoutes">Adds routes to the route groups (the next tasks, or a test).</param>
+    public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null, Action<ServerRouteGroups>? mapRoutes = null)
+    {
+        var builder = WebApplication.CreateBuilder(args);
+        builder.Logging.AddSimpleConsole(o =>
+        {
+            o.SingleLine = true;
+            o.TimestampFormat = "yyyy-MM-dd HH:mm:ss ";
+            o.UseUtcTimestamp = true;
+        });
+
+        // The settings are read when a service first needs them, so a test can change them in configure.
+        builder.Services.AddSingleton(sp => ServerOptions.From(sp.GetRequiredService<IConfiguration>()));
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<ServerDatabase>();
+        builder.Services.AddSingleton(sp => ServerSigningKey.LoadOrCreate(sp.GetRequiredService<ServerOptions>().KeysDir));
+        builder.Services.AddSingleton<TlsCertificateProvider>();
+        builder.Services.AddSingleton<ISetupTokenSink, ConsoleSetupTokenSink>();
+        builder.Services.AddSingleton<ServerAdminAccess>();
+        builder.Services.AddSingleton<ServerAdminSpa>();
+        builder.Services.AddHostedService<CertificateRenewalService>();
+
+        builder.WebHost.ConfigureKestrel((_, kestrel) =>
+        {
+            var options = kestrel.ApplicationServices.GetRequiredService<ServerOptions>();
+            var certificates = kestrel.ApplicationServices.GetRequiredService<TlsCertificateProvider>();
+            kestrel.AddServerHeader = false;
+            kestrel.ListenAnyIP(options.HttpsPort, listen =>
+                listen.UseHttps(https => https.ServerCertificateSelector = (_, _) => certificates.Current));
+            // Plain HTTP only for the trusted TLS proxy (design D15). Without it there is no HTTP port.
+            if (options.TrustedProxy is not null)
+                kestrel.ListenAnyIP(options.HttpPort);
+        });
+
+        configure?.Invoke(builder);
+
+        var app = builder.Build();
+        Start(app.Services);
+
+        var options = app.Services.GetRequiredService<ServerOptions>();
+        app.UseHttpsOnlyGate(options);
+        // The gate runs after routing, so it sees the selected endpoint, and before the endpoints.
+        app.UseRouting();
+        app.UseAdminGate();
+        var groups = ServerRoutes.Map(app);
+        mapRoutes?.Invoke(groups);
+        return app;
+    }
+
+    /// <summary>
+    /// The first steps of each start: the database and its schema, the Server Signing Key, the TLS certificate and,
+    /// if the sign-in is not set up, a new Setup Token on stdout.
+    /// </summary>
+    private static void Start(IServiceProvider services)
+    {
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("ParentalControl.Server");
+        var options = services.GetRequiredService<ServerOptions>();
+        logger.LogInformation("Parental Control {Version}, data folder {DataDir}", ServerVersion.DisplayName, options.DataDir);
+
+        services.GetRequiredService<ServerDatabase>().Initialize();
+        var signingKey = services.GetRequiredService<ServerSigningKey>();
+        logger.LogInformation("Server Signing Key fingerprint: {Fingerprint}", signingKey.Fingerprint);
+
+        var certificates = services.GetRequiredService<TlsCertificateProvider>();
+        certificates.Initialize();
+        logger.LogInformation("TLS certificate key fingerprint: {Fingerprint}", certificates.Fingerprint);
+        logger.LogInformation("HTTPS on port {Port}{Http}", options.HttpsPort,
+            options.TrustedProxy is { } proxy ? $"; plain HTTP on port {options.HttpPort} only from {proxy}" : "");
+
+        services.GetRequiredService<ServerAdminAccess>().IssueSetupTokenIfNotSetUp();
+    }
+}
+
+/// <summary>Checks the self-signed certificate two times per day and renews it 30 days before its end.</summary>
+public sealed class CertificateRenewalService(TlsCertificateProvider certificates, TimeProvider time, ILogger<CertificateRenewalService> logger)
+    : BackgroundService
+{
+    public static readonly TimeSpan Interval = TimeSpan.FromHours(12);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Interval, time);
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            try
+            {
+                certificates.RenewIfDue();
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "TLS: the renewal of the certificate failed");
+            }
+        }
+    }
+}

@@ -75,9 +75,10 @@ public class AdminSpaSourceTests
     [Fact]
     public void ThePreviewUsesTheCspOfTheService()
     {
-        // The CSP of AdminSpa.cs and the one of `vite preview` must be the same, so a check with the preview is valid.
+        // The CSP of both hosts (AdminPageContract) and the one of `vite preview` must be the same, so a check with the
+        // preview is valid.
         var root = RepoRoot();
-        var service = File.ReadAllText(Path.Combine(root, "src/ParentalControl.Service/Web/AdminSpa.cs"));
+        var service = File.ReadAllText(Path.Combine(root, "src/ParentalControl.Domain/AdminAccess/AdminPageContract.cs"));
         var vite = File.ReadAllText(Path.Combine(root, SpaDir, "vite.config.ts"));
         var serviceCsp = JoinStrings(Regex.Match(service, @"ContentSecurityPolicy\s*=\s*(?<parts>(""[^""]*""\s*\+?\s*)+);").Groups["parts"].Value, '"');
         var viteCsp = JoinStrings(Regex.Match(vite, @"contentSecurityPolicy\s*=\s*(?<parts>(""[^""]*""\s*\+?\s*)+)\n").Groups["parts"].Value, '"');
@@ -88,7 +89,7 @@ public class AdminSpaSourceTests
     }
 
     [Theory]
-    [InlineData("index.html", new[] { "__PC_ADMIN_VIEW__", "__PC_VERSION__" })]
+    [InlineData("index.html", new[] { AdminPageContract.ViewPlaceholder, AdminPageContract.VersionPlaceholder, AdminPageContract.HostPlaceholder })]
     [InlineData("request.html", new[] { "__PC_LANG__", "__PC_TITLE__", "__PC_REQUEST_DATA__" })]
     public void ThePageHasNoInlineScriptOrStyle(string page, string[] placeholders)
     {
