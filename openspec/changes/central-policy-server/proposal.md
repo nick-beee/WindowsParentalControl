@@ -10,7 +10,8 @@ The policy (limits, schedules, categories, App Rules, breaks) lives only in the 
 - A new **Server Mode** of the Windows service. After a Pairing in the elevated Parental Control Admin app, the service opens an outbound HTTPS connection to the server, pulls signed Policy Revisions, writes them into the local tables in one transaction, and keeps enforcing from these tables. The PC opens no new inbound port.
 - **Local Mode** stays the default and keeps today's behaviour. A PC that never paired does not change.
 - **Fail closed**: a missing server, a TLS error, a bad signature or an older revision never relaxes a limit. The PC keeps the last applied policy.
-- In Server Mode the local editors of the policy (the Admin app and the local web admin) are read-only. Live actions on the PC (lock, capture, prompt, Bonus Minutes) stay on the PC in this change.
+- In Server Mode the local editors of the policy (the Admin app and the local web admin) are read-only. Live actions on the PC (lock, sign-out, capture, prompt, Bonus Minutes, the end of a break) still work there.
+- **Server Commands** from the server web admin: lock the session of a user (with the countdown of the parent's lock), sign out a user, and end a running break. They use the same open connection, so they reach the PC in a few seconds. Each command is signed, runs one time only, and expires 2 minutes after the parent sends it. The web admin shows whether it was delivered, done, failed or expired.
 - Bonus Minutes from the server come as **Bonus Grants** with a server id, so each grant applies one time.
 - The PC uploads day summaries of usage (Category Usage, daily minutes, App Activity, Blocked Starts, Grace Requests). It never uploads screen captures.
 - A Telegram approval of a schedule change on the PC goes to the server as a **Device Policy Edit**, so the server stays the one source of the policy.
@@ -21,7 +22,7 @@ The policy (limits, schedules, categories, App Rules, breaks) lives only in the 
 
 Each item is a named follow-up change:
 
-- `server-live-actions`: lock, sign-out, capture, prompt and the live session view from the server web admin.
+- `server-live-actions`: capture, prompt and the live session view from the server web admin. These need data back from the PC (images, answers, the live state).
 - `server-telegram`: the Telegram bot moves to the server (one bot for all PCs; Grace Requests go through the server).
 - `server-app-classification`: stage 4, the AI category of a new program on the server (OpenAI API).
 
@@ -31,8 +32,8 @@ Also out of scope: one time budget for a child across several PCs (each PC keeps
 
 ### New Capabilities
 
-- `policy-server`: the server: install as a container, HTTPS, admin sign-in, Pairing Codes, device authentication, Policy Revisions, Device Policy Edits, usage summaries, the device list.
-- `server-mode`: the PC side: Local Mode and Server Mode, Pairing in the Admin app, the Device Key, the pull and the apply of Policy Revisions, fail closed, read-only local editors, Bonus Grants, the usage upload, unpair.
+- `policy-server`: the server: install as a container, HTTPS, admin sign-in, Pairing Codes, device authentication, Policy Revisions, Server Commands, Device Policy Edits, usage summaries, the device list.
+- `server-mode`: the PC side: Local Mode and Server Mode, Pairing in the Admin app, the Device Key, the pull and the apply of Policy Revisions, Server Commands, fail closed, read-only local editors, Bonus Grants, the usage upload, unpair.
 
 ### Modified Capabilities
 

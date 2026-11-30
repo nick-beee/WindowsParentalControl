@@ -91,6 +91,36 @@ The service SHALL add the minutes of a Bonus Grant from the server to the Bonus 
 - **WHEN** the parent grants 15 minutes in the local web admin and the server grants 30 minutes for the same day
 - **THEN** the Bonus Minutes of that day are 45
 
+### Requirement: Server Commands run one time and only in time
+In Server Mode the service SHALL run a Server Command (`lock`, `sign_out` or `end_break` for a user of this PC) only if its signature is valid for the saved Server Signing Key, it names the Device ID of this PC, its expiry is not past in server time, and the PC did not run a command with the same id. It SHALL never use the clock of the PC for the expiry.
+
+#### Scenario: Lock from the server
+- **WHEN** the PC is connected and the parent sends `lock` with a countdown of 15 seconds for the child in the server web admin
+- **THEN** the child sees the countdown within 10 seconds and the session locks at its end, as with a lock from the local web admin
+
+#### Scenario: Same command two times
+- **WHEN** the PC gets the same signed command a second time
+- **THEN** the PC does not run it again
+
+#### Scenario: Expired command
+- **WHEN** the PC was offline for 10 minutes and the parent sent `lock` 5 minutes before the PC came back
+- **THEN** the PC does not get or run the command, and the web admin shows it as expired
+
+#### Scenario: Child changes the clock
+- **WHEN** a host on the network sends the PC a recorded `lock` command after its expiry and the child set the clock of the PC back by one hour
+- **THEN** the PC does not run the command
+
+### Requirement: Server Commands use the rules of the local actions
+The service SHALL run `lock` as the lock of the parent from the local web admin, `sign_out` as the Forced Logoff from the local web admin (with the resume of the Suspended Apps first), and `end_break` as the end of a Break from the local web admin. It SHALL send the result (done, not signed in, no break, failed) to the server.
+
+#### Scenario: Sign-out with a suspended game
+- **WHEN** the parent sends `sign_out` for the child and a game of the child is a Suspended App
+- **THEN** the service resumes the game before Windows ends the session, as with the local Forced Logoff
+
+#### Scenario: User not signed in
+- **WHEN** the parent sends `lock` for a user without a session
+- **THEN** the service locks nothing and the web admin shows "not signed in"
+
 ### Requirement: Fail closed when the server is not available
 In Server Mode the service SHALL enforce the last applied policy while the server is not reachable, the TLS check fails, the server refuses the device, or a revision is not valid. It SHALL never use a policy with fewer limits, and never Local Mode, because of such a failure. It SHALL try the connection again at least every 5 minutes.
 

@@ -81,6 +81,21 @@ Each change of the policy of a PC SHALL make a new Policy Revision for that PC, 
 - **WHEN** the parent changes the Games limit
 - **THEN** each paired PC gets a new revision with the new limit and a higher number
 
+### Requirement: Server Commands from the web admin
+The web admin SHALL let the parent send `lock` (countdown 5 to 60 seconds, optional message), `sign_out` and `end_break` for a user of a device. The server SHALL sign each command with an id, the Device ID and an expiry 2 minutes after the send. It SHALL deliver it on the open connection of the device at once, never after its expiry, and SHALL show it as waiting, delivered, done, failed or expired.
+
+#### Scenario: Command to a connected PC
+- **WHEN** the PC has an open connection and the parent sends `end_break`
+- **THEN** the server delivers the command within 3 seconds and shows the result of the PC
+
+#### Scenario: Command to an offline PC
+- **WHEN** the PC makes no contact for 2 minutes after the parent sent `lock`
+- **THEN** the server never delivers the command and shows it as expired
+
+#### Scenario: Bonus reaches the PC at once
+- **WHEN** the PC has an open connection and the parent grants 30 minutes
+- **THEN** the server makes a new revision with the Bonus Grant and answers the open connection at once
+
 ### Requirement: Device Policy Edits
 The server SHALL accept from a paired device only these Device Policy Edits: a schedule exception and a permanent day schedule for a user of that device, from an approved request. It SHALL apply an accepted edit to the policy and make a new revision. It SHALL refuse each other kind of edit.
 
@@ -110,7 +125,7 @@ The web admin SHALL list each paired device with its name, the time of its last 
 - **THEN** the device list shows the time of its last contact and that its applied revision can be older than the newest
 
 ### Requirement: German web admin on the server
-The server SHALL serve the same German web admin as the PC. It SHALL let the parent select a device. It SHALL hide the functions that need the live PC (the live sessions, lock, sign-out, capture, prompt).
+The server SHALL serve the same German web admin as the PC. It SHALL let the parent select a device. It SHALL offer the Server Commands per user and SHALL hide the functions that need data back from the live PC (the live sessions, capture, prompt).
 
 #### Scenario: Select a device
 - **WHEN** two PCs are paired and the parent selects the second one

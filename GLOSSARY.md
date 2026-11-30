@@ -206,6 +206,9 @@ A signed document with the complete policy of one Device and a number that only 
 ## Bonus Grant
 Bonus Minutes that the Policy Server gives, with a server id. The PC adds each Bonus Grant one time only. Bonus Minutes that the parent gives on the PC add to them.
 
+## Server Command
+An action that the parent sends from the web admin of the Policy Server to one Device: lock the session of a user, sign out a user, or end a running Break. It is signed, runs one time only, and expires 2 minutes after the send. The PC runs it with the rules of the same action in the local web admin.
+
 ## Device Policy Edit
 A change of the policy that a Device sends to the Policy Server, signed with its Device Key. The server accepts only a schedule exception and a permanent day schedule from an approved request.
 

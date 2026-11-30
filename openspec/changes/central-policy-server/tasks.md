@@ -23,7 +23,7 @@
 
 - [ ] 4.1 Add the admin policy routes below `/api/admin/devices/{deviceId}/` with the request and response shapes of the PC routes (schedule, schedule exception, settings, categories, App Rules with the device scope, breaks, grant; design D10, D16); verify API tests that each route changes the server tables and writes `audit_log`.
 - [ ] 4.2 Make a new signed revision for each affected device after each policy change (a global change for each device), with the open Bonus Grants; verify tests: the number grows, a global change gives each device a revision, a device-scoped rule reaches only its device.
-- [ ] 4.3 Add `GET /api/device/policy?after=` with long polling (50 s) and the device signature check; verify tests: answer at once for a newer revision, 204 after the hold, 410 for a removed device, refusal of a replayed request.
+- [ ] 4.3 Add `GET /api/device/poll?after=` with long polling (50 s) and the device signature check; verify tests: answer at once for a newer revision, 204 after the hold, 410 for a removed device, refusal of a replayed request.
 - [ ] 4.4 Add `POST /api/device/edits` that accepts only `schedule_exception` and `schedule_day` for a user of that device (design D13); verify tests for an accepted edit (new revision) and a refused kind.
 - [ ] 4.5 Compute the dates of Bonus Grants, schedule exceptions and usage summaries in the Control Time Zone that the device sent last (design D8); verify a server test with a grant at 00:30 local time in a UTC container.
 
@@ -74,10 +74,18 @@
 
 - [ ] 12.1 Add a CI job that builds the server and runs its tests on each PR, and a workflow that builds and pushes `ghcr.io/nick-beee/parental-control-server` on a `server-v*` tag; verify a CI run on the PR and a test tag in a fork branch.
 
-## 13. Integration checks
+## 13. Server Commands
 
-- [ ] 13.1 Run the full flow on test VM 103 (Windows 11) with the server in an LXC on pve2: Pairing, a limit change, a Bonus Grant, a break rule change during a break (the break continues), an offline hour, the usage summary, unpair; expected: each spec scenario of `server-mode` that the run covers passes, and no program of `Kid` closes.
-- [ ] 13.2 Run `scripts/vm-test.sh`; expected: `ALL ASSERTIONS PASSED`. Run `dotnet test tests/ParentalControl.Domain.Tests`; expected: all tests pass.
+- [ ] 13.1 Domain: add the command document (id, Device ID, kind, SID, parameters, `notAfter`) and its check (signature, Device ID, kind, expiry in server time, seen id; design D18); verify xUnit tests for each refusal case of "Server Commands run one time and only in time".
+- [ ] 13.2 Server: add the command routes for `lock`, `sign_out` and `end_break`, the signature, the delivery on the open poll, the expiry after 2 minutes, the result route and the states in `commands`; verify server tests: delivery within 3 seconds to an open poll, no delivery after the expiry, state "expired".
+- [ ] 13.3 PC: add the table `server_commands`, run each command through the code of the local route (`lock-session`, `force-logoff`, `breaks/{userId}/end`), write the id before the run, and send the result; verify Windows tests with a fake server: a replayed command does not run, an expired command does not run also with the system clock set back, a user without a session gives `not_signed_in`.
+- [ ] 13.4 Web admin (server host): add the buttons per user (lock with countdown and message, sign out, end break) and the command states; verify Vitest tests and add the texts to `web/admin/src/i18n/de.ts`.
+- [ ] 13.5 Check on test VM 102 in the Proxmox console with `Kid` signed in: `lock` with 15 s from the server web admin shows the countdown within 10 s and locks at its end; `end_break` during a Break ends it; `sign_out` with a suspended Notepad resumes it and ends the session; with the VM network down for 3 minutes, a `lock` sent in that time never runs and shows "expired". Expected: no program of `Kid` closes except by the sign-out.
+
+## 14. Integration checks
+
+- [ ] 14.1 Run the full flow on test VM 103 (Windows 11) with the server in an LXC on pve2: Pairing, a limit change, a Bonus Grant, a break rule change during a break (the break continues), a `lock` and an `end_break` from the server, an offline hour, the usage summary, unpair; expected: each spec scenario of `server-mode` that the run covers passes, and no program of `Kid` closes.
+- [ ] 14.2 Run `scripts/vm-test.sh`; expected: `ALL ASSERTIONS PASSED`. Run `dotnet test tests/ParentalControl.Domain.Tests`; expected: all tests pass.
 
 ## Workflow follow-up
 

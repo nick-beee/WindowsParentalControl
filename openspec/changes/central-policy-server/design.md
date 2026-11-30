@@ -23,7 +23,7 @@ Decisions marked "decided by the orchestrator" were taken under the user's deleg
 - Local Mode stays exactly as today.
 
 **Non-Goals:**
-- Live actions from the server, the Telegram bot on the server, AI classification (named follow-ups in proposal.md).
+- Capture, prompt and the live session view from the server, the Telegram bot on the server, AI classification (named follow-ups in proposal.md).
 - One time budget across several PCs.
 - A replacement of SQLite or of the static repositories on the PC.
 
@@ -53,9 +53,9 @@ Recommended install (decided by the orchestrator): an LXC with Docker on pve2, t
 
 The PC calls the server; the server never calls the PC.
 
-- `GET /api/device/policy?after=<rev>`: the server answers at once if a newer revision exists; otherwise it holds the request up to 50 s and then answers 204. The PC calls again at once. So a change reaches the PC in seconds while the server is reachable.
+- `GET /api/device/poll?after=<rev>`: the server answers at once if a newer revision exists or a Server Command waits (D18); otherwise it holds the request up to 50 s and then answers 204. The PC calls again at once. So a change reaches the PC in seconds while the server is reachable.
 - On an error the PC waits 5 s, then doubles up to 5 minutes (spec: at least every 5 minutes).
-- `POST /api/device/usage`, `POST /api/device/edits`, `POST /api/pair`.
+- `POST /api/device/usage`, `POST /api/device/edits`, `POST /api/device/commands/{id}/result`, `POST /api/pair`.
 
 `HttpClient` with `SocketsHttpHandler` in the service. TLS check: the OS trust store, or the SHA-256 of the SubjectPublicKeyInfo of the server certificate that the Pairing saved (for the self-signed certificate of D7). A certificate that passes neither check is a connection error (fail closed, D9).
 
@@ -155,14 +155,28 @@ The SPA stays one build. The host writes the meta tag `pc-admin-host` (`pc` or `
 
 #41 (`web-admin-on-the-lan`) stays open and parked: Local Mode keeps the loopback web admin, and the server gives the access from the phone. If a household wants LAN access without a server later, #41 continues from its D1 (which needs an update for the Agent Channel anyway). Stage 4 (AI classification) runs on the server in the follow-up `server-app-classification`.
 
+### D18. Server Commands
+
+The server web admin can send three commands for a user of a device: `lock` (with the parent's countdown of 5 to 60 seconds and an optional message, as the local `POST /api/admin/lock-session`), `sign_out` (as the local `POST /api/admin/force-logoff`, which resumes the Suspended Apps of the session first), and `end_break` (as the local `POST /api/admin/breaks/{userId}/end`). Bonus Minutes are not a command: the server makes a Bonus Grant and a new revision at once (D8), so a grant also reaches the PC in seconds, and it still applies when the PC comes back after a time offline.
+
+- **Delivery.** The poll answer (D4) carries the waiting commands. The server answers an open poll at once when the parent sends a command, so it reaches the PC in about 1 to 3 seconds while the PC is connected.
+- **Format.** A command is a JSON document with `commandId` (128 random bits), `deviceId`, `kind`, `sid`, the parameters, and `notAfter` in server time (2 minutes after the parent sent it), with a detached signature of the Server Signing Key as in D6.
+- **Checks on the PC.** The PC runs a command only if the signature is valid, the Device ID is its own, the kind is one of the three, `notAfter` is not past in the request time of D5 (server time plus monotonic ticks, never the system clock), and the id is not in `server_commands`. It writes the id before it runs the command, so a replay or a second delivery never runs it again. It keeps the ids for 7 days; an older command is past `notAfter` anyway.
+- **Same paths as the local actions.** The PC runs a command through the same code as the local route, so the existing rules apply: the Lock Deferral and "Delayed lock of the parent" for `lock`, the resume before a Forced Logoff for `sign_out`, and the 409 rule ("no Break runs") for `end_break`. A limit, a break or a schedule end still never closes a program. `sign_out` ends the session of the child as the local Force Logoff does today, which is an explicit action of the parent.
+- **Result.** The PC sends `POST /api/device/commands/{id}/result` with `done`, `not_signed_in` (the user has no session), `no_break` or `failed` and a short reason. The web admin shows each command as waiting, delivered, done, failed or expired. The server does not deliver a command after `notAfter`; it shows it as expired. A command never waits for a PC that is offline longer than 2 minutes, so a lock does not fire hours later.
+- **Session choice.** A command names a user, not a WTS session id, because the server has no live session view in this change. The PC applies it to each active session of that user.
+
+*Alternatives rejected:* commands without an expiry (a lock would fire when the PC comes online hours later); a command channel separate from the poll (a second connection with no gain); commands as part of a revision (a revision is the state of the policy, not an action, and it never expires).
+
 ## New tables and columns
 
 On the PC (`data.db`, created with `CREATE TABLE IF NOT EXISTS` as the other tables):
 
 - `server_link` (at most one row): `id INTEGER PRIMARY KEY CHECK (id = 1)`, `server_url TEXT`, `device_id TEXT`, `server_key BLOB` (SubjectPublicKeyInfo), `tls_pin BLOB NULL` (SHA-256 of the SPKI, only for a certificate that the OS does not trust), `applied_revision INTEGER`, `applied_at_utc TEXT`, `last_contact_utc TEXT`, `last_error TEXT`, `usage_confirmed_through TEXT`, `removed_by_server INTEGER DEFAULT 0`, `paired_at_utc TEXT`.
 - `bonus_grants`: `grant_id TEXT PRIMARY KEY`, `user_id INTEGER`, `date TEXT`, `minutes INTEGER`, `applied_at_utc TEXT`.
+- `server_commands`: `command_id TEXT PRIMARY KEY`, `kind TEXT`, `user_sid TEXT`, `received_at_utc TEXT`, `result TEXT`, `result_sent INTEGER DEFAULT 0`.
 
-On the server (`/data/server.db`): `devices` (with `control_time_zone`), `device_users`, `policy_users`, `limits`, `schedule_days`, `schedule_exceptions`, `break_rules`, `app_categories`, `app_rules` (with `device_scope`), `settings`, `bonus_grants`, `revisions` (device, number, document, signature), `pairing_codes`, `seen_nonces`, `usage_days`, `admin` (TOTP data), `admin_login_failures`, `audit_log`. The exact columns follow the PC tables; the server has a schema version (`PRAGMA user_version`) from the start.
+On the server (`/data/server.db`): `devices` (with `control_time_zone`), `device_users`, `policy_users`, `limits`, `schedule_days`, `schedule_exceptions`, `break_rules`, `app_categories`, `app_rules` (with `device_scope`), `settings`, `bonus_grants`, `revisions` (device, number, document, signature), `commands` (id, device, kind, SID, parameters, created, not_after, state, result), `pairing_codes`, `seen_nonces`, `usage_days`, `admin` (TOTP data), `admin_login_failures`, `audit_log`. The exact columns follow the PC tables; the server has a schema version (`PRAGMA user_version`) from the start.
 
 ## WinAPI calls
 
@@ -171,7 +185,8 @@ On the server (`/data/server.db`): `devices` (with `control_time_zone`), `device
 
 ## Risks / Trade-offs
 
-- [The server is down for days] → The PC enforces the last revision (D9); the parent can still use the local live actions and Telegram bonus. The device list shows the last contact.
+- [The server is down for days] → The PC enforces the last revision (D9); the parent can still use the local live actions and Telegram (bonus, lock). Server Commands expire and the web admin shows them as expired. The device list shows the last contact.
+- [A lock from the server arrives after the child signed out] → The PC answers `not_signed_in`; the command does not wait for the next sign-in.
 - [The child resets the PC clock to break the signatures] → The requests fail, which is fail closed; the time offset to the server (D5) limits the effect after the first contact.
 - [The Admin app and the sync worker write at the same time] → In Server Mode the Admin app writes no policy table; both use SQLite transactions with WAL as today.
 - [A Pairing Code leaks] → One use, 10 minutes, the fingerprint check at the Admin app, and a Pairing needs the elevated Admin app on the PC.

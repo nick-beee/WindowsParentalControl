@@ -15,6 +15,7 @@ The policy lives only in `data.db` on the child's PC. The parent changes it at t
 6. **Only policy goes down.** The sync writes an allowlist of policy data. It never writes usage, runtime state, secrets or local settings (Control Time Zone, Telegram, TOTP, data folder). Server bonus comes as Bonus Grants with server ids that apply one time.
 7. **One container.** ASP.NET Core on .NET 10 with SQLite on one volume, sharing `ParentalControl.Domain`, HTTPS only, its own TOTP admin sign-in set up with a one-time Setup Token from the container log. Recommended: an LXC with Docker on pve2, reached over Tailscale.
 8. **App Rules have a device scope on the server**, so the folder paths of one PC never reach another PC.
+9. **Server Commands on the same connection.** The parent can lock, sign out and end a break from the server web admin. The poll carries the command, so it arrives in seconds. Each command is signed, runs one time (seen ids), and expires 2 minutes after the send in server time, so a lock never fires hours later. The PC runs it through the code of the local action. Bonus Minutes are a Bonus Grant in a new revision, not a command.
 
 ### Rejected alternatives
 - **The server as the only mode**: the limits would depend on the network, and a PC without a server would not work.
@@ -26,7 +27,7 @@ The policy lives only in `data.db` on the child's PC. The parent changes it at t
 - **Node.js or PostgreSQL on the server**: two copies of the policy logic, or a second container for a few MB of data.
 
 ## Consequences
-- In Server Mode the local editors (Admin app, local web admin) are read-only for the policy. Live actions (lock, capture, prompt, Bonus Minutes) stay on the PC until the follow-up `server-live-actions`.
+- In Server Mode the local editors (Admin app, local web admin) are read-only for the policy. Capture, prompt and the live session view stay on the PC until the follow-up `server-live-actions`.
 - The Telegram bot stays on the PC until `server-telegram`; its schedule-change approvals go to the server as Device Policy Edits. Only one process may poll a bot token, so `server-telegram` must stop the poller on the PC in the same release.
 - A leaked server key (a backup of `/data`) lets an attacker sign a looser policy. Recovery is a new Pairing. The backup of `/data` needs protection.
 - #41 (HTTPS on the LAN for the embedded web admin) is parked. Stage 4 (AI classification) moves to the server.
