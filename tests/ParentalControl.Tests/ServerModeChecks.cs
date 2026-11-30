@@ -480,7 +480,12 @@ static class ServerModeChecks
         var request = new CertificateRequest("CN=pcs-test", certKey, HashAlgorithmName.SHA256);
         using var ephemeral = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
         // SslStream on Windows needs a key that is not ephemeral: export and load it again.
-        using var certificate = X509CertificateLoader.LoadPkcs12(ephemeral.Export(X509ContentType.Pfx), null);
+        // An SSH session can have no access to the key store of the user profile; the machine store works for an administrator.
+        var pfx = ephemeral.Export(X509ContentType.Pfx);
+        X509Certificate2 loaded;
+        try { loaded = X509CertificateLoader.LoadPkcs12(pfx, null); }
+        catch (CryptographicException) { loaded = X509CertificateLoader.LoadPkcs12(pfx, null, X509KeyStorageFlags.MachineKeySet); }
+        using var certificate = loaded;
         var pin = ServerDeviceClient.SpkiPin(certificate);
 
         Debug.Assert(ServerDeviceClient.IsTrustedCertificate(certificate, System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors, pin),
