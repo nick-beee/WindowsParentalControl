@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { App } from '../App'
 import { t } from '../i18n'
 import { json, mockFetch } from '../test/fetchMock'
-import { ServerHomeView } from './ServerHomeView'
+import { ServerApp } from './ServerApp'
 import { ServerSetupView } from './ServerSetupView'
 
 const TOKEN = 'ABCDEFGH IJKLMNOP QRSTUVWX YZ234567'
@@ -106,13 +106,17 @@ describe('App on the server host', () => {
   })
 
   it('signs out from the signed-in page', async () => {
-    const calls = mockFetch({ 'POST /api/admin/logout': () => new Response('', { status: 200 }) })
+    const calls = mockFetch({
+      'GET /api/admin/devices': { devices: [] },
+      'POST /api/admin/logout': () => new Response('', { status: 200 }),
+    })
     const onSignedOut = vi.fn()
-    render(<ServerHomeView version="Server v0.1.0" onSignedOut={onSignedOut} />)
+    render(<ServerApp version="Server v0.1.0" onSignedOut={onSignedOut} />)
+    expect(await screen.findByText(t.devicesEmpty)).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: t.logout }))
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(t.logout) }))
 
     expect(onSignedOut).toHaveBeenCalledOnce()
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /api/admin/logout'])
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /api/admin/devices', 'POST /api/admin/logout'])
   })
 })

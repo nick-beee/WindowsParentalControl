@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '../api/client'
+import { useApi } from '../api/context'
 import type { AppRule, AppUsage, Category, Dashboard, DashboardQuery } from '../api/types'
 import { CategorySelect } from '../components/CategorySelect'
 import { errorMessage, useNotify } from '../components/notices'
@@ -71,6 +71,7 @@ interface Props {
 
 /** App Usage with the 24-hour timeline and the category assignment of an app. */
 export function ActivityPanel({ data, query, preset, onUser, onPreset, onDate, rules, reloadCategories, reloadDashboard }: Props) {
+  const api = useApi()
   const notify = useNotify()
   const apps = data?.appUsage ?? []
   const users = data?.availableUsers ?? []

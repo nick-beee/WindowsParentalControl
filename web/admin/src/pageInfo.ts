@@ -4,11 +4,12 @@
  * - login: show the login form.
  * - refused: a login from this Windows account is not possible (#21, status 403).
  * - app: the admin has a valid Admin Session.
+ * - managed: the PC is in Server Mode; show only the text of the Policy Server (central-policy-server design D12).
  * A missing or unknown value gives the login view (fail closed).
  */
-export type PageView = 'setup' | 'login' | 'refused' | 'app'
+export type PageView = 'setup' | 'login' | 'refused' | 'app' | 'managed'
 
-const VIEWS: readonly PageView[] = ['setup', 'login', 'refused', 'app']
+const VIEWS: readonly PageView[] = ['setup', 'login', 'refused', 'app', 'managed']
 
 function meta(name: string, doc: Document): string | null {
   return doc.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? null
@@ -32,5 +33,11 @@ export function readPageHost(doc: Document = document): PageHost {
 /** The version of the service, for example "v1.6.0". Empty if the page has no value. */
 export function readVersion(doc: Document = document): string {
   const value = meta('pc-version', doc) ?? ''
+  return value.startsWith('__') ? '' : value
+}
+
+/** The address of the Policy Server for the view 'managed' (meta tag pc-server-url). Empty if the page has no value. */
+export function readServerUrl(doc: Document = document): string {
+  const value = (meta('pc-server-url', doc) ?? '').trim()
   return value.startsWith('__') ? '' : value
 }

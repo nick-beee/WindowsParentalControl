@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api } from '../api/client'
+import { useApi, useHost } from '../api/context'
 import type { Settings } from '../api/types'
 import { Modal } from '../components/Modal'
 import { errorMessage, useNotify } from '../components/notices'
@@ -7,6 +7,8 @@ import { t } from '../i18n'
 
 /** Telegram notifications, prompt answer presets and the texts of the category, break and block messages. */
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const api = useApi()
+  const host = useHost()
   const notify = useNotify()
   const [settings, setSettings] = useState<Settings | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -39,7 +41,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [api])
 
   function update<K extends keyof Settings>(key: K, value: Settings[K]) {
     setSettings((s) => (s ? { ...s, [key]: value } : s))
@@ -93,7 +95,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       {!settings && !loadError && <p className="muted">{t.loading}</p>}
       {settings && (
         <div className="stack">
-          {!settings.telegramConfigured && <div className="banner banner-warn">⚠️ {t.telegramMissing}</div>}
+          {/* On the Policy Server the settings apply to each PC, and each PC keeps its own Telegram bot (design D13). */}
+          {host === 'server' ? (
+            <div className="banner banner-warn">ℹ️ {t.serverSettingsHint}</div>
+          ) : (
+            !settings.telegramConfigured && <div className="banner banner-warn">⚠️ {t.telegramMissing}</div>
+          )}
           <label className="check">
             <input type="checkbox" checked={settings.telegramNotifySignIn} onChange={(e) => update('telegramNotifySignIn', e.target.checked)} />
             <span>{t.notifySignIn}</span>
@@ -118,7 +125,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <input type="checkbox" checked={settings.probeLocksEnforced} onChange={(e) => update('probeLocksEnforced', e.target.checked)} />
             <span>{t.probeLocksEnforced}</span>
           </label>
-          <p className="muted">{t.probeWouldLockEvents(settings.probeWouldLockEvents)}</p>
+          {host === 'pc' && <p className="muted">{t.probeWouldLockEvents(settings.probeWouldLockEvents)}</p>}
           <div>
             <label className="field" htmlFor="cfg-presets">
               {t.promptPresetsLabel}

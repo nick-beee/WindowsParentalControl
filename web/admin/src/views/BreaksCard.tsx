@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, api } from '../api/client'
+import { ApiError } from '../api/client'
+import { useApi, useHost } from '../api/context'
 import { BREAK_BREAK_MINUTES, BREAK_USE_MINUTES, type BreakStatus } from '../api/types'
 import { errorMessage, useNotify } from '../components/notices'
 import { clockTime } from '../format'
@@ -22,6 +23,8 @@ interface RowProps {
 }
 
 function BreakRow({ item, reload }: RowProps) {
+  const api = useApi()
+  const host = useHost()
   const notify = useNotify()
   const [enabled, setEnabled] = useState(item.enabled)
   const [useText, setUseText] = useState(String(item.useMinutes))
@@ -52,8 +55,9 @@ function BreakRow({ item, reload }: RowProps) {
     if (!window.confirm(t.confirmEndBreak(user))) return
     setBusy(true)
     try {
-      await api.endBreak(item.userId)
-      notify.ok(t.breakEnded(user))
+      // The Policy Server answers 202 with queued: it sent the Server Command end_break (design D18).
+      const result = await api.endBreak(item.userId)
+      notify.ok(result.queued ? t.commandQueued(t.commandKind('end_break'), user) : t.breakEnded(user))
     } catch (e) {
       notify.error(e instanceof ApiError && e.status === 409 ? t.breakNotRunning : errorMessage(e))
     } finally {
@@ -97,6 +101,9 @@ function BreakRow({ item, reload }: RowProps) {
       <td>
         {endsAt !== null ? (
           <span className="badge badge-pending">⏸️ {t.breakRunning(clockTime(endsAt))}</span>
+        ) : item.enabled && host === 'server' ? (
+          // The server has no live Continuous Use of the PC.
+          <span className="badge badge-approved">{t.breakOnBadge}</span>
         ) : item.enabled ? (
           <span>{t.breakUse(item.continuousUseMinutes, item.useMinutes)}</span>
         ) : (
@@ -122,6 +129,7 @@ function BreakRow({ item, reload }: RowProps) {
  * ends a running Break. `tick` changes with each dashboard refresh; the card then loads the state again.
  */
 export function BreaksCard({ tick }: { tick: number }) {
+  const api = useApi()
   const [items, setItems] = useState<BreakStatus[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -132,7 +140,7 @@ export function BreaksCard({ tick }: { tick: number }) {
     } catch (e) {
       setLoadError(errorMessage(e))
     }
-  }, [])
+  }, [api])
 
   useEffect(() => {
     void load()

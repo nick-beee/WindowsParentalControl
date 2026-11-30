@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using ParentalControl.Domain.AdminAccess;
+using ParentalControl.Domain.PolicySync;
 
 namespace ParentalControl.Domain.Tests;
 
@@ -89,7 +90,8 @@ public class AdminSpaSourceTests
     }
 
     [Theory]
-    [InlineData("index.html", new[] { AdminPageContract.ViewPlaceholder, AdminPageContract.VersionPlaceholder, AdminPageContract.HostPlaceholder })]
+    [InlineData("index.html", new[] { AdminPageContract.ViewPlaceholder, AdminPageContract.VersionPlaceholder, AdminPageContract.HostPlaceholder,
+        AdminPageContract.ServerUrlPlaceholder })]
     [InlineData("request.html", new[] { "__PC_LANG__", "__PC_TITLE__", "__PC_REQUEST_DATA__" })]
     public void ThePageHasNoInlineScriptOrStyle(string page, string[] placeholders)
     {
@@ -117,6 +119,19 @@ public class AdminSpaSourceTests
         var match = Regex.Match(de, $@"\b{key}:\s*'(?<text>[^']*)'");
         Assert.True(match.Success, $"de.ts has no text {key}");
         Assert.Equal(expected, match.Groups["text"].Value);
+    }
+
+    /// <summary>
+    /// The view "managed" of a PC in Server Mode (central-policy-server task 10.2) shows its text before any request, so
+    /// de.ts has a copy of <see cref="ServerModeTexts.Managed"/>. The copy must give the same text for each address.
+    /// </summary>
+    [Fact]
+    public void TheManagedTextIsACopyOfServerModeTexts()
+    {
+        var de = File.ReadAllText(Path.Combine(RepoRoot(), SpaDir, "src/i18n/de.ts"));
+        var match = Regex.Match(de, @"\bmanagedText:\s*\(server: string\) => `(?<text>[^`]*)`");
+        Assert.True(match.Success, "de.ts has no text managedText");
+        Assert.Equal(ServerModeTexts.Managed("{0}"), match.Groups["text"].Value.Replace("${server}", "{0}", StringComparison.Ordinal));
     }
 
     private static string JoinStrings(string parts, char quote) =>

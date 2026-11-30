@@ -189,6 +189,18 @@ export interface BreakStatus {
   breakEndsAt: string | null
 }
 
+/**
+ * The answer of `POST …/breaks/{userId}/end`. The PC ends the Break at once (`ended: true`, 409 if no Break runs). The
+ * Policy Server answers 202 with `queued: true`: it sent the Server Command `end_break`, and the command list shows its
+ * result (central-policy-server design D18).
+ */
+export interface EndBreakResult {
+  ended: boolean
+  queued?: boolean
+  commandId?: string
+  state?: CommandState
+}
+
 export interface BreakRuleInput {
   enabled: boolean
   useMinutes: number
@@ -229,6 +241,8 @@ export interface AppRule {
   blocked: boolean
   /** A file rule for one of the 15 default blocked browsers. */
   defaultBrowser: boolean
+  /** Policy Server only (design D10): the Device ID of a rule for one PC, or null for a rule for all PCs. */
+  deviceScope?: string | null
 }
 
 export interface AppRuleInput {
@@ -239,6 +253,8 @@ export interface AppRuleInput {
   weekendMinutes?: number | null
   /** Missing on a change: the server keeps the stored block. */
   blocked?: boolean
+  /** Policy Server only, for a new rule: true limits the rule to the selected PC. */
+  deviceScope?: boolean
 }
 
 /**
@@ -283,4 +299,123 @@ export type LoginOutcome = 'ok' | 'invalid' | 'refused' | 'blocked'
 export interface LoginResult {
   outcome: LoginOutcome
   message?: string
+}
+
+// ── Policy Server (central-policy-server): devices, Pairing, Server Commands, usage summaries ──
+// The names come from the PCs: render them as text only.
+
+/** A user of a device (`policy_users` of the server). */
+export interface DeviceUser {
+  userId: number
+  sid: string
+  username: string
+  isRestricted: boolean
+  removed: boolean
+}
+
+/** One item of `GET /api/admin/devices`. The times are ISO 8601. */
+export interface Device {
+  deviceId: string
+  name: string
+  pairedAt: string
+  /** False until the PC sent its first signed request after the fingerprint confirmation. */
+  confirmed: boolean
+  lastContact: string | null
+  appliedRevision: number | null
+  newestRevision: number | null
+  /** True if a newer revision exists for more than 2 minutes and the PC did not take it. */
+  revisionBehind: boolean
+  removed: boolean
+  removedAt: string | null
+  controlTimeZone: string | null
+  /** The German warning of the server if the PC sent no known Control Time Zone, else null. */
+  timeZoneWarning: string | null
+  users: DeviceUser[]
+}
+
+/** The answer of `POST /api/admin/pairing-codes` ("PC hinzufügen"). The fingerprints have 4 groups of 8 characters. */
+export interface PairingCodeInfo {
+  code: string
+  expiresAt: string
+  serverUrl: string
+  signingKeyFingerprint: string
+  tlsFingerprint: string
+}
+
+export type CommandKind = 'lock' | 'sign_out' | 'end_break'
+export type CommandState = 'waiting' | 'delivered' | 'done' | 'failed' | 'expired'
+
+/** One Server Command of a device. `result` is done, not_signed_in, no_break or failed; `resultDetail` comes from the PC. */
+export interface ServerCommand {
+  commandId: string
+  kind: CommandKind | string
+  userId: number | null
+  username: string
+  parameters: unknown
+  createdAt: string
+  notAfter: string
+  state: CommandState | string
+  deliveredAt: string | null
+  result: string | null
+  resultDetail: string | null
+  resultAt: string | null
+}
+
+export type CommandSend =
+  | { kind: 'lock'; userId: number; seconds: number; message?: string }
+  | { kind: 'sign_out' | 'end_break'; userId: number }
+
+export interface UsageAppHour {
+  processName: string
+  hour: number
+  minutes: number
+}
+
+export interface UsageBlockedStart {
+  fileName: string
+  exePath: string
+  closedCount: number
+  suspendedCount: number
+  firstAt: string
+  lastAt: string
+}
+
+export interface UsageGraceRequest {
+  id: number
+  kind: string
+  status: string
+  requestedMinutes: number
+  targetDate: string | null
+  requestedStart: string | null
+  requestedEnd: string | null
+  createdAt: string
+  resolvedAt: string | null
+}
+
+/** The day summary that the PC sent (design D14). */
+export interface UsageSummary {
+  categoryUsage: Record<string, number>
+  appActivity: UsageAppHour[]
+  blockedStarts: UsageBlockedStart[]
+  graceRequests: UsageGraceRequest[]
+}
+
+export interface UsageDayItem {
+  sid: string
+  userId: number | null
+  username: string
+  date: string
+  minutesUsed: number
+  bonusMinutes: number
+  receivedAt: string
+  summary: UsageSummary
+}
+
+/** The answer of `GET /api/admin/devices/{deviceId}/usage?from=&to=`. */
+export interface UsageRange {
+  deviceId: string
+  from: string
+  to: string
+  timeZoneWarning: string | null
+  days: UsageDayItem[]
 }

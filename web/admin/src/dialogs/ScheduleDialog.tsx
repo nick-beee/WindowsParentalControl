@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api } from '../api/client'
+import { useApi } from '../api/context'
 import type { Schedule, ScheduleDay } from '../api/types'
 import { Modal } from '../components/Modal'
 import { errorMessage, useNotify } from '../components/notices'
@@ -41,6 +41,7 @@ interface Props {
 
 /** The weekly schedule of one Restricted User: the standard values, custom days and single-day exceptions. */
 export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
+  const api = useApi()
   const notify = useNotify()
   const [loaded, setLoaded] = useState<Schedule | null>(null)
   const [base, setBase] = useState<Base>({ minutes: '120', start: '08:00', end: '22:00' })
@@ -63,7 +64,7 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
         if (!keepEdits) onClose()
       }
     },
-    [userId, notify, onClose],
+    [api, userId, notify, onClose],
   )
 
   useEffect(() => {

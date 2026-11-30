@@ -1913,6 +1913,9 @@ await ServerModeChecks.RunAsync();
 // central-policy-server, tasks 5.2, 7.2, 7.3, 8.1 and 9.1: the Pairing, the unpair, the Telegram edits and the usage upload.
 await ServerPairingChecks.RunAsync();
 
+// central-policy-server, task 10.3: the shared API cases of the policy routes (the server tests run the same cases).
+await AdminApiParityChecks.RunAsync();
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);

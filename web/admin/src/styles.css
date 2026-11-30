@@ -145,3 +145,14 @@ footer.foot { margin-top: 2rem; text-align: center; font-size: 0.75rem; color: #
   .modal-box { padding: 1.25rem 0.85rem; }
   .two-col { grid-template-columns: 1fr; }
 }
+
+/* The Policy Server (central-policy-server): the device list, the Pairing Code and the usage summaries. */
+.stack-tight { display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; }
+.warn-text { color: #fbbf24; }
+.section-head { margin: 1.5rem 0 1rem; }
+.pairing-code { display: inline-block; font-size: 1.6rem; letter-spacing: 0.2rem; padding: 0.4rem 0.8rem; }
+.fingerprint { word-spacing: 0.4rem; user-select: all; }
+.steps { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.usage-day { border-top: 1px solid #1e293b; padding-top: 0.75rem; }
+.usage-day h3 { margin: 0 0 0.4rem; }
+.usage-list { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }

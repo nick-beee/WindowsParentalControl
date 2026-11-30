@@ -1,0 +1,315 @@
+{
+  "about": "One API test set for the policy routes on the PC and on the Policy Server (central-policy-server task 10.3). AdminApiParity.cs runs it. The path is below the base of the host. Each response is a sample: the check compares the status, the keys and the kinds, not the values. Variables: {userId} (a Restricted User), {tomorrow} (yyyy-MM-dd in the Control Time Zone), {run} (a unique text); capture adds more.",
+  "cases": [
+    {
+      "name": "schedule: read",
+      "method": "GET",
+      "path": "/schedule?userId={userId}",
+      "status": 200,
+      "response": {
+        "userId": 1,
+        "username": "Kid",
+        "baseDailyMinutes": 120,
+        "baseScheduleStart": "08:00",
+        "baseScheduleEnd": "22:00",
+        "days": [{ "dayOfWeek": 1, "dayName": "Monday", "isCustom": false, "dailyMinutes": 120, "scheduleStart": "08:00", "scheduleEnd": "22:00" }],
+        "upcomingExceptions": [{ "id": 1, "date": "2026-12-02", "dailyMinutes": 60, "scheduleStart": "08:00", "scheduleEnd": "22:00" }]
+      }
+    },
+    {
+      "name": "schedule: save",
+      "method": "POST",
+      "path": "/schedule",
+      "body": {
+        "userId": "{userId}",
+        "baseDailyMinutes": 95,
+        "baseScheduleStart": "08:00",
+        "baseScheduleEnd": "20:30",
+        "days": [
+          { "dayOfWeek": 1, "dayName": "", "isCustom": false, "dailyMinutes": 95, "scheduleStart": "08:00", "scheduleEnd": "20:30" },
+          { "dayOfWeek": 2, "dayName": "", "isCustom": false, "dailyMinutes": 95, "scheduleStart": "08:00", "scheduleEnd": "20:30" },
+          { "dayOfWeek": 3, "dayName": "", "isCustom": false, "dailyMinutes": 95, "scheduleStart": "08:00", "scheduleEnd": "20:30" },
+          { "dayOfWeek": 4, "dayName": "", "isCustom": false, "dailyMinutes": 95, "scheduleStart": "08:00", "scheduleEnd": "20:30" },
+          { "dayOfWeek": 5, "dayName": "", "isCustom": false, "dailyMinutes": 95, "scheduleStart": "08:00", "scheduleEnd": "20:30" },
+          { "dayOfWeek": 6, "dayName": "", "isCustom": true, "dailyMinutes": 150, "scheduleStart": "09:00", "scheduleEnd": "21:00" },
+          { "dayOfWeek": 0, "dayName": "", "isCustom": false, "dailyMinutes": 95, "scheduleStart": "08:00", "scheduleEnd": "20:30" }
+        ]
+      },
+      "status": 200,
+      "response": { "success": true, "message": "saved" }
+    },
+    {
+      "name": "schedule: the saved values",
+      "method": "GET",
+      "path": "/schedule?userId={userId}",
+      "status": 200,
+      "capture": { "baseMinutes": "baseDailyMinutes", "saturdayCustom": "days[dayOfWeek=6].isCustom", "saturdayMinutes": "days[dayOfWeek=6].dailyMinutes", "mondayCustom": "days[dayOfWeek=1].isCustom" },
+      "expect": { "baseMinutes": "95", "saturdayCustom": "true", "saturdayMinutes": "150", "mondayCustom": "false" }
+    },
+    {
+      "name": "schedule: a day with the start after the end",
+      "method": "POST",
+      "path": "/schedule",
+      "body": { "userId": "{userId}", "baseDailyMinutes": 95, "baseScheduleStart": "21:00", "baseScheduleEnd": "08:00", "days": [] },
+      "status": 400,
+      "response": { "error": "text" }
+    },
+    {
+      "name": "schedule exception: add",
+      "method": "POST",
+      "path": "/schedule-exception",
+      "body": { "userId": "{userId}", "date": "{tomorrow}", "dailyMinutes": 45, "scheduleStart": "10:00", "scheduleEnd": "18:00" },
+      "status": 200,
+      "response": { "success": true }
+    },
+    {
+      "name": "schedule exception: listed",
+      "method": "GET",
+      "path": "/schedule?userId={userId}",
+      "status": 200,
+      "capture": { "exceptionId": "upcomingExceptions[date={tomorrow}].id", "exceptionMinutes": "upcomingExceptions[date={tomorrow}].dailyMinutes" },
+      "expect": { "exceptionMinutes": "45" }
+    },
+    {
+      "name": "schedule exception: the start after the end",
+      "method": "POST",
+      "path": "/schedule-exception",
+      "body": { "userId": "{userId}", "date": "{tomorrow}", "dailyMinutes": 45, "scheduleStart": "18:00", "scheduleEnd": "10:00" },
+      "status": 400,
+      "response": { "error": "text" }
+    },
+    {
+      "name": "schedule exception: delete",
+      "method": "DELETE",
+      "path": "/schedule-exception?id={exceptionId}",
+      "status": 200,
+      "response": { "success": true }
+    },
+    {
+      "name": "settings: read",
+      "method": "GET",
+      "path": "/settings",
+      "status": 200,
+      "response": {
+        "telegramConfigured": false,
+        "telegramNotifySignIn": true,
+        "telegramNotifySignOut": true,
+        "telegramNotifyAdminLogon": true,
+        "promptResponsePresets": "text",
+        "msgCategoryWarn": "text",
+        "msgCategorySuspended": "text",
+        "telegramNotifyBreak": false,
+        "msgBreakWarn": "text",
+        "msgBreakStart": "text",
+        "msgBreakRunning": "text",
+        "msgProgramBlocked": "text",
+        "notifyBlockedTelegram": false,
+        "probeLocksEnforced": false,
+        "probeWouldLockEvents": 0
+      }
+    },
+    {
+      "name": "settings: save",
+      "method": "POST",
+      "path": "/settings",
+      "body": {
+        "telegramNotifySignIn": true,
+        "telegramNotifySignOut": false,
+        "telegramNotifyAdminLogon": true,
+        "promptResponsePresets": "",
+        "msgCategoryWarn": "Noch {minutes} Minuten für {name} ({run}).",
+        "msgCategorySuspended": "",
+        "telegramNotifyBreak": true,
+        "msgBreakWarn": "",
+        "msgBreakStart": "",
+        "msgBreakRunning": "",
+        "msgProgramBlocked": "",
+        "notifyBlockedTelegram": false,
+        "probeLocksEnforced": false
+      },
+      "status": 200,
+      "response": { "success": true }
+    },
+    {
+      "name": "settings: the saved values",
+      "method": "GET",
+      "path": "/settings",
+      "status": 200,
+      "capture": { "warn": "msgCategoryWarn", "signOut": "telegramNotifySignOut", "notifyBreak": "telegramNotifyBreak" },
+      "expect": { "warn": "Noch {minutes} Minuten für {name} ({run}).", "signOut": "false", "notifyBreak": "true" }
+    },
+    {
+      "name": "categories: read",
+      "method": "GET",
+      "path": "/categories",
+      "status": 200,
+      "response": {
+        "categories": [{ "category": "Games", "weekdayMinutes": 60, "weekendMinutes": 90, "editable": true }],
+        "usageToday": [{ "username": "Kid", "category": "Games", "minutes": 10 }],
+        "maxMinutes": 1440
+      }
+    },
+    {
+      "name": "categories: set a limit",
+      "method": "PUT",
+      "path": "/categories",
+      "body": { "category": "Video", "weekdayMinutes": 33, "weekendMinutes": null },
+      "status": 200,
+      "response": { "success": true }
+    },
+    {
+      "name": "categories: the saved limit",
+      "method": "GET",
+      "path": "/categories",
+      "status": 200,
+      "capture": { "videoWeekday": "categories[category=Video].weekdayMinutes", "videoEditable": "categories[category=Video].editable" },
+      "expect": { "videoWeekday": "33", "videoEditable": "true" }
+    },
+    {
+      "name": "categories: a limit out of range",
+      "method": "PUT",
+      "path": "/categories",
+      "body": { "category": "Video", "weekdayMinutes": 2000, "weekendMinutes": 60 },
+      "status": 400,
+      "response": { "error": "text" }
+    },
+    {
+      "name": "categories: an unknown category",
+      "method": "PUT",
+      "path": "/categories",
+      "body": { "category": "Nothing", "weekdayMinutes": 10, "weekendMinutes": 10 },
+      "status": 400,
+      "response": { "error": "text" }
+    },
+    {
+      "name": "app rules: read",
+      "method": "GET",
+      "path": "/app-rules",
+      "status": 200,
+      "extraKeys": ["deviceScope"],
+      "response": {
+        "rules": [{ "id": 1, "matchType": "file", "pattern": "x.exe", "category": "Games", "weekdayMinutes": 30, "weekendMinutes": 30, "isDefault": false, "blocked": false, "defaultBrowser": false }]
+      }
+    },
+    {
+      "name": "app rules: create",
+      "method": "POST",
+      "path": "/app-rules",
+      "body": { "matchType": "file", "pattern": "parity-{run}.exe", "category": "Games", "weekdayMinutes": 30, "weekendMinutes": null, "blocked": false },
+      "status": 200,
+      "response": { "success": true, "id": 1 },
+      "capture": { "ruleId": "id" }
+    },
+    {
+      "name": "app rules: the same rule two times",
+      "method": "POST",
+      "path": "/app-rules",
+      "body": { "matchType": "file", "pattern": "parity-{run}.exe", "category": "Video" },
+      "status": 409,
+      "response": { "error": "text" }
+    },
+    {
+      "name": "app rules: an unknown match type",
+      "method": "POST",
+      "path": "/app-rules",
+      "body": { "matchType": "registry", "pattern": "x", "category": "Games" },
+      "status": 400,
+      "response": { "error": "text" }
+    },
+    {
+      "name": "app rules: update",
+      "method": "PUT",
+      "path": "/app-rules/{ruleId}",
+      "body": { "matchType": "file", "pattern": "parity-{run}.exe", "category": "Video", "weekdayMinutes": null, "weekendMinutes": 20 },
+      "status": 200,
+      "response": { "success": true }
+    },
+    {
+      "name": "app rules: the updated rule",
+      "method": "GET",
+      "path": "/app-rules",
+      "status": 200,
+      "capture": { "ruleCategory": "rules[id={ruleId}].category", "ruleWeekend": "rules[id={ruleId}].weekendMinutes", "ruleBlocked": "rules[id={ruleId}].blocked" },
+      "expect": { "ruleCategory": "Video", "ruleWeekend": "20", "ruleBlocked": "false" }
+    },
+    {
+      "name": "app rules: block",
+      "method": "PUT",
+      "path": "/app-rules/{ruleId}",
+      "body": { "matchType": "file", "pattern": "parity-{run}.exe", "category": "Video", "weekdayMinutes": null, "weekendMinutes": 20, "blocked": true },
+      "status": 200,
+      "response": { "success": true }
+    },
+    {
+      "name": "app rules: the blocked rule",
+      "method": "GET",
+      "path": "/app-rules",
+      "status": 200,
+      "capture": { "ruleBlocked": "rules[id={ruleId}].blocked" },
+      "expect": { "ruleBlocked": "true" }
+    },
+    {
+      "name": "app rules: delete",
+      "method": "DELETE",
+      "path": "/app-rules/{ruleId}",
+      "status": 200,
+      "response": { "success": true }
+    },
+    {
+      "name": "app rules: update a deleted rule",
+      "method": "PUT",
+      "path": "/app-rules/{ruleId}",
+      "body": { "matchType": "file", "pattern": "parity-{run}.exe", "category": "Video" },
+      "status": 404,
+      "response": { "error": "text" }
+    },
+    {
+      "name": "app rules: delete a deleted rule",
+      "method": "DELETE",
+      "path": "/app-rules/{ruleId}",
+      "status": 404,
+      "response": { "error": "text" }
+    },
+    {
+      "name": "breaks: read",
+      "method": "GET",
+      "path": "/breaks",
+      "status": 200,
+      "response": [{ "userId": 1, "username": "Kid", "enabled": true, "useMinutes": 45, "breakMinutes": 10, "continuousUseMinutes": 0, "breakEndsAt": "2026-12-01T10:00:00Z" }]
+    },
+    {
+      "name": "breaks: set the rule",
+      "method": "PUT",
+      "path": "/breaks/{userId}",
+      "body": { "enabled": true, "useMinutes": 50, "breakMinutes": 12 },
+      "status": 200,
+      "response": { "userId": 1, "username": "Kid", "enabled": true, "useMinutes": 50, "breakMinutes": 12, "continuousUseMinutes": 0, "breakEndsAt": "2026-12-01T10:00:00Z" },
+      "capture": { "breakUse": "useMinutes", "breakLength": "breakMinutes", "breakOn": "enabled" },
+      "expect": { "breakUse": "50", "breakLength": "12", "breakOn": "true" }
+    },
+    {
+      "name": "breaks: the saved rule",
+      "method": "GET",
+      "path": "/breaks",
+      "status": 200,
+      "capture": { "listedUse": "[userId={userId}].useMinutes" },
+      "expect": { "listedUse": "50" }
+    },
+    {
+      "name": "breaks: a rule out of range",
+      "method": "PUT",
+      "path": "/breaks/{userId}",
+      "body": { "enabled": true, "useMinutes": 5, "breakMinutes": 12 },
+      "status": 400,
+      "response": { "error": "text" }
+    },
+    {
+      "name": "breaks: a missing field",
+      "method": "PUT",
+      "path": "/breaks/{userId}",
+      "body": { "enabled": true, "useMinutes": 50 },
+      "status": 400,
+      "response": { "error": "text" }
+    }
+  ]
+}

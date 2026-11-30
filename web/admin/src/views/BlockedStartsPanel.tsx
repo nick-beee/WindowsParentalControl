@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api } from '../api/client'
+import { useApi } from '../api/context'
 import type { BlockedStarts } from '../api/types'
 import { errorMessage } from '../components/notices'
 import { formatClock } from '../format'
@@ -15,6 +15,7 @@ interface Props {
  * The file name and the path come from the child's PC: React renders them as text.
  */
 export function BlockedStartsPanel({ tick }: Props) {
+  const api = useApi()
   // An empty date asks for the today of the service; the answer names that date.
   const [date, setDate] = useState('')
   const [data, setData] = useState<BlockedStarts | null>(null)
@@ -33,7 +34,7 @@ export function BlockedStartsPanel({ tick }: Props) {
     return () => {
       active = false
     }
-  }, [date, tick])
+  }, [api, date, tick])
 
   return (
     <section className="card section" aria-labelledby="blocked-starts-title">

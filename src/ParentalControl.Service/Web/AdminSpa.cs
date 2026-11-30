@@ -25,8 +25,7 @@ public static class AdminSpa
 
     /// <summary>
     /// Server Mode (central-policy-server, design D12): the PC takes its policy from a Policy Server, and the local web
-    /// admin is off. The page shows only the server text. Until the SPA has this view (task 10.2), it shows the login
-    /// form, and the login answers 403 with the server text.
+    /// admin is off. The page shows only the server text with the server address (meta tag <c>pc-server-url</c>).
     /// </summary>
     public const string ViewManaged = AdminPageContract.ViewManaged;
 
@@ -40,7 +39,8 @@ public static class AdminSpa
 
     /// <summary>The page for one of the views, with the CSP. 503 if the build did not embed the page.</summary>
     /// <param name="statusCode">For example 403 for the refused view of require-admin-sign-in (#21).</param>
-    public static IResult Page(HttpContext ctx, string view, int statusCode = StatusCodes.Status200OK)
+    /// <param name="serverUrl">The address of the Policy Server, only for the view <see cref="ViewManaged"/>.</param>
+    public static IResult Page(HttpContext ctx, string view, int statusCode = StatusCodes.Status200OK, string? serverUrl = null)
     {
         if (view is not (ViewSetup or ViewLogin or ViewRefused or ViewApp or ViewManaged))
             throw new ArgumentOutOfRangeException(nameof(view), view, "Unknown view of the admin page.");
@@ -51,11 +51,14 @@ public static class AdminSpa
         SetSecurityHeaders(ctx.Response);
         // The page depends on the session: no cache, so a logout or a login always gets a fresh view.
         ctx.Response.Headers.CacheControl = "no-store";
-        // The values are fixed strings of this service, not request data.
+        // The values are fixed strings of this service, not request data. The server address comes from server_link,
+        // which the elevated Admin app wrote; it is attribute-encoded all the same.
         var html = Encoding.UTF8.GetString(template)
             .Replace(AdminPageContract.ViewPlaceholder, view, StringComparison.Ordinal)
             .Replace(AdminPageContract.HostPlaceholder, AdminPageContract.HostPc, StringComparison.Ordinal)
-            .Replace(AdminPageContract.VersionPlaceholder, System.Net.WebUtility.HtmlEncode(AppVersion.DisplayName), StringComparison.Ordinal);
+            .Replace(AdminPageContract.VersionPlaceholder, System.Net.WebUtility.HtmlEncode(AppVersion.DisplayName), StringComparison.Ordinal)
+            .Replace(AdminPageContract.ServerUrlPlaceholder,
+                view == ViewManaged ? System.Net.WebUtility.HtmlEncode(serverUrl ?? string.Empty) : string.Empty, StringComparison.Ordinal);
         return Results.Content(html, "text/html; charset=utf-8", statusCode: statusCode);
     }
 

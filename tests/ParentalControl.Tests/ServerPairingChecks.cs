@@ -479,6 +479,11 @@ static class ServerPairingChecks
                 page.Contains("content=\"managed\"", StringComparison.Ordinal) || page.Contains("web admin is not part of this build", StringComparison.Ordinal);
             var managedPage = await (await http.GetAsync(baseUrl + "/admin")).Content.ReadAsStringAsync();
             Debug.Assert(IsManaged(managedPage), "7.3: in Server Mode /admin should show only the server text (view managed)");
+            // Task 10.2: the page names the server address in the meta tag pc-server-url, attribute-encoded.
+            var serverUrlMeta = $"name=\"pc-server-url\" content=\"{WebUtility.HtmlEncode(ServerMode.Link!.ServerUrl)}\"";
+            Debug.Assert(managedPage.Contains("web admin is not part of this build", StringComparison.Ordinal)
+                         || managedPage.Contains(serverUrlMeta, StringComparison.Ordinal),
+                "10.2: in Server Mode the meta tag pc-server-url should name the server: " + serverUrlMeta);
 
             // The unpair: a signed DELETE /api/device, the key and the row go, the tables stay.
             var deletesBefore = server.Deletes.Count;
