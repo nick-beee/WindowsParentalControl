@@ -1,0 +1,220 @@
+# Design
+
+## Context
+
+See proposal.md for the motivation. The current state that shapes the design:
+
+- One SQLite file (`data.db` in the admin-only data folder) holds policy, usage, runtime state and secrets. `DatabaseManager` and static repositories open it. The service and the elevated Admin app both write it directly; there is no API between them.
+- Almost every reader queries SQLite on each use (`ScheduleRepository.GetEffectiveLimit`, `BreakRepository.GetRule`, `SettingsRepository.Get`). The one cache is `CategoryConfigCache` for `app_categories` and `app_rules`, invalidated in-process only. So a change that a second process writes to the tables reaches the enforcement without a notice, except the category cache.
+- `usage` mixes the counted `minutes_used` with the parent's `bonus_minutes`. `app_settings` mixes policy keys, secrets (`totp_*`, `telegram_bot_token`, `admin_session_epoch`) and internal flags (`data_folder_*`, `*_seeded`).
+- The default `app_rules` contain folder paths of this PC (`CategoryRepository.LocalDefaultRuleFolders()`).
+- The Telegram bot runs in the service and long-polls `getUpdates`. Its schedule-change buttons (`app_exc`, `app_perm`) write `schedule_exceptions` and `schedule_days`.
+- There is no schema version and no device identity. Users are local rows keyed by SID.
+- `ParentalControl.Domain` is `net10.0` and has no WinAPI calls, so a Linux server can use it.
+
+Decisions marked "decided by the orchestrator" were taken under the user's delegation (memory `autonomous-orchestration`). The user approves this proposal before any build.
+
+### One web admin, two hosts
+
+The web admin (the SPA and the Admin API contract) has two hosts:
+
+- **The PC (Local Mode).** The service holds the policy in `data.db` and serves the web admin on port 5050, as today. Its access stays limited to this PC (and to the LAN only if the parent opens a firewall port). The user accepts this limit (2026-11-30).
+- **The Policy Server (Server Mode).** A container on another machine holds the policy of one or more PCs and serves the same web admin. This is the preferred mode: the README and the Admin app recommend it.
+
+The two hosts share the SPA and the route contract (D16), not the storage code: the PC keeps its Windows repositories, and the server has its own tables. One API test set runs against both hosts to keep them equal (task 10.3). A PC moves from the first host to the second with a Pairing, which takes its policy along (spec "The first policy comes from the PC").
+
+*Alternative rejected:* the server in Docker Desktop on the controlled PC. Docker on Windows needs WSL2 or Hyper-V, runs in a user session, and adds a second copy of the policy on the same PC with no gain over the service that already serves the web admin.
+
+## Goals / Non-Goals
+
+**Goals:**
+- The policy has one source in Server Mode: the Policy Server.
+- The PC enforces from local tables, with or without the server. The enforcement code does not change its reads.
+- No new attack path for the child: no inbound port, no route of the Agent or the child that pairs or changes the policy, no rollback.
+- Local Mode stays exactly as today.
+
+**Non-Goals:**
+- Capture, prompt and the live session view from the server, the Telegram bot on the server, AI classification (named follow-ups in proposal.md).
+- One time budget across several PCs.
+- A replacement of SQLite or of the static repositories on the PC.
+
+## Decisions
+
+### D1. Two modes; Server Mode is opt-in per PC
+
+A PC is in Local Mode until a Pairing. The mode is the presence of the one row of the new table `server_link`. Local Mode runs no new code path except a read of `server_link`. The service has no channel from the Admin app, so it reads the row at start and then every 30 seconds; a new row starts the sync worker, a deleted row stops it. The Admin app does not restart the service.
+
+*Alternative rejected:* the server as the only mode (the PC needs the server). That breaks the PCs without a server and makes the server a single point of failure for the limits.
+
+### D2. Local SQLite stays the cache that the enforcement reads
+
+The sync worker writes each Policy Revision into the existing policy tables. The enforcement keeps its queries. After an apply, the worker calls `CategoryConfigCache.Invalidate()` and raises the existing in-process events (`CategoryConfigCache.Changed`), so `CategoryEnforcer` and `BlockEnforcer` see the new rules at once.
+
+*Alternatives rejected:* a new in-memory policy object that all enforcers read (a large refactor of each enforcer, with no gain for the limits); reads from the server at each tick (the limits would depend on the network).
+
+### D3. The server: ASP.NET Core, .NET 10, SQLite, one container
+
+New project `src/ParentalControl.Server` (`net10.0`, runs on Linux). It uses `ParentalControl.Domain` for the policy model (categories, App Rule matching, schedule logic) and `Microsoft.Data.Sqlite` for its own file `/data/server.db`. One `Dockerfile` (multi-stage: Node 22 builds `web/admin`, the .NET SDK builds the server, the runtime image `mcr.microsoft.com/dotnet/aspnet:10.0` runs it as a non-root user). The volume is `/data` (database, keys, certificate). CI builds the image and pushes it to `ghcr.io/nick-beee/parental-control-server` on a `server-v*` tag.
+
+Recommended install (decided by the orchestrator): an LXC with Docker on pve2, the app in `ansible-proxmox`, as the roadmap planned for stage 4. A remote host works the same.
+
+*Alternatives rejected:* Node.js/TypeScript (the policy logic would exist two times); PostgreSQL (a second container and a backup job for a few MB of data).
+
+### D4. Transport: outbound HTTPS from the PC with long polling
+
+The PC calls the server; the server never calls the PC.
+
+- `GET /api/device/poll?after=<rev>`: the server answers at once if a newer revision exists or a Server Command waits (D18); otherwise it holds the request up to 50 s and then answers 204. The PC calls again at once. So a change reaches the PC in seconds while the server is reachable.
+- On an error the PC waits 5 s, then doubles up to 5 minutes (spec: at least every 5 minutes).
+- `POST /api/device/usage`, `POST /api/device/edits`, `POST /api/device/commands/{id}/result`, `POST /api/pair`.
+
+`HttpClient` with `SocketsHttpHandler` in the service. TLS check: the OS trust store, or the SHA-256 of the SubjectPublicKeyInfo of the server certificate that the Pairing saved (for the self-signed certificate of D7). A certificate that passes neither check is a connection error (fail closed, D9).
+
+*Alternatives rejected:* WebSocket or SignalR (more code and proxy settings for a gain of seconds); an inbound port on the PC (a new attack surface for the child, and a firewall rule; #41 showed the cost).
+
+### D5. Device Key and request signatures
+
+The Admin app makes the Device Key at the Pairing: an ECDSA P-256 CNG machine key, name `ParentalControl-Device`, created with `CngKey.Create(CngAlgorithm.ECDsaP256, name, new CngKeyCreationParameters { KeyCreationOptions = CngKeyCreationOptions.MachineKey, ExportPolicy = CngExportPolicies.None })` (WinAPI `NCryptCreatePersistedKey`, `NCryptFinalizeKey`). Its security descriptor (property `Security Descr`, WinAPI `NCryptSetProperty` with `DACL_SECURITY_INFORMATION`) gives SYSTEM and Administrators full access and nobody else any access.
+
+Each device request carries the header `Authorization: PC-Device id=<deviceId>, ts=<unix seconds>, nonce=<16 random bytes, base64url>, sig=<base64url>`. The signature is ECDSA P-256 with SHA-256 over `METHOD \n path-and-query \n ts \n nonce \n base64(SHA-256(body))`. The server checks the key of the device, the time (±5 minutes of the server clock) and that it did not see the nonce in the last 10 minutes (table `seen_nonces`).
+
+The time does not come from the system clock, because the child can change it between two requests. The PC keeps the `Date` header of the last valid server answer and the value of `Environment.TickCount64` (a monotonic clock that the child cannot set) at that answer. The request time is that server time plus the elapsed ticks. Before the first answer after a start it uses the system clock; a wrong clock then gives a refused request, which is a connection error (fail closed).
+
+*Alternatives rejected:* mutual TLS (breaks behind Tailscale serve and most TLS proxies); a bearer token in a file (the child cannot read the data folder, but a token is copyable and a machine key is not exportable).
+
+### D6. Server Signing Key and signed revisions
+
+At the first start the server makes an ECDSA P-256 key and keeps it in `/data/keys/signing.pem` (file mode 0600). A revision is a JSON document (UTF-8, the bytes as sent) plus a detached ECDSA P-256/SHA-256 signature over these bytes. The PC checks the signature over the received bytes before it parses them. The document contains `deviceId`, `revision` (a 64-bit number that only grows per device), `createdUtc` (only for display), and the policy (D8).
+
+The Pairing saves the public key in `server_link.server_key`. The fingerprint that the Admin app and the server web admin show is the first 20 bytes of SHA-256 of the SubjectPublicKeyInfo, in 5 groups of 8 base32 characters.
+
+*Why both TLS and signatures:* the signature protects the policy end to end, also with a TLS proxy in front and with a self-signed certificate. The revision number blocks a replay of an older, looser policy by a host on the LAN. The order never uses a time, because the child can change the clock of the PC (control-clock).
+
+### D7. Pairing flow
+
+1. In the server web admin the parent selects "PC hinzufügen". The server makes a Pairing Code (10 characters of Crockford base32, one use, 10 minutes, 5 wrong tries) and shows it with the server address and the fingerprint.
+2. In the elevated Admin app the parent selects "Mit Server verbinden" and enters the address and the code. The Admin app connects. If the certificate is not trusted by the OS, the app shows the certificate fingerprint and asks the parent to confirm it (trust on first use).
+3. The Admin app makes the Device Key (D5) and sends `POST /api/pair` with the code, the public key, the machine name, the local users (SID, name, restricted flag) and the current policy of the PC (D10).
+4. The server answers with the Device ID, the Server Signing Key and the first revision. The Admin app shows the fingerprint and the parent confirms it. Only then the app writes `server_link` and the first revision applies.
+5. On "Cancel" the app deletes the Device Key and sends `DELETE /api/pair/<deviceId>` signed with it; the server removes the device. If that call fails, the parent removes the device in the web admin.
+
+The Admin app does the Pairing, not the service, because the Pairing needs a parent at the screen to confirm the fingerprints. The service only reads `server_link`. The Agent Channel and the routes of port 5050 get no message or route for the Pairing.
+
+### D8. Content of a revision and the apply
+
+The policy part of a revision contains:
+- `users`: SID, display name, `is_restricted`.
+- Per user (by SID): `limits`, `schedule_days`, `schedule_exceptions` (from today on), `break_rules`.
+- `app_categories`; the App Rules for all PCs and for this PC (D10).
+- `settings`: only the keys of an allowlist in code: `alert_intervals`, `max_daily_requests`, `language_preset`, the `msg_*` keys of `MessageCatalog`, `prompt_response_presets`, `notify_blocked_telegram`, `telegram_notify_sign_in`, `telegram_notify_sign_out`, `telegram_notify_admin_logon`, `telegram_notify_break`, `probe_locks_enforced`.
+- `bonus_grants`: the server grants of today and of the day before (id, SID, date, minutes).
+
+The server computes "today" (the date of a Bonus Grant, the first day of `schedule_exceptions`, the default date in the web admin) in the Control Time Zone of the PC, not in the time zone of the container (often UTC). The Control Time Zone stays a local setting of the PC; the PC sends its value at the Pairing and with each usage upload (D14), and the server keeps the last value per device. Without a value the server uses UTC and the web admin shows a warning.
+
+A revision with a settings key outside the allowlist is invalid as a whole (spec: secrets are not in the policy).
+
+The apply runs in one SQLite transaction (`BEGIN IMMEDIATE`):
+1. Check `revision > server_link.applied_revision`.
+2. Upsert `users` by SID; set `is_restricted`. A user of the revision that does not exist on the PC gets a row, so it is ready for its first sign-in. A local user that the revision does not name keeps its row and gets `is_restricted = 0` only if the server marks it as removed (never by omission).
+3. Replace the rows of `limits`, `schedule_days`, `schedule_exceptions`, `break_rules` of the users of the revision; replace `app_categories` and `app_rules`; upsert the allowlisted keys of `app_settings`.
+4. For each Bonus Grant: `INSERT OR IGNORE INTO bonus_grants`; if a row went in, add the minutes to `usage.bonus_minutes` of that user and day (create the row with `minutes_used = 0` if needed).
+5. Set `server_link.applied_revision`, `applied_at_utc`.
+
+The apply never writes `usage.minutes_used`, `category_usage`, `app_usage`, `app_activity_hourly`, `events`, `screen_captures`, `blocked_starts`, `suspended_processes`, `break_state`, `resume_locks`, `grace_requests`, `session_prompts`, `admin_login_failures` or the non-allowlisted keys. `break_state` stays, so a running break continues after a change of the break rule, as with `BreakEnforcer.ChangeRule` today; the worker calls the same path after the apply.
+
+### D9. Fail closed
+
+Each failure keeps the applied tables: no network, DNS, TLS, an HTTP error, a removed device (HTTP 410), a bad signature, a lower revision, an invalid allowlist, an exception in the apply (rolled back). The worker writes an event for each kind once per hour at most and keeps the last error in `server_link.last_error`. Nothing on the PC expires: a PC that is offline for a month enforces the last revision for a month. The only way back to Local Mode is the unpair in the elevated Admin app (D12).
+
+### D10. App Rules: a device scope on the server
+
+The server keeps each App Rule with an optional device scope: no scope means all PCs, a Device ID means that PC only. At a Pairing the server saves the App Rules of the PC with the scope of that PC, so the folder paths of this PC never reach another PC. A rule that the parent adds in the web admin has no scope unless the parent selects a PC. A file-name rule and a Package Rule fit each PC; a folder rule usually needs a scope. The revision of a PC contains the rules without a scope plus the rules of that PC, so `app_rules` on the PC needs no new column.
+
+*Alternative rejected:* tokens for the paths (`%ProgramFiles%`, a Steam library). Steam and Epic libraries are on any drive, so tokens cannot cover them, and a wrong token gives a wrong category.
+
+### D11. Users and the per-user policy
+
+A user on the server is (Device ID, SID). The display name comes from the PC. The per-user policy is per PC: a child with accounts on two PCs has two sets of limits. One budget across PCs is a non-goal.
+
+### D12. The local web admin is off in Server Mode; the Admin app is read-only; unpair
+
+- **Local web admin off.** In Server Mode `AdminGateAsync` refuses each `/api/admin/*` route, also the login, with 403 and the German text "Dieser PC wird vom Server <Adresse> verwaltet." before any handler runs. `/admin` serves the SPA with the view `managed` (meta tag `pc-admin-view`), which shows only this text and a link to the server. No Admin Session is issued on the PC, so the login and its throttle are not reachable from the child's side at all. `/request`, `/api/request` and the Agent Channel stay. The check reads the mode at each request (the `server_link` read of D1), so the switch needs no restart.
+- **Admin app read-only.** The policy editors are read-only with the same text. The Control Time Zone, the Telegram settings, the TOTP setup and the data folder stay editable: they are local settings of the PC, and the TOTP secret is needed again after an unpair.
+- **Live actions in Server Mode.** Lock, sign-out and the end of a break come from the server as Server Commands (D18). Capture and prompt stay in Telegram (`/capture`, `/ask`) until the follow-up `server-live-actions`; the web admin of the server does not offer them in this change.
+- **Bonus Minutes on the PC.** Bonus Minutes that the parent grants in the Admin app or in Telegram add to `usage.bonus_minutes` as today. The apply never overwrites that column, it only adds server grants (D8). So both kinds add up.
+- **Unpair** ("Vom Server trennen" in the Admin app): the app sends a signed `DELETE /api/device` (best effort), deletes the Device Key (`CngKey.Delete`, WinAPI `NCryptDeleteKey`), and deletes the `server_link` row. The policy tables keep the last revision, so the PC continues in Local Mode with the same limits, and the local web admin works again with the existing TOTP secret.
+
+### D13. Telegram in change 1
+
+The bot stays on the PC in this change; the server runs no bot, so `getUpdates` has one consumer per token. In Server Mode the buttons `app_exc` and `app_perm` send `POST /api/device/edits` (signed) with the kind (`schedule_exception` or `schedule_day`), the SID, the date or weekday, the window and the id of the Grace Request. The server checks the kind and the user, applies the edit and makes a revision; the PC applies it through the normal pull. If the call fails, the bot answers "Der Server ist nicht erreichbar. Die Änderung gilt nicht." and writes nothing. The follow-up `server-telegram` moves the bot to the server and must stop the poller on the PC in the same release.
+
+### D14. Usage upload
+
+Day summaries, idempotent: `POST /api/device/usage` with the Control Time Zone of the PC (D8) and one document per (SID, date): `minutes_used`, `bonus_minutes`, Category Usage per category, App Activity per exe and hour, Blocked Starts, Grace Requests (status, kind, time). The server replaces the stored summary of that key. The PC sends today every 5 minutes and each earlier day from `server_link.usage_confirmed_through` until the server confirms it. No `screen_captures` row and no file of `captures/` is ever sent. The exe names and window titles are untrusted text; the web admin shows them as text only (no raw HTML, as ESLint and `AdminSpaSourceTests` already enforce).
+
+### D15. Server admin access
+
+- Setup: at the first start the server writes a one-time Setup Token (160 bits, base32) to stdout, so `docker logs` shows it. `/admin` asks for the token, shows the QR code of a new TOTP secret and saves it after a valid code. `docker exec <container> pcserver reset-admin` writes a new token, deletes the secret and ends all Admin Sessions; it needs shell access to the container host.
+- Sign-in, throttle (10 per source, 30 in total per 24 h), 12-hour sessions, the Origin check: the same rules as `admin-access`, with code shared through `ParentalControl.Domain` where it is pure (`Totp`, `LoginThrottle`, `AdminRoutePolicy`). The cookie is Secure because the server is HTTPS only.
+- TLS: `PCS_TLS_CERT`/`PCS_TLS_KEY` name a certificate, or the server makes a self-signed ECDSA P-256 certificate at the first start (`/data/keys/tls.pem`, 825 days, renewed 30 days before the end with the same key, so the pin of D4 stays valid). `PCS_TRUSTED_PROXY=<IP or CIDR>` allows plain HTTP from that proxy only and takes the client address from its `X-Forwarded-For`; other sources get no web admin over HTTP.
+- Recommended access (decided by the orchestrator): Tailscale on the server host with `tailscale serve` (a certificate that the phone trusts, no port open to the internet). Opening the server to the internet without a VPN is possible but not recommended in the README.
+
+### D16. One web admin build for both hosts
+
+The SPA stays one build. The host writes the meta tag `pc-admin-host` (`pc` or `server`). On `server` the API client adds the selected Device ID to each policy call (`/api/admin/devices/{deviceId}/...` on the server), the app shows a device picker and the device list, it offers the Server Commands per user, and it hides the cards that need data back from the live PC (sessions, capture, prompt). The server API keeps the request and response shapes of the PC routes, so the cards do not change. On `pc` in Server Mode the SPA shows only the view `managed` (D12).
+
+### D17. #41 and stage 4
+
+#41 (`web-admin-on-the-lan`) stays open and parked: the user accepts the limited access in Local Mode (2026-11-30), and the Policy Server is the preferred way to reach the web admin from the phone. If a household wants LAN access without a server later, #41 continues from its D1 (which needs an update for the Agent Channel anyway). Stage 4 (AI classification) runs on the server in the follow-up `server-app-classification`.
+
+### D18. Server Commands
+
+The server web admin can send three commands for a user of a device: `lock` (with the parent's countdown of 5 to 60 seconds and an optional message, as the local `POST /api/admin/lock-session`), `sign_out` (as the local `POST /api/admin/force-logoff`, which resumes the Suspended Apps of the session first), and `end_break` (as the local `POST /api/admin/breaks/{userId}/end`). Bonus Minutes are not a command: the server makes a Bonus Grant and a new revision at once (D8), so a grant also reaches the PC in seconds, and it still applies when the PC comes back after a time offline.
+
+- **Delivery.** The poll answer (D4) carries the waiting commands. The server answers an open poll at once when the parent sends a command, so it reaches the PC in about 1 to 3 seconds while the PC is connected.
+- **Format.** A command is a JSON document with `commandId` (128 random bits), `deviceId`, `kind`, `sid`, the parameters, and `notAfter` in server time (2 minutes after the parent sent it), with a detached signature of the Server Signing Key as in D6.
+- **Checks on the PC.** The PC runs a command only if the signature is valid, the Device ID is its own, the kind is one of the three, `notAfter` is not past in the request time of D5 (server time plus monotonic ticks, never the system clock), and the id is not in `server_commands`. It writes the id before it runs the command, so a replay or a second delivery never runs it again. It keeps the ids for 7 days; an older command is past `notAfter` anyway.
+- **Same paths as the local actions.** The PC runs a command through the same code as the local route, so the existing rules apply: the Lock Deferral and "Delayed lock of the parent" for `lock`, the resume before a Forced Logoff for `sign_out`, and the 409 rule ("no Break runs") for `end_break`. A limit, a break or a schedule end still never closes a program. `sign_out` ends the session of the child as the local Force Logoff does today, which is an explicit action of the parent.
+- **Result.** The PC sends `POST /api/device/commands/{id}/result` with `done`, `not_signed_in` (the user has no session), `no_break` or `failed` and a short reason. The web admin shows each command as waiting, delivered, done, failed or expired. The server does not deliver a command after `notAfter`; it shows it as expired. A command never waits for a PC that is offline longer than 2 minutes, so a lock does not fire hours later.
+- **Session choice.** A command names a user, not a WTS session id, because the server has no live session view in this change. The PC applies it to each active session of that user.
+
+*Alternatives rejected:* commands without an expiry (a lock would fire when the PC comes online hours later); a command channel separate from the poll (a second connection with no gain); commands as part of a revision (a revision is the state of the policy, not an action, and it never expires).
+
+## New tables and columns
+
+On the PC (`data.db`, created with `CREATE TABLE IF NOT EXISTS` as the other tables):
+
+- `server_link` (at most one row): `id INTEGER PRIMARY KEY CHECK (id = 1)`, `server_url TEXT`, `device_id TEXT`, `server_key BLOB` (SubjectPublicKeyInfo), `tls_pin BLOB NULL` (SHA-256 of the SPKI, only for a certificate that the OS does not trust), `applied_revision INTEGER`, `applied_at_utc TEXT`, `last_contact_utc TEXT`, `last_error TEXT`, `usage_confirmed_through TEXT`, `removed_by_server INTEGER DEFAULT 0`, `paired_at_utc TEXT`.
+- `bonus_grants`: `grant_id TEXT PRIMARY KEY`, `user_id INTEGER`, `date TEXT`, `minutes INTEGER`, `applied_at_utc TEXT`.
+- `server_commands`: `command_id TEXT PRIMARY KEY`, `kind TEXT`, `user_sid TEXT`, `received_at_utc TEXT`, `result TEXT`, `result_sent INTEGER DEFAULT 0`.
+
+On the server (`/data/server.db`): `devices` (with `control_time_zone`), `device_users`, `policy_users`, `limits`, `schedule_days`, `schedule_exceptions`, `break_rules`, `app_categories`, `app_rules` (with `device_scope`), `settings`, `bonus_grants`, `revisions` (device, number, document, signature), `commands` (id, device, kind, SID, parameters, created, not_after, state, result), `pairing_codes`, `seen_nonces`, `usage_days`, `admin` (TOTP data), `admin_login_failures`, `audit_log`. The exact columns follow the PC tables; the server has a schema version (`PRAGMA user_version`) from the start.
+
+## WinAPI calls
+
+- `NCryptCreatePersistedKey`, `NCryptFinalizeKey`, `NCryptSetProperty` (`Security Descr`), `NCryptOpenKey`, `NCryptSignHash`, `NCryptDeleteKey`, through `CngKey` and `ECDsaCng`.
+- No other new WinAPI call. The TLS check uses `SslStream` through `HttpClient`.
+
+## Risks / Trade-offs
+
+- [The server is down for days] → The PC enforces the last revision (D9); the parent can still use the local live actions and Telegram (bonus, lock). Server Commands expire and the web admin shows them as expired. The device list shows the last contact.
+- [A lock from the server arrives after the child signed out] → The PC answers `not_signed_in`; the command does not wait for the next sign-in.
+- [The child resets the PC clock to break the signatures] → The requests fail, which is fail closed; the time offset to the server (D5) limits the effect after the first contact.
+- [The Admin app and the sync worker write at the same time] → In Server Mode the Admin app writes no policy table; both use SQLite transactions with WAL as today.
+- [A Pairing Code leaks] → One use, 10 minutes, the fingerprint check at the Admin app, and a Pairing needs the elevated Admin app on the PC.
+- [The server key leaks (a backup of `/data`)] → An attacker can sign a looser policy, but only with a higher revision and only if they also reach the PC through a host it trusts. Recovery: unpair and pair again with a new server key. The README says to protect the backup of `/data`.
+- [Two parents edit at the same time] → Last write wins per row; each change makes a new revision. The audit log shows who changed what.
+- [A large Package Rule set or many App Activity rows] → A revision is a few tens of KB; the usage upload sends one document per day and user.
+- [The server image has a vulnerability] → A non-root user, a small runtime image, and the CI build on each `server-v*` tag; no access to the internet is needed except for the follow-up AI.
+
+## Migration Plan
+
+1. Release the server image and a PC release with Server Mode. PCs stay in Local Mode until the parent pairs.
+2. Pair one PC: the first revision is the policy of the PC (spec: the first policy comes from the PC), so the enforcement does not change at the switch.
+3. Rollback: unpair in the Admin app. The PC keeps the last policy in Local Mode. An older PC release without Server Mode ignores `server_link` and `bonus_grants`.
+
+Not on the child's PC during the shadow week (until about 2026-12-06), and not while Time Boss is the enforcer for the child.
+
+## Open Questions
+
+- The exact design of the device picker and the device list in the web admin. It does not change the specs or the tasks.

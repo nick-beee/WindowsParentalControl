@@ -172,3 +172,45 @@ A Probe Lock applies only if the parent switched the probe locks on. Else the se
 
 ## Shadow Mode
 The state of the service while the probe locks are off: the setting `probe_locks_enforced` is not "1". A new install and the update to the release of the Session Probe start in Shadow Mode. At each decision for a Probe Lock, the service does not lock. It writes the event `PROBE_WOULD_LOCK` with the reason and alerts the parent, at most one time for each Restricted User, day and reason (for a program that is never suspended, for each exe and day). The budget and the strike advance as if the service had locked. The counting from the Session Probe and the suspensions work as in normal operation. Only the parent switches the probe locks on, in the web admin.
+
+## Policy Server
+An optional server (one Docker container, on the LAN or on a remote host) that holds the policy of one or more paired PCs, serves the web admin over HTTPS, and signs each Policy Revision. It never enforces: the service on the PC enforces.
+
+## Local Mode
+The mode of a PC that never paired or that unpaired. The service holds the policy in the local database and serves the web admin itself, with the same Admin API as the Policy Server, but only to this PC (and to the LAN only if the parent opens it). This is the behaviour without a Policy Server.
+
+## Server Mode
+The mode of a PC after a Pairing. The service takes its policy from the Policy Revisions of the server, keeps it in the local database, and enforces the last applied revision also when the server is not available. The local web admin is off, and the Admin app is read-only for the policy. This is the preferred mode.
+
+## Device
+A PC that a Pairing connected to a Policy Server. The server knows it by its Device ID. A user on the server is a Device and a Windows SID.
+
+## Device ID
+The id that the Policy Server gives a Device at the Pairing. Each Policy Revision names one Device ID.
+
+## Device Key
+The key pair that the Pairing makes on the PC: an ECDSA P-256 CNG machine key that is not exportable and that only SYSTEM and the Administrators group can use. The PC signs each request to the Policy Server with it.
+
+## Pairing
+The step in the elevated Admin app that connects a PC to a Policy Server with a Pairing Code. The parent confirms the fingerprint of the Server Signing Key. Only the Admin app pairs and unpairs.
+
+## Pairing Code
+A one-time code that the server web admin makes for one Pairing. It is valid for 10 minutes.
+
+## Server Signing Key
+The key of the Policy Server that signs each Policy Revision. The PC saves its public key at the Pairing and accepts only revisions with a valid signature of it.
+
+## Policy Revision
+A signed document with the complete policy of one Device and a number that only grows. The PC applies a revision only if the number is higher than the applied one; it never uses a time for the order.
+
+## Bonus Grant
+Bonus Minutes that the Policy Server gives, with a server id. The PC adds each Bonus Grant one time only. Bonus Minutes that the parent gives on the PC add to them.
+
+## Server Command
+An action that the parent sends from the web admin of the Policy Server to one Device: lock the session of a user, sign out a user, or end a running Break. It is signed, runs one time only, and expires 2 minutes after the send. The PC runs it with the rules of the same action in the local web admin.
+
+## Device Policy Edit
+A change of the policy that a Device sends to the Policy Server, signed with its Device Key. The server accepts only a schedule exception and a permanent day schedule from an approved request.
+
+## Setup Token
+A one-time token that the Policy Server writes to its container log at the first start, or after a reset of the admin. The web admin of the server sets up the TOTP secret only with it.
