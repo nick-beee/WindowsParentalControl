@@ -1428,7 +1428,12 @@ public sealed class WebServerHost : BackgroundService
                 // last 7 days of the Control Time Zone (D14). The events table keeps the local time of the machine.
                 probeLocksEnforced = SettingsRepository.IsProbeLocksEnforced(),
                 probeWouldLockEvents = EventRepository.GetEvents(from: ControlTime.Current.StartOfLastDaysUtc(7).ToLocalTime())
-                    .Count(e => e.EventType == EventType.PROBE_WOULD_LOCK)
+                    .Count(e => e.EventType == EventType.PROBE_WOULD_LOCK),
+                // server-settings-editor: the request limit, the warning intervals and the Language Preset, in the forms
+                // that the dialog can save again (PolicySettingValues). A missing key gives the value that the service uses.
+                maxDailyRequests = PolicySettingValues.MaxDailyRequestsForDisplay(SettingsRepository.GetOrNull(SettingsRepository.KeyMaxDailyRequests)),
+                alertIntervals = PolicySettingValues.AlertIntervalsForDisplay(SettingsRepository.GetOrNull(SettingsRepository.KeyAlertIntervals)),
+                languagePreset = SettingsRepository.GetLanguagePreset(),
             });
         });
 
@@ -1440,6 +1445,11 @@ public sealed class WebServerHost : BackgroundService
                 using var reader = new StreamReader(ctx.Request.Body);
                 var body = await reader.ReadToEndAsync();
                 var doc = JsonDocument.Parse(body);
+
+                // server-settings-editor: check the three values before the first write, so a refused body changes nothing.
+                var policyValues = PolicySettingValues.Read(doc.RootElement);
+                if (policyValues.Error is { } valueError)
+                    return Results.BadRequest(new { error = valueError });
 
                 if (doc.RootElement.TryGetProperty("telegramNotifySignIn", out var si))
                 {
@@ -1496,6 +1506,18 @@ public sealed class WebServerHost : BackgroundService
                     if (on != SettingsRepository.IsProbeLocksEnforced())
                         _logger.Warning("Admin switched the probe locks {State}", on ? "on" : "off");
                     SettingsRepository.Set(SettingsRepository.KeyProbeLocksEnforced, on ? "1" : "0");
+                }
+                if (policyValues.MaxDailyRequests is { } maxRequests)
+                    SettingsRepository.Set(SettingsRepository.KeyMaxDailyRequests, maxRequests.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                if (policyValues.AlertIntervals is { } alertIntervals)
+                    SettingsRepository.Set(SettingsRepository.KeyAlertIntervals, alertIntervals);
+                // The preset switch runs after the texts of the body: a default text of the old preset in the body then
+                // gets the default of the new preset, and an edited text stays (child-messages, "A preset switch keeps
+                // the edited texts").
+                if (policyValues.LanguagePreset is { } preset && preset != SettingsRepository.GetLanguagePreset())
+                {
+                    var kept = SettingsRepository.ApplyLanguagePreset(preset);
+                    _logger.Information("Admin switched the Language Preset to {Preset}; {Kept} edited text(s) kept", preset, kept.Count);
                 }
 
                 return Results.Ok(new { success = true });

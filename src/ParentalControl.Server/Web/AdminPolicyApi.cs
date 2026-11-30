@@ -463,6 +463,10 @@ public static class AdminPolicyApi
             notifyBlockedTelegram = Get("notify_blocked_telegram", "1") is not ("0" or False),
             probeLocksEnforced = Get("probe_locks_enforced", "0") == "1",
             probeWouldLockEvents = 0, // the events are on the PC
+            // server-settings-editor: the same forms and the same values for a missing key as the PC route.
+            maxDailyRequests = PolicySettingValues.MaxDailyRequestsForDisplay(settings.GetValueOrDefault(PolicySettingValues.MaxDailyRequestsKey)),
+            alertIntervals = PolicySettingValues.AlertIntervalsForDisplay(settings.GetValueOrDefault(PolicySettingValues.AlertIntervalsKey)),
+            languagePreset = LanguagePreset.Normalize(settings.GetValueOrDefault(PolicySettingValues.LanguagePresetKey)),
         });
     }
 
@@ -473,7 +477,11 @@ public static class AdminPolicyApi
         if (await ReadObjectAsync(ctx) is not { } root)
             return InvalidBody();
 
-        // The same fields and stored forms as the PC route.
+        // The same fields and stored forms as the PC route. The three values of server-settings-editor are checked
+        // before any change.
+        var values = PolicySettingValues.Read(root);
+        if (values.Error is { } valueError)
+            return Error(StatusCodes.Status400BadRequest, valueError);
         var changes = new List<(string Key, string Value)>();
         try
         {
@@ -502,6 +510,10 @@ public static class AdminPolicyApi
             Message("msgProgramBlocked", ChildMessageKeys.ProgramBlocked);
             Flag("notifyBlockedTelegram", "notify_blocked_telegram", "1", "0");
             Flag("probeLocksEnforced", "probe_locks_enforced", "1", "0");
+            if (values.MaxDailyRequests is { } maxRequests)
+                changes.Add((PolicySettingValues.MaxDailyRequestsKey, maxRequests.ToString(CultureInfo.InvariantCulture)));
+            if (values.AlertIntervals is { } alertIntervals)
+                changes.Add((PolicySettingValues.AlertIntervalsKey, alertIntervals));
         }
         catch (InvalidOperationException)
         {
@@ -510,10 +522,33 @@ public static class AdminPolicyApi
 
         return Run(policy, (db, now) =>
         {
+            var written = new List<string>();
             foreach (var (key, value) in changes)
+            {
                 PolicyRepository.SetSetting(db, key, value);
-            AuditLog.Write(db, now, Actor(ctx), "settings", null, string.Join(", ", changes.Select(c => c.Key)));
-            return changes.Count == 0
+                written.Add(key);
+            }
+            // The preset switch runs after the texts of the body, as on the PC (SettingsRepository.ApplyLanguagePreset):
+            // each unedited child text gets the default of the new preset, and each edited text stays.
+            if (values.LanguagePreset is { } preset)
+            {
+                var stored = PolicyRepository.Settings(db);
+                if (preset != LanguagePreset.Normalize(stored.GetValueOrDefault(PolicySettingValues.LanguagePresetKey)))
+                {
+                    var texts = ChildMessageKeys.All.ToDictionary(k => k, k => (string?)stored.GetValueOrDefault(k), StringComparer.Ordinal);
+                    var plan = PresetSwitch.Plan(texts, preset);
+                    PolicyRepository.SetSetting(db, PolicySettingValues.LanguagePresetKey, preset);
+                    written.Add(PolicySettingValues.LanguagePresetKey);
+                    foreach (var (key, text) in plan.Writes)
+                    {
+                        PolicyRepository.SetSetting(db, key, text);
+                        if (!written.Contains(key))
+                            written.Add(key);
+                    }
+                }
+            }
+            AuditLog.Write(db, now, Actor(ctx), "settings", null, string.Join(", ", written));
+            return written.Count == 0
                 ? PolicyChange.NoRevision(Results.Ok(new { success = true }))
                 : PolicyChange.ForAll(Results.Ok(new { success = true }));
         });

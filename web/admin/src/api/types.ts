@@ -167,7 +167,15 @@ export interface Settings {
   probeLocksEnforced: boolean
   /** The number of "would lock" events of the last 7 days (read only). */
   probeWouldLockEvents: number
+  /** Grace Requests per child and day: 0 (no requests) to 100 (server-settings-editor). */
+  maxDailyRequests: number
+  /** The warnings before the end of the time, in minutes with commas, for example "15,5,1". Empty: no warning. */
+  alertIntervals: string
+  /** The Language Preset of the child texts: "de" or "en". */
+  languagePreset: LanguagePresetName
 }
+
+export type LanguagePresetName = 'de' | 'en'
 
 export type SettingsSave = Omit<Settings, 'telegramConfigured' | 'probeWouldLockEvents'>
 
