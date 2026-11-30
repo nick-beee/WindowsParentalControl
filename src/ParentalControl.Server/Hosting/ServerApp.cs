@@ -1,5 +1,7 @@
 using ParentalControl.Server.Admin;
 using ParentalControl.Server.Data;
+using ParentalControl.Server.Devices;
+using ParentalControl.Server.Policy;
 using ParentalControl.Server.Security;
 using ParentalControl.Server.Web;
 
@@ -34,13 +36,21 @@ public static class ServerApp
         builder.Services.AddSingleton<ISetupTokenSink, ConsoleSetupTokenSink>();
         builder.Services.AddSingleton<ServerAdminAccess>();
         builder.Services.AddSingleton<ServerAdminSpa>();
+        builder.Services.AddSingleton<DeviceSignals>();
+        builder.Services.AddSingleton<SqliteNonceStore>();
+        builder.Services.AddSingleton<PolicyService>();
+        builder.Services.AddSingleton<PairingService>();
+        builder.Services.AddSingleton<CommandService>();
         builder.Services.AddHostedService<CertificateRenewalService>();
+        builder.Services.AddHostedService<RetentionService>();
 
         builder.WebHost.ConfigureKestrel((_, kestrel) =>
         {
             var options = kestrel.ApplicationServices.GetRequiredService<ServerOptions>();
             var certificates = kestrel.ApplicationServices.GetRequiredService<TlsCertificateProvider>();
             kestrel.AddServerHeader = false;
+            // The largest body of the server: a usage upload or a Pairing (DeviceAuthFilter.MaxBodyBytes).
+            kestrel.Limits.MaxRequestBodySize = DeviceAuthFilter.MaxBodyBytes;
             kestrel.ListenAnyIP(options.HttpsPort, listen =>
                 listen.UseHttps(https => https.ServerCertificateSelector = (_, _) => certificates.Current));
             // Plain HTTP only for the trusted TLS proxy (design D15). Without it there is no HTTP port.
@@ -54,11 +64,15 @@ public static class ServerApp
         Start(app.Services);
 
         var options = app.Services.GetRequiredService<ServerOptions>();
+        app.UseServerDate(app.Services.GetRequiredService<TimeProvider>());
         app.UseHttpsOnlyGate(options);
         // The gate runs after routing, so it sees the selected endpoint, and before the endpoints.
         app.UseRouting();
         app.UseAdminGate();
         var groups = ServerRoutes.Map(app);
+        DeviceApi.Map(groups);
+        AdminPolicyApi.Map(groups);
+        AdminDevicesApi.Map(groups);
         mapRoutes?.Invoke(groups);
         return app;
     }
@@ -88,6 +102,23 @@ public static class ServerApp
 
         services.GetRequiredService<ServerAdminAccess>().IssueSetupTokenIfNotSetUp();
     }
+}
+
+public static class ServerDateExtensions
+{
+    /// <summary>
+    /// Sends the <c>Date</c> header on each answer, from the clock of the server (design D5). The PC takes the request
+    /// time of its signatures from this header, also from a refusal, so the header must be on each answer.
+    /// </summary>
+    public static IApplicationBuilder UseServerDate(this IApplicationBuilder app, TimeProvider time) => app.Use((ctx, next) =>
+    {
+        ctx.Response.OnStarting(() =>
+        {
+            ctx.Response.Headers.Date = time.GetUtcNow().ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            return Task.CompletedTask;
+        });
+        return next(ctx);
+    });
 }
 
 /// <summary>

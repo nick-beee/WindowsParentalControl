@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    The shared call of the web admin build (AdminSpa.proj) for the service and the Policy Server. The global properties
+    that differ between the two callers are removed, so both callers name the same project instance and MSBuild runs
+    npm one time per build.
+  -->
+  <PropertyGroup>
+    <AdminSpaDir>$(MSBuildThisFileDirectory)</AdminSpaDir>
+    <AdminSpaDist>$(AdminSpaDir)dist$([System.IO.Path]::DirectorySeparatorChar)</AdminSpaDist>
+    <AdminSpaProject>$(AdminSpaDir)AdminSpa.proj</AdminSpaProject>
+  </PropertyGroup>
+
+  <Target Name="AdminSpaSharedBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="$(AdminSpaProject)" Targets="Build"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;Configuration;Platform;VmTest;SelfContained" />
+  </Target>
+</Project>

@@ -23,14 +23,24 @@
   </ItemGroup>
 
   <!--
-    The web admin (web/admin) is not built here: two npm builds in one solution build would write the same dist folder.
-    The server reads the files of the build from a folder at its start (Web/ServerAdminSpa.cs). The Dockerfile copies
-    web/admin/dist into that folder. For a local run, this copies dist next to the dll if it exists.
+    The server reads the web admin build from a folder at its start (Web/ServerAdminSpa.cs); the Dockerfile copies
+    web/admin/dist there. For a local run, this copies dist next to the dll after the build. If node_modules exists,
+    it first waits for the one npm build of this build (web/admin/AdminSpa.targets), so it never copies dist while
+    the npm build of the service empties it. Without node_modules (the Linux CI, the Docker build) it runs no npm.
+    The copy is a convenience: a missing file is a warning, not an error.
   -->
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)../../web/admin/dist/index.html')">
-    <Content Include="$(MSBuildThisFileDirectory)../../web/admin/dist/**/*" Link="admin/%(RecursiveDir)%(Filename)%(Extension)"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
-  </ItemGroup>
+  <Import Project="..\..\web\admin\AdminSpa.targets" Condition="Exists('..\..\web\admin\AdminSpa.targets')" />
+
+  <Target Name="AdminSpaWait" Condition="'$(AdminSpaDir)' != '' and Exists('$(AdminSpaDir)node_modules')" DependsOnTargets="AdminSpaSharedBuild" />
+
+  <Target Name="AdminSpaCopy" AfterTargets="Build" DependsOnTargets="AdminSpaWait"
+          Condition="'$(AdminSpaDir)' != '' and '$(DesignTimeBuild)' != 'true' and Exists('$(AdminSpaDist)index.html')">
+    <ItemGroup>
+      <_AdminSpaFile Include="$(AdminSpaDist)**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AdminSpaFile)" DestinationFiles="@(_AdminSpaFile->'$(OutDir)admin/%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" ContinueOnError="WarnAndContinue" />
+  </Target>
 
   <ItemGroup>
     <InternalsVisibleTo Include="ParentalControl.Server.Tests" />

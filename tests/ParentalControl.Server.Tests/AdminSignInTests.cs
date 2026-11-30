@@ -242,26 +242,16 @@ public class AdminSignInTests
     }
 
     [Fact]
-    public async Task A_device_route_is_refused_until_the_device_signature_check_exists()
+    public async Task A_device_route_without_the_device_signature_is_refused()
     {
-        var called = false;
-        await using var server = await ServerFixture.StartAsync(routes: groups =>
-        {
-            groups.Device.MapGet("/poll", () =>
-            {
-                called = true;
-                return Results.Ok();
-            });
-            groups.Pair.MapPost("", () => Results.Ok("pair"));
-            groups.Pair.MapDelete("/{deviceId}", (string deviceId) => Results.Ok()).RequireDeviceSignature();
-        });
+        await using var server = await ServerFixture.StartAsync();
         using var client = server.Client();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/device/poll?after=0")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.DeleteAsync("/api/pair/dev-1")).StatusCode);
-        Assert.False(called);
-        // POST /api/pair is not signed: the Pairing Code authorizes it (task 5.1).
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/pair", ServerFixture.Json(new { }))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.DeleteAsync("/api/device")).StatusCode);
+        // POST /api/pair is not signed: the Pairing Code authorizes it (task 5.1). An empty body is not valid.
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/pair", ServerFixture.Json(new { }))).StatusCode);
     }
 
     private static HttpRequestMessage Post(string path, object body, string origin)
