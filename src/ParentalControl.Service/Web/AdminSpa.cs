@@ -5,6 +5,7 @@ using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;
 using ParentalControl.Core;
+using ParentalControl.Domain.AdminAccess;
 
 namespace ParentalControl.Service.Web;
 
@@ -17,26 +18,22 @@ namespace ParentalControl.Service.Web;
 public static class AdminSpa
 {
     /// <summary>The views that the page can show. The service selects one per request (meta tag pc-admin-view).</summary>
-    public const string ViewSetup = "setup";
-    public const string ViewLogin = "login";
-    public const string ViewRefused = "refused";
-    public const string ViewApp = "app";
+    public const string ViewSetup = AdminPageContract.ViewSetup;
+    public const string ViewLogin = AdminPageContract.ViewLogin;
+    public const string ViewRefused = AdminPageContract.ViewRefused;
+    public const string ViewApp = AdminPageContract.ViewApp;
 
     /// <summary>
     /// Server Mode (central-policy-server, design D12): the PC takes its policy from a Policy Server, and the local web
     /// admin is off. The page shows only the server text. Until the SPA has this view (task 10.2), it shows the login
     /// form, and the login answers 403 with the server text.
     /// </summary>
-    public const string ViewManaged = "managed";
+    public const string ViewManaged = AdminPageContract.ViewManaged;
 
-    /// <summary>The policy of issue #25: no inline script or style, no frames, no other origin.</summary>
-    public const string ContentSecurityPolicy =
-        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; " +
-        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    /// <summary>The policy of issue #25, shared with the Policy Server (<see cref="AdminPageContract"/>).</summary>
+    public const string ContentSecurityPolicy = AdminPageContract.ContentSecurityPolicy;
 
     private const string ResourcePrefix = "AdminSpa/";
-    private const string ViewPlaceholder = "__PC_ADMIN_VIEW__";
-    private const string VersionPlaceholder = "__PC_VERSION__";
 
     private static readonly FileExtensionContentTypeProvider ContentTypes = new();
     private static readonly Lazy<FrozenDictionary<string, byte[]>> Files = new(LoadFiles);
@@ -54,10 +51,11 @@ public static class AdminSpa
         SetSecurityHeaders(ctx.Response);
         // The page depends on the session: no cache, so a logout or a login always gets a fresh view.
         ctx.Response.Headers.CacheControl = "no-store";
-        // The two values are fixed strings of this service, not request data.
+        // The values are fixed strings of this service, not request data.
         var html = Encoding.UTF8.GetString(template)
-            .Replace(ViewPlaceholder, view, StringComparison.Ordinal)
-            .Replace(VersionPlaceholder, System.Net.WebUtility.HtmlEncode(AppVersion.DisplayName), StringComparison.Ordinal);
+            .Replace(AdminPageContract.ViewPlaceholder, view, StringComparison.Ordinal)
+            .Replace(AdminPageContract.HostPlaceholder, AdminPageContract.HostPc, StringComparison.Ordinal)
+            .Replace(AdminPageContract.VersionPlaceholder, System.Net.WebUtility.HtmlEncode(AppVersion.DisplayName), StringComparison.Ordinal);
         return Results.Content(html, "text/html; charset=utf-8", statusCode: statusCode);
     }
 

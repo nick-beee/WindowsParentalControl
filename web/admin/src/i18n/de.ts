@@ -34,6 +34,25 @@ export const de = {
   loginBlocked: 'Zu viele falsche Codes. Die Anmeldung ist für einige Zeit gesperrt. Versuche es später noch einmal.',
   loginFormat: 'Der Code hat 6 Ziffern.',
 
+  // ── Policy Server: setup and signed-in page (central-policy-server) ──
+  serverSetupTitle: 'Server einrichten',
+  serverSetupTokenText:
+    'Gib das Setup-Token aus dem Protokoll des Containers ein (docker logs). Es gilt einmal und 24 Stunden.',
+  serverSetupTokenLabel: 'Setup-Token',
+  serverSetupTokenMissing: 'Gib das Setup-Token ein.',
+  serverSetupTokenInvalid:
+    'Das Setup-Token ist falsch, schon benutzt oder älter als 24 Stunden. Ein neues Setup-Token zeigt das Protokoll des Containers nach einem Neustart oder nach "pcserver reset-admin".',
+  serverSetupNext: 'Weiter',
+  serverSetupScanText:
+    'Scanne den QR-Code mit deiner Authenticator-App und gib den angezeigten Code ein. Erst dann speichert der Server den Schlüssel.',
+  serverSetupQrAlt: 'QR-Code für die Authenticator-App',
+  serverSetupSecretLabel: 'Schlüssel zur Eingabe von Hand:',
+  serverSetupFinish: 'Einrichten und anmelden',
+  serverSetupAlreadyDone: 'Die Anmeldung ist schon eingerichtet. Melde dich mit deiner Authenticator-App an.',
+  serverSetupRestart: 'Die Einrichtung ist abgelaufen. Bitte beginne noch einmal.',
+  serverHomeTitle: 'Parental Control – Server',
+  serverHomeText: 'Du bist angemeldet. Die Liste der PCs und ihre Regeln folgen in einer späteren Version des Servers.',
+
   // ── Header ──
   headerTitle: 'Parental Control – Fernverwaltung',
   settings: 'Einstellungen',

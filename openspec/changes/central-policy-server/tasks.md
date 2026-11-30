@@ -9,15 +9,15 @@
 
 ## 2. Server project and container
 
-- [ ] 2.1 Create `src/ParentalControl.Server` (`net10.0`, ASP.NET Core minimal API) with a reference to `ParentalControl.Domain`, and add it to the solution; verify `dotnet build` on the Mac.
-- [ ] 2.2 Add the server schema in `/data/server.db` with `PRAGMA user_version` (tables in design "New tables and columns"); verify a test that a fresh start creates version 1 and a second start keeps the data.
-- [ ] 2.3 Add the signing key and the self-signed TLS certificate at the first start, the `PCS_TLS_CERT`/`PCS_TLS_KEY` and `PCS_TRUSTED_PROXY` settings, and the HTTPS-only rule (design D15); verify tests: plain HTTP from a non-proxy source gets no web admin, a restart keeps the same key and certificate.
-- [ ] 2.4 Add the multi-stage `Dockerfile` (non-root user, volume `/data`) and `deploy/server/compose.yaml`; verify `docker build` and `docker run` on the Mac start the server and `docker logs` shows the Setup Token.
+- [x] 2.1 Create `src/ParentalControl.Server` (`net10.0`, ASP.NET Core minimal API) with a reference to `ParentalControl.Domain`, and add it to the solution; verify `dotnet build` on the Mac.
+- [x] 2.2 Add the server schema in `/data/server.db` with `PRAGMA user_version` (tables in design "New tables and columns"); verify a test that a fresh start creates version 1 and a second start keeps the data.
+- [x] 2.3 Add the signing key and the self-signed TLS certificate at the first start, the `PCS_TLS_CERT`/`PCS_TLS_KEY` and `PCS_TRUSTED_PROXY` settings, and the HTTPS-only rule (design D15); verify tests: plain HTTP from a non-proxy source gets no web admin, a restart keeps the same key and certificate.
+- [x] 2.4 Add the multi-stage `Dockerfile` (non-root user, volume `/data`) and `deploy/server/compose.yaml`; verify `docker build` and `docker run` on the Mac start the server and `docker logs` shows the Setup Token.
 
 ## 3. Server admin access
 
-- [ ] 3.1 Add the Setup Token flow and the TOTP setup (design D15) and the `pcserver reset-admin` command; verify tests for the scenarios of "Admin setup with a one-time Setup Token".
-- [ ] 3.2 Add the sign-in, the throttle (10/30 in 24 h), the 12-hour sessions, the Secure cookie and the Origin check, with `Totp`, `LoginThrottle` and `AdminRoutePolicy` from the Domain; verify tests for "Admin sign-in with TOTP" and "Admin routes need an Admin Session".
+- [x] 3.1 Add the Setup Token flow and the TOTP setup (design D15) and the `pcserver reset-admin` command; verify tests for the scenarios of "Admin setup with a one-time Setup Token".
+- [x] 3.2 Add the sign-in, the throttle (10/30 in 24 h), the 12-hour sessions, the Secure cookie and the Origin check, with `Totp`, `LoginThrottle` and `AdminRoutePolicy` from the Domain; verify tests for "Admin sign-in with TOTP" and "Admin routes need an Admin Session".
 
 ## 4. Server policy and revisions
 

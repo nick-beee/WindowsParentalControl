@@ -1,0 +1,10 @@
+# The build context is the repository root. The image needs only these sources.
+*
+!src/ParentalControl.Domain/
+!src/ParentalControl.Server/
+!web/admin/
+!deploy/server/pcserver
+**/bin/
+**/obj/
+**/node_modules/
+web/admin/dist/

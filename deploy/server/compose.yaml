@@ -1,0 +1,36 @@
+# The Policy Server with Docker Compose (central-policy-server, design D3, D15).
+#   docker compose -f deploy/server/compose.yaml up -d
+#   docker compose -f deploy/server/compose.yaml logs server   # shows the Setup Token at the first start
+# Then open https://<host>:8443/admin. The certificate is self-signed unless you set PCS_TLS_CERT and PCS_TLS_KEY.
+# Protect the backup of the volume: it holds the Server Signing Key and the TOTP secret.
+services:
+  server:
+    image: ghcr.io/nick-beee/parental-control-server:latest
+    # To build from this repository instead of the image:
+    # build:
+    #   context: ../..
+    #   dockerfile: deploy/server/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+      # Only with PCS_TRUSTED_PROXY below: plain HTTP for a TLS proxy on this host. Never publish 8080 on an address
+      # that is not loopback: plain HTTP carries the sign-in code and the session cookie without TLS.
+      # - "127.0.0.1:8080:8080"
+    environment:
+      # The time zone of the log and of the end of a login block. The days of a device use its Control Time Zone.
+      TZ: Europe/Berlin
+      # More names or addresses for the self-signed certificate, comma separated.
+      # PCS_TLS_NAMES: pcserver.lan,192.168.1.50
+      # A certificate of your own (for example from Let's Encrypt), mounted read-only:
+      # PCS_TLS_CERT: /certs/fullchain.pem
+      # PCS_TLS_KEY: /certs/privkey.pem
+      # A TLS proxy on this host (for example "tailscale serve http://127.0.0.1:8080"): plain HTTP on port 8080 only
+      # from it. With the loopback port above, Docker forwards the requests of the host from the gateway of the
+      # network of this service; name that one address (docker network inspect), never a wide network.
+      # PCS_TRUSTED_PROXY: 172.18.0.1
+    volumes:
+      - pcs-data:/data
+      # - /etc/letsencrypt/live/pcserver:/certs:ro
+
+volumes:
+  pcs-data:

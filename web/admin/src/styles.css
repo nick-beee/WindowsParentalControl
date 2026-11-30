@@ -127,6 +127,10 @@ label.check { display: flex; align-items: center; gap: 0.6rem; cursor: pointer; 
 .code-input { width: 100%; background: #090d16; border: 2px solid #334155; border-radius: 0.5rem; padding: 0.875rem; color: #f8fafc; font-size: 1.5rem; text-align: center; letter-spacing: 0.5rem; margin-bottom: 1.5rem; }
 .code-input:focus { outline: none; border-color: #38bdf8; }
 .auth-card .btn { width: 100%; padding: 0.875rem; font-size: 1rem; }
+/* The setup of the Policy Server: the token is 32 characters, the QR code needs a light background for the scan. */
+.code-input.setup-token-input { font-size: 1rem; letter-spacing: 0.1rem; text-transform: uppercase; }
+.setup-qr { display: block; margin: 0 auto 1rem; background: #fff; padding: 0.5rem; border-radius: 0.5rem; max-width: 220px; width: 100%; image-rendering: pixelated; }
+.setup-secret { display: block; margin: 0.35rem 0 1rem; padding: 0.5rem; background: #090d16; border: 1px solid #334155; border-radius: 0.4rem; color: #f8fafc; font-size: 0.85rem; word-break: break-all; }
 footer.foot { margin-top: 2rem; text-align: center; font-size: 0.75rem; color: #64748b; border-top: 1px solid #1e293b; padding-top: 1rem; }
 
 @media (max-width: 768px) {
