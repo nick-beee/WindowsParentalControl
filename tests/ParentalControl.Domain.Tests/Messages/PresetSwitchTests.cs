@@ -155,4 +155,34 @@ public class PresetSwitchTests
         Assert.Equal(new[] { ChildMessageKeys.LimitReached }, plan.Texts.Writes.Keys);
         Assert.Equal(MessageCatalog.Defaults("en")[ChildMessageKeys.LimitReached], plan.Texts.Writes[ChildMessageKeys.LimitReached]);
     }
+
+    [Fact]
+    public void NormalizeSettingsReplacesTheRemovedPresetAndItsDefaults()
+    {
+        var settings = new Dictionary<string, string>
+        {
+            ["language_preset"] = "id",
+            [ChildMessageKeys.LimitWarn] = EarlierIndonesianDefaults.Texts[ChildMessageKeys.LimitWarn],
+            [ChildMessageKeys.RemoteLock] = "Eigener Text der Eltern",
+            ["alert_intervals"] = "15,5,1",
+        };
+        var result = RetiredPreset.NormalizeSettings(settings);
+        Assert.Equal("de", result["language_preset"]);
+        Assert.Equal(MessageCatalog.Defaults("de")[ChildMessageKeys.LimitWarn], result[ChildMessageKeys.LimitWarn]);
+        Assert.Equal("Eigener Text der Eltern", result[ChildMessageKeys.RemoteLock]);
+        Assert.Equal("15,5,1", result["alert_intervals"]);
+    }
+
+    [Fact]
+    public void NormalizeSettingsKeepsAnEnglishPreset()
+    {
+        var settings = new Dictionary<string, string>
+        {
+            ["language_preset"] = "en",
+            [ChildMessageKeys.LimitWarn] = EarlierIndonesianDefaults.Texts[ChildMessageKeys.LimitWarn],
+        };
+        var result = RetiredPreset.NormalizeSettings(settings);
+        Assert.Equal("en", result["language_preset"]);
+        Assert.Equal(MessageCatalog.Defaults("en")[ChildMessageKeys.LimitWarn], result[ChildMessageKeys.LimitWarn]);
+    }
 }

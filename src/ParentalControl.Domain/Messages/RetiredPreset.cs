@@ -41,6 +41,31 @@ public static class RetiredPreset
     public static bool IsEarlierDefault(string key, string text) =>
         Fingerprints.TryGetValue(key, out var fingerprint) && Fingerprint(text) == fingerprint;
 
+    /// <summary>
+    /// The settings of a Policy Server without the removed preset: "id" becomes "de", and each earlier Indonesian
+    /// default text becomes the default text of the resulting preset. An edited text stays. The server uses it for the
+    /// settings that a PC sent at its Pairing and for each Policy Revision, so a server never sends "id" or an earlier
+    /// Indonesian default text to a PC.
+    /// </summary>
+    public static SortedDictionary<string, string> NormalizeSettings(IEnumerable<KeyValuePair<string, string>> settings)
+    {
+        var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, value) in settings)
+            result[key] = value;
+        if (result.TryGetValue(LanguagePresetKey, out var preset) && preset == Indonesian)
+            result[LanguagePresetKey] = LanguagePreset.De;
+        var defaults = MessageCatalog.Defaults(result.GetValueOrDefault(LanguagePresetKey));
+        foreach (var key in Keys)
+        {
+            if (result.TryGetValue(key, out var text) && IsEarlierDefault(key, text))
+                result[key] = defaults[key];
+        }
+        return result;
+    }
+
+    // The settings key of the Language Preset (SettingsRepository.KeyLanguagePreset, PolicySettings).
+    private const string LanguagePresetKey = "language_preset";
+
     /// <summary>The fingerprint of a text: lowercase hex SHA-256 of the UTF-8 bytes of the normalized text.</summary>
     public static string Fingerprint(string text) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n").Trim())));
