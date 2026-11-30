@@ -82,16 +82,22 @@ public static class ServerApp
         logger.LogInformation("TLS certificate key fingerprint: {Fingerprint}", certificates.Fingerprint);
         logger.LogInformation("HTTPS on port {Port}{Http}", options.HttpsPort,
             options.TrustedProxy is { } proxy ? $"; plain HTTP on port {options.HttpPort} only from {proxy}" : "");
+        if (options.TrustedProxyIsWide)
+            logger.LogWarning("{Key} {Proxy} is a wide network: each address in it can send plain HTTP and set the client address. Name only the TLS proxy.",
+                ServerOptions.TrustedProxyKey, options.TrustedProxy);
 
         services.GetRequiredService<ServerAdminAccess>().IssueSetupTokenIfNotSetUp();
     }
 }
 
-/// <summary>Checks the self-signed certificate two times per day and renews it 30 days before its end.</summary>
+/// <summary>
+/// Checks the TLS certificate one time per hour: it renews the self-signed certificate 30 days before its end, and it
+/// reads a given certificate (<c>PCS_TLS_CERT</c>) again when its files change.
+/// </summary>
 public sealed class CertificateRenewalService(TlsCertificateProvider certificates, TimeProvider time, ILogger<CertificateRenewalService> logger)
     : BackgroundService
 {
-    public static readonly TimeSpan Interval = TimeSpan.FromHours(12);
+    public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -100,11 +106,11 @@ public sealed class CertificateRenewalService(TlsCertificateProvider certificate
         {
             try
             {
-                certificates.RenewIfDue();
+                certificates.CheckForChange();
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "TLS: the renewal of the certificate failed");
+                logger.LogError(ex, "TLS: the check of the certificate failed");
             }
         }
     }

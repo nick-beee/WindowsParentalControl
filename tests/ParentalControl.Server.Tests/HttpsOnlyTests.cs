@@ -80,6 +80,43 @@ public class HttpsOnlyTests
         Assert.Equal(["192.168.1.77"], sources);
     }
 
+    [Fact]
+    public async Task An_IPv4_mapped_proxy_address_is_the_proxy_and_the_client_comes_from_X_Forwarded_For()
+    {
+        // Kestrel on a dual-mode socket gives an IPv4 peer as ::ffff:a.b.c.d.
+        await using var server = await ServerFixture.StartAsync(new() { [ServerOptions.TrustedProxyKey] = Proxy });
+        using (var setup = server.Client())
+            await server.SetUpAsync(setup);
+        using var client = server.Client("http://pcs.lan", remoteIp: "::ffff:" + Proxy);
+
+        var response = await LoginAs(client, "192.168.1.50", "000000");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var sources = server.Database.Read(db => db.Query("SELECT DISTINCT source FROM admin_login_failures", r => r.GetString(0)));
+        Assert.Equal(["192.168.1.50"], sources);
+    }
+
+    [Theory]
+    [InlineData("0.0.0.0/0")]
+    [InlineData("::/0")]
+    public void A_proxy_network_of_each_address_stops_the_start(string value)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => ServerOptions.ProxyNetwork(value));
+        Assert.Contains("/0", error.Message);
+    }
+
+    [Theory]
+    [InlineData("10.0.0.0/8", true)]
+    [InlineData("10.0.0.0/15", true)]
+    [InlineData("10.0.0.0/16", false)]
+    [InlineData("10.0.0.5", false)]
+    [InlineData("fd00::/8", false)]
+    public void A_wide_IPv4_proxy_network_is_marked_for_a_warning(string value, bool wide)
+    {
+        var options = new ServerOptions { DataDir = "/data", SpaDir = "/spa", TrustedProxy = ServerOptions.ProxyNetwork(value) };
+        Assert.Equal(wide, options.TrustedProxyIsWide);
+    }
+
     private static Task<HttpResponseMessage> LoginAs(HttpClient client, string forwardedFor, string code)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, ServerRoutes.Login) { Content = ServerFixture.Json(new { code }) };

@@ -12,7 +12,9 @@ namespace ParentalControl.Server.Security;
 /// <c>keys/tls.pem</c> (the certificate) and <c>keys/tls-key.pem</c> (its key, mode 0600). The certificate is valid
 /// for <see cref="Validity"/>. <see cref="RenewIfDue"/> makes a new one <see cref="RenewBefore"/> before the end with
 /// the same key, so the pin of the PC (the SHA-256 of the SubjectPublicKeyInfo, design D4) stays valid.
-/// Kestrel reads <see cref="Current"/> for each new connection, so a renewal needs no restart.
+/// A given certificate is never renewed, but <see cref="ReloadGivenIfChanged"/> reads its files again when they
+/// change (for example after a renewal by Let's Encrypt). Kestrel reads <see cref="Current"/> for each new connection,
+/// so a renewal or a reload needs no restart.
 /// </summary>
 public sealed class TlsCertificateProvider
 {
@@ -26,6 +28,7 @@ public sealed class TlsCertificateProvider
     private readonly ILogger<TlsCertificateProvider> _logger;
     private readonly Lock _gate = new();
     private X509Certificate2? _current;
+    private (DateTime Cert, DateTime Key) _givenFileTimes;
 
     public TlsCertificateProvider(ServerOptions options, TimeProvider time, ILogger<TlsCertificateProvider> logger)
     {
@@ -52,10 +55,9 @@ public sealed class TlsCertificateProvider
         {
             if (_options.TlsCertPath is { } certPath)
             {
-                using var given = X509Certificate2.CreateFromPemFile(certPath, _options.TlsKeyPath);
-                if (!given.HasPrivateKey)
-                    throw new InvalidOperationException($"{ServerOptions.TlsCertKey} has no private key. Set {ServerOptions.TlsKeyKey}.");
-                Swap(ForKestrel(given));
+                // At the start a bad given certificate stops the server: there is no older one to keep.
+                _givenFileTimes = GivenFileTimes();
+                Swap(LoadGiven());
                 _logger.LogInformation("TLS: the certificate of {Path} is valid until {NotAfter:u}", certPath, Current.NotAfter.ToUniversalTime());
                 return;
             }
@@ -95,6 +97,55 @@ public sealed class TlsCertificateProvider
             return true;
         }
     }
+
+    /// <summary>
+    /// Reads the given certificate again if the time of its certificate file or of its key file changed. A new
+    /// certificate replaces the current one only if it loads with its private key. Otherwise the server keeps the
+    /// current certificate and logs a warning. The server tries a changed file again only after its next change.
+    /// </summary>
+    /// <returns>True if a new certificate replaced the current one.</returns>
+    public bool ReloadGivenIfChanged()
+    {
+        if (!IsGiven)
+            return false;
+        lock (_gate)
+        {
+            var times = GivenFileTimes();
+            if (times == _givenFileTimes)
+                return false;
+            _givenFileTimes = times;
+            X509Certificate2 next;
+            try
+            {
+                next = LoadGiven();
+            }
+            catch (Exception ex) when (ex is CryptographicException or IOException or InvalidOperationException or ArgumentException)
+            {
+                _logger.LogWarning(ex, "TLS: the changed certificate of {Path} is not valid. The server keeps the current certificate.", _options.TlsCertPath);
+                return false;
+            }
+            if (next.Thumbprint == Current.Thumbprint)
+                return false;
+            Swap(next);
+            _logger.LogInformation("TLS: new certificate from {Path}, valid until {NotAfter:u}", _options.TlsCertPath, Current.NotAfter.ToUniversalTime());
+            return true;
+        }
+    }
+
+    /// <summary>The periodic check of <see cref="Hosting.CertificateRenewalService"/>: renew or reload, as needed.</summary>
+    public bool CheckForChange() => IsGiven ? ReloadGivenIfChanged() : RenewIfDue();
+
+    private X509Certificate2 LoadGiven()
+    {
+        using var given = X509Certificate2.CreateFromPemFile(_options.TlsCertPath!, _options.TlsKeyPath);
+        if (!given.HasPrivateKey)
+            throw new InvalidOperationException($"{ServerOptions.TlsCertKey} has no private key. Set {ServerOptions.TlsKeyKey}.");
+        return ForKestrel(given);
+    }
+
+    private (DateTime Cert, DateTime Key) GivenFileTimes() => (
+        File.GetLastWriteTimeUtc(_options.TlsCertPath!),
+        _options.TlsKeyPath is { } keyPath ? File.GetLastWriteTimeUtc(keyPath) : default);
 
     private bool IsDue(X509Certificate2 certificate) =>
         _time.GetUtcNow() >= new DateTimeOffset(certificate.NotAfter.ToUniversalTime()) - RenewBefore;

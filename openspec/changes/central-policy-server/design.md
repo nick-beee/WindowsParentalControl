@@ -210,6 +210,18 @@ On the PC (`data.db`, created with `CREATE TABLE IF NOT EXISTS` as the other tab
 
 On the server (`/data/server.db`): `devices` (with `control_time_zone`), `device_users`, `policy_users`, `limits`, `schedule_days`, `schedule_exceptions`, `break_rules`, `app_categories`, `app_rules` (with `device_scope`), `settings`, `bonus_grants`, `revisions` (device, number, document, signature), `commands` (id, device, kind, SID, parameters, created, not_after, state, result), `pairing_codes`, `seen_nonces`, `usage_days`, `admin` (TOTP data), `admin_login_failures`, `audit_log`. The exact columns follow the PC tables; the server has a schema version (`PRAGMA user_version`) from the start.
 
+### Notes from the build (PR #90)
+
+The server foundation (tasks 2 and 3) adds these details to D15 and to the table list:
+
+- **TLS key file.** The self-signed certificate is in `/data/keys/tls.pem` and its key is in `/data/keys/tls-key.pem` (mode 0600). A renewal reads the key file, so the pin of D4 stays valid. A given certificate (`PCS_TLS_CERT`/`PCS_TLS_KEY`) is never renewed; the server reads its files again each hour when their time changes, and keeps the current certificate if the new files are not valid.
+- **`pairing_failures`.** One more table on the server: one row per wrong Pairing Code, for the limit of 20 per hour from all sources. A wrong code has no row in `pairing_codes`, so the count needs its own table.
+- **Setup Token at each start.** The server keeps only the SHA-256 of the newest Setup Token. Each start without a TOTP secret writes a new token and the old one stops. A token that expires while the server runs needs a restart or `pcserver reset-admin`.
+- **Setup routes.** `POST /api/setup/start` and `POST /api/setup/complete` are outside `/api/admin`, because `AdminRoutePolicy` needs an Admin Session for each route below `/api/admin/` except the login and the logout. They get the same Origin check as the login.
+- **Cookie.** The Admin Session cookie is `__Host-pcs_admin_session` (Secure, HttpOnly, SameSite=Strict, path `/`).
+- **Sessions in memory.** The Admin Sessions are in memory only, as on the PC: a restart of the container signs the parent out. The TOTP secret, the replay guard, the session epoch and the failed logins are in `server.db`, so `pcserver reset-admin` (another process) ends all sessions through the epoch.
+- **Trusted proxy.** `PCS_TRUSTED_PROXY` with the prefix /0 stops the start; an IPv4 prefix shorter than /16 writes a warning. The compose example publishes port 8080 only on `127.0.0.1`.
+
 ## WinAPI calls
 
 - `NCryptCreatePersistedKey`, `NCryptFinalizeKey`, `NCryptSetProperty` (`Security Descr`), `NCryptOpenKey`, `NCryptSignHash`, `NCryptDeleteKey`, through `CngKey` and `ECDsaCng`.

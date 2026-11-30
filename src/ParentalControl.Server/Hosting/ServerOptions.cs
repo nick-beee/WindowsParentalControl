@@ -66,16 +66,36 @@ public sealed record ServerOptions
         };
     }
 
-    /// <summary>Parses an IP address or a CIDR network. A single address is a network of one address.</summary>
+    /// <summary>The shortest IPv4 prefix of the trusted proxy without a warning in the log.</summary>
+    public const int NarrowIPv4Prefix = 16;
+
+    /// <summary>
+    /// True if the trusted proxy is an IPv4 network with a prefix shorter than <see cref="NarrowIPv4Prefix"/>. Each
+    /// address in that network can send plain HTTP and set the client address, so the start writes a warning.
+    /// </summary>
+    public bool TrustedProxyIsWide =>
+        TrustedProxy is { } network
+        && network.BaseAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+        && network.PrefixLength < NarrowIPv4Prefix;
+
+    /// <summary>
+    /// Parses an IP address or a CIDR network. A single address is a network of one address. A network with the prefix
+    /// /0 (each address) stops the start: then each client could send plain HTTP and set its own client address.
+    /// </summary>
     public static IPNetwork? ProxyNetwork(string? value)
     {
         if (value is null)
             return null;
-        if (IPNetwork.TryParse(value, out var network))
-            return network;
-        if (IPAddress.TryParse(value, out var address))
-            return new IPNetwork(address, address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128);
-        throw new InvalidOperationException($"{TrustedProxyKey} must be an IP address or a CIDR network, not '{value}'.");
+        IPNetwork network;
+        if (IPNetwork.TryParse(value, out var parsed))
+            network = parsed;
+        else if (IPAddress.TryParse(value, out var address))
+            network = new IPNetwork(address, address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128);
+        else
+            throw new InvalidOperationException($"{TrustedProxyKey} must be an IP address or a CIDR network, not '{value}'.");
+        if (network.PrefixLength == 0)
+            throw new InvalidOperationException($"{TrustedProxyKey} must not be a /0 network ('{value}'). Name the address of the TLS proxy.");
+        return network;
     }
 
     private static int Port(IConfiguration configuration, string key, int fallback)

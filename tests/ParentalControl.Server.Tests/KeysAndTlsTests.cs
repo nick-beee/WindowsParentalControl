@@ -95,6 +95,60 @@ public class KeysAndTlsTests
     }
 
     [Fact]
+    public void A_changed_given_certificate_is_loaded_and_a_bad_one_keeps_the_current()
+    {
+        var root = TempFolder.Create();
+        var certPath = Path.Combine(root, "cert.pem");
+        var keyPath = Path.Combine(root, "key.pem");
+        var firstThumbprint = WriteGivenCertificate(certPath, keyPath, ServerFixture.Start);
+        var options = new ServerOptions { DataDir = root, SpaDir = root, TlsCertPath = certPath, TlsKeyPath = keyPath };
+        var provider = new TlsCertificateProvider(options, new FakeTimeProvider(ServerFixture.Start), NullLogger<TlsCertificateProvider>.Instance);
+        provider.Initialize();
+        Assert.Equal(firstThumbprint, provider.Current.Thumbprint);
+
+        // No change of the files: no reload.
+        Assert.False(provider.CheckForChange());
+
+        // The parent (or certbot) replaces the files while the server runs.
+        var secondThumbprint = WriteGivenCertificate(certPath, keyPath, ServerFixture.Start.AddDays(60));
+        TouchLater(certPath, keyPath, 1);
+        Assert.True(provider.CheckForChange());
+        Assert.Equal(secondThumbprint, provider.Current.Thumbprint);
+        Assert.True(provider.Current.HasPrivateKey);
+
+        // A broken file keeps the current certificate.
+        File.WriteAllText(certPath, "-----BEGIN CERTIFICATE-----\nnot a certificate\n-----END CERTIFICATE-----\n");
+        TouchLater(certPath, keyPath, 2);
+        Assert.False(provider.CheckForChange());
+        Assert.Equal(secondThumbprint, provider.Current.Thumbprint);
+
+        // A certificate with a key of another certificate keeps the current one too.
+        using (var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+        using (var cert = TlsCertificateProvider.CreateSelfSigned(otherKey, ServerFixture.Start, []))
+            File.WriteAllText(certPath, cert.ExportCertificatePem());
+        TouchLater(certPath, keyPath, 3);
+        Assert.False(provider.CheckForChange());
+        Assert.Equal(secondThumbprint, provider.Current.Thumbprint);
+    }
+
+    private static string WriteGivenCertificate(string certPath, string keyPath, DateTimeOffset now)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var cert = TlsCertificateProvider.CreateSelfSigned(key, now, ["pcs.example"]);
+        File.WriteAllText(certPath, cert.ExportCertificatePem());
+        File.WriteAllText(keyPath, key.ExportPkcs8PrivateKeyPem());
+        return cert.Thumbprint;
+    }
+
+    /// <summary>Sets clearly different file times, because two writes in one test can get the same time.</summary>
+    private static void TouchLater(string certPath, string keyPath, int minutes)
+    {
+        var time = DateTime.UtcNow.AddMinutes(minutes);
+        File.SetLastWriteTimeUtc(certPath, time);
+        File.SetLastWriteTimeUtc(keyPath, time);
+    }
+
+    [Fact]
     public async Task A_given_certificate_is_used_and_not_written()
     {
         var root = TempFolder.Create();
