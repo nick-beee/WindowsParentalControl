@@ -103,6 +103,16 @@ An enhanced screen time, application telemetry, and schedule curfew management s
 - **Report**: the child gets one message per program and day. The parent sees each blocked program of the day in the event log and through `GET /api/admin/blocked-starts`, and gets one Telegram notice per program and day (setting `notifyBlockedTelegram`, on by default).
 - **Before you install**: the admin API changes the block. Install this version on the child's PC only with the admin sign-in of PR #21, else the child can remove a block through the web admin.
 
+## Policy Server (recommended)
+
+The Policy Server is one Docker container that holds the policy of one or more PCs and serves the web admin over HTTPS. You reach it from your phone, for example over Tailscale. It is the preferred way to manage the limits.
+
+- **Local Mode** (the default): the PC holds its policy and serves the web admin on `http://localhost:5050/admin`. Other devices cannot reach it.
+- **Server Mode**: after a Pairing in the Admin app, the PC gets signed Policy Revisions from the server. The PC still enforces each limit itself. If the server is not available, the PC keeps the last policy.
+- In Server Mode, the web admin of the server also sends Bonus Minutes and the Server Commands (lock, sign out, end a Break). Capture and prompt stay in Telegram.
+
+Install, Pairing, backup and settings: [`docs/server.md`](docs/server.md). Decision record: [ADR 0015](docs/adr/0015-central-policy-server.md).
+
 ## Architecture
 
 ```
