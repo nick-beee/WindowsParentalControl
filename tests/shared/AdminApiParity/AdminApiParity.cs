@@ -19,11 +19,20 @@ public sealed record ParityAnswer(int Status, string Body);
 /// The two runs happen on different machines, so the file holds the expected shapes and each host checks its answers
 /// against them. The check compares the status, the keys and the JSON kinds, not the values: the texts of the PC are
 /// English or Indonesian and the texts of the server are German. A null value fits each kind, because a limit can be
-/// a number or null. A key that only one host sends is an error, except a key that the case names in <c>extraKeys</c>.
+/// a number or null, but an empty or null body never fits a shape. A key that only one host sends is an error, except a
+/// key that the case names in <c>extraKeys</c>.
+/// <para>
+/// A route that answers on purpose with another status on each host (the end of a Break: the PC ends it, the server
+/// sends a Server Command) names the allowed statuses per host in <c>status</c> (<c>{"pc": [200, 409], "server": [202]}</c>),
+/// the shape of each status in <c>responses</c>, and the reason in <c>hostDifference</c>.
+/// </para>
 /// </summary>
 public static class AdminApiParity
 {
     public const string CasesFile = "admin-api-cases.json";
+
+    public const string HostPc = "pc";
+    public const string HostServer = "server";
 
     /// <summary>Sends one request: the method, the path below the base of the host, and the JSON body or null.</summary>
     public delegate Task<ParityAnswer> Send(string method, string path, string? body);
@@ -38,20 +47,26 @@ public static class AdminApiParity
 
     /// <summary>
     /// Runs each case in order and returns the differences (an empty list if the host fits each case).
-    /// <paramref name="variables"/> holds the values of the host (for example <c>userId</c>, <c>tomorrow</c>); a case can
-    /// add a value with <c>capture</c>.
+    /// <paramref name="host"/> is <see cref="HostPc"/> or <see cref="HostServer"/>. <paramref name="variables"/> holds the
+    /// values of the host (for example <c>userId</c>, <c>today</c>, <c>tomorrow</c>); a case can add a value with
+    /// <c>capture</c>. A test of the comparer can give its own <paramref name="cases"/>.
     /// </summary>
-    public static async Task<IReadOnlyList<string>> RunAsync(Send send, IDictionary<string, string> variables)
+    public static async Task<IReadOnlyList<string>> RunAsync(string host, Send send, IDictionary<string, string> variables,
+        JsonArray? cases = null)
     {
         var errors = new List<string>();
-        foreach (var node in LoadCases())
+        foreach (var node in cases ?? LoadCases())
         {
             var testCase = node!.AsObject();
             var name = (string)testCase["name"]!;
             var method = (string)testCase["method"]!;
             var path = Interpolate((string)testCase["path"]!, variables);
             var body = testCase["body"] is { } bodyTemplate ? Substitute(bodyTemplate, variables)!.ToJsonString() : null;
-            var expectedStatus = (int)testCase["status"]!;
+            if (!TryStatuses(testCase["status"], host, out var statuses))
+            {
+                errors.Add($"{name}: the case has no status for the host {host}");
+                continue;
+            }
 
             ParityAnswer answer;
             try
@@ -63,9 +78,9 @@ public static class AdminApiParity
                 errors.Add($"{name}: the request failed: {ex.Message}");
                 continue;
             }
-            if (answer.Status != expectedStatus)
+            if (!statuses.Contains(answer.Status))
             {
-                errors.Add($"{name}: status {answer.Status}, expected {expectedStatus}. Body: {Shorten(answer.Body)}");
+                errors.Add($"{name}: status {answer.Status}, expected {string.Join(" or ", statuses)}. Body: {Shorten(answer.Body)}");
                 continue;
             }
 
@@ -81,8 +96,17 @@ public static class AdminApiParity
             }
 
             var extraKeys = testCase["extraKeys"]?.AsArray().Select(k => (string)k!).ToHashSet(StringComparer.Ordinal) ?? [];
-            if (testCase["response"] is { } expected)
-                CompareShape(expected, actual, "$", extraKeys, errors, name);
+            var expected = testCase["responses"] is JsonObject byStatus
+                ? byStatus[answer.Status.ToString(CultureInfo.InvariantCulture)]
+                : testCase["response"];
+            if (expected is not null)
+            {
+                // CompareShape lets a null fit each kind; at the root an empty or null body is a missing answer.
+                if (actual is null)
+                    errors.Add($"{name}: the body is empty or null, expected the shape of the case");
+                else
+                    CompareShape(expected, actual, "$", extraKeys, errors, name);
+            }
 
             if (testCase["capture"] is JsonObject captures)
             {
@@ -106,6 +130,18 @@ public static class AdminApiParity
             }
         }
         return errors;
+    }
+
+    /// <summary>The allowed statuses: one number for each host, or a list per host name.</summary>
+    private static bool TryStatuses(JsonNode? status, string host, out int[] statuses)
+    {
+        statuses = status switch
+        {
+            JsonValue value => [(int)value],
+            JsonObject perHost when perHost[host] is JsonArray list => list.Select(s => (int)s!).ToArray(),
+            _ => [],
+        };
+        return statuses.Length > 0;
     }
 
     /// <summary>

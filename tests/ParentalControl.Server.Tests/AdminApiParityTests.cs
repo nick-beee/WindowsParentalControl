@@ -23,11 +23,12 @@ public class AdminApiParityTests
         var variables = new Dictionary<string, string>
         {
             ["userId"] = (await AdminSide.UserIdAsync(admin, pc)).ToString(CultureInfo.InvariantCulture),
+            ["today"] = DeviceClock.ZoneOf(FakePc.Zone).Today(server.Time.GetUtcNow()).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             ["tomorrow"] = DeviceClock.ZoneOf(FakePc.Zone).Today(server.Time.GetUtcNow()).AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             ["run"] = Guid.NewGuid().ToString("N")[..8],
         };
 
-        var errors = await AdminApiParity.RunAsync(async (method, path, body) =>
+        var errors = await AdminApiParity.RunAsync(AdminApiParity.HostServer, async (method, path, body) =>
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), basePath + path);
             if (body is not null)
@@ -37,7 +38,34 @@ public class AdminApiParityTests
         }, variables);
 
         Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
-        Assert.True(AdminApiParity.LoadCases().Count >= 30);
+        Assert.True(AdminApiParity.LoadCases().Count >= 38);
+    }
+
+    [Fact]
+    public async Task An_empty_or_null_body_does_not_fit_a_shape_and_the_status_can_differ_per_host()
+    {
+        var cases = JsonNode.Parse("""
+            [
+              { "name": "empty", "method": "GET", "path": "/a", "status": 200, "response": { "success": true } },
+              { "name": "null", "method": "GET", "path": "/b", "status": 200, "response": { "success": true } },
+              { "name": "per host", "method": "POST", "path": "/c", "status": { "pc": [200, 409], "server": [202] },
+                "responses": { "202": { "queued": true }, "409": { "error": "x" } } }
+            ]
+            """)!.AsArray();
+        Task<ParityAnswer> Send(string method, string path, string? body) => Task.FromResult(path switch
+        {
+            "/a" => new ParityAnswer(200, ""),
+            "/b" => new ParityAnswer(200, "null"),
+            _ => new ParityAnswer(202, """{"queued":true}"""),
+        });
+
+        var server = await AdminApiParity.RunAsync(AdminApiParity.HostServer, Send, new Dictionary<string, string>(), cases);
+        Assert.Equal(2, server.Count);
+        Assert.All(server, e => Assert.Contains("empty or null", e, StringComparison.Ordinal));
+
+        // The PC may not answer 202 for this case.
+        var pc = await AdminApiParity.RunAsync(AdminApiParity.HostPc, Send, new Dictionary<string, string>(), cases);
+        Assert.Contains(pc, e => e.StartsWith("per host: status 202, expected 200 or 409", StringComparison.Ordinal));
     }
 
     [Fact]

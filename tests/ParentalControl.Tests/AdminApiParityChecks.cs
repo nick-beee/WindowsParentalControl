@@ -65,19 +65,22 @@ static class AdminApiParityChecks
                 : null;
             Debug.Assert((int)login.StatusCode == 302 && cookie is not null, "10.3: the local login should work: " + login.StatusCode);
 
-            // In Local Mode the page has no server address (task 10.2).
-            var page = await (await http.GetAsync(baseUrl + "/admin")).Content.ReadAsStringAsync();
-            Debug.Assert(page.Contains("web admin is not part of this build", StringComparison.Ordinal)
-                         || (page.Contains("name=\"pc-server-url\" content=\"\"", StringComparison.Ordinal) && !page.Contains("__PC_", StringComparison.Ordinal)),
-                "10.2: in Local Mode the meta tag pc-server-url should be empty");
+            // In Local Mode the page has no server address (task 10.2). The build embeds the web admin (scripts/vm-test.sh and
+            // CI build web/admin first), so a page without it (503) is a failure here.
+            var pageResponse = await http.GetAsync(baseUrl + "/admin");
+            var page = await pageResponse.Content.ReadAsStringAsync();
+            Debug.Assert((int)pageResponse.StatusCode == 200 && page.Contains("name=\"pc-server-url\" content=\"\"", StringComparison.Ordinal)
+                         && !page.Contains("__PC_", StringComparison.Ordinal),
+                "10.2: in Local Mode /admin should be the web admin with an empty meta tag pc-server-url: " + pageResponse.StatusCode);
 
             var variables = new Dictionary<string, string>
             {
                 ["userId"] = kid.Id.ToString(CultureInfo.InvariantCulture),
+                ["today"] = ControlTime.Current.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 ["tomorrow"] = ControlTime.Current.Today.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 ["run"] = Guid.NewGuid().ToString("N")[..8],
             };
-            var errors = await AdminApiParity.RunAsync(async (method, path, body) =>
+            var errors = await AdminApiParity.RunAsync(AdminApiParity.HostPc, async (method, path, body) =>
             {
                 using var request = new HttpRequestMessage(new HttpMethod(method), baseUrl + "/api/admin" + path);
                 request.Headers.Add("Cookie", cookie);
@@ -90,7 +93,7 @@ static class AdminApiParityChecks
             foreach (var error in errors)
                 Console.WriteLine("   parity: " + error);
             Debug.Assert(errors.Count == 0, "10.3: the PC routes should fit the shared cases:\n" + string.Join("\n", errors));
-            Debug.Assert(AdminApiParity.LoadCases().Count >= 30, "10.3: the shared cases should be loaded");
+            Debug.Assert(AdminApiParity.LoadCases().Count >= 38, "10.3: the shared cases should be loaded");
         }
         finally
         {

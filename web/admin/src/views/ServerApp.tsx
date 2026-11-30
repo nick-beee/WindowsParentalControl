@@ -6,6 +6,7 @@ import type { Device } from '../api/types'
 import { NoticeProvider, errorMessage, useNotify } from '../components/notices'
 import { t } from '../i18n'
 import { DevicesCard } from '../server/DevicesCard'
+import { deviceLabel } from '../server/deviceLabel'
 import { DeviceView } from '../server/DeviceView'
 import { PairingDialog } from '../server/PairingDialog'
 
@@ -58,11 +59,13 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
   const selectedId = selected?.deviceId ?? null
   const deviceClient = useMemo(() => (selectedId ? createApi(deviceBase(selectedId)) : null), [selectedId])
 
+  const labelOf = (device: Device) => deviceLabel(device, devices ?? [])
+
   async function remove(device: Device) {
-    if (!window.confirm(t.confirmRemoveDevice(device.name))) return
+    if (!window.confirm(t.confirmRemoveDevice(labelOf(device)))) return
     try {
       await serverApi.removeDevice(device.deviceId)
-      notify.ok(t.deviceRemoved(device.name))
+      notify.ok(t.deviceRemoved(labelOf(device)))
     } catch (e) {
       notify.error(errorMessage(e))
     }
@@ -112,7 +115,7 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
             <select id="device-picker" className="input" value={selectedId ?? ''} onChange={(e) => setChosenId(e.target.value)}>
               {active.map((d) => (
                 <option key={d.deviceId} value={d.deviceId}>
-                  {d.name}
+                  {labelOf(d)}
                 </option>
               ))}
             </select>
@@ -121,7 +124,7 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
         {selected && deviceClient ? (
           // A new key for each device: the cards start again and drop the answers for the previous device.
           <ApiProvider key={selected.deviceId} value={deviceClient} host="server">
-            <DeviceView device={selected} />
+            <DeviceView device={selected} label={labelOf(selected)} />
           </ApiProvider>
         ) : (
           devices !== null && devices.length > 0 && <div className="empty">{t.noDeviceSelected}</div>

@@ -179,6 +179,29 @@ public class PollAndCommandTests
     }
 
     [Fact]
+    public async Task A_delivered_command_without_a_result_shows_expired_after_its_expiry_and_a_late_result_is_kept()
+    {
+        await using var server = await ServerFixture.StartAsync();
+        using var admin = await AdminSide.SignInAsync(server);
+        using var pc = await AdminSide.PairAsync(server, admin);
+        var kid = await AdminSide.UserIdAsync(admin, pc);
+        var send = await admin.PostAsync(AdminSide.DevicePath(pc, "/commands"), ServerFixture.Json(new { kind = "sign_out", userId = kid }));
+        var id = (await ServerFixture.ReadJsonAsync(send)).GetProperty("commandId").GetString()!;
+        Assert.Single((await FakePc.ReadPollAsync(await pc.PollAsync(1))).Commands);
+        Assert.Equal("delivered", await StateAsync(admin, pc, id));
+
+        // The PC goes offline before its result: the web admin must not wait for the command for ever.
+        server.Time.Advance(ServerCommandCheck.Lifetime);
+        Assert.Equal("delivered", await StateAsync(admin, pc, id));
+        server.Time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal("expired", await StateAsync(admin, pc, id));
+
+        // The PC ran it before the expiry and sends the result later: the server keeps the result.
+        Assert.Equal(HttpStatusCode.OK, (await pc.PostAsync(DeviceRoutes.CommandResult(id), new ServerCommandResult(ServerCommandResult.Done))).StatusCode);
+        Assert.Equal("done", await StateAsync(admin, pc, id));
+    }
+
+    [Fact]
     public async Task A_result_for_a_command_of_another_device_is_refused()
     {
         await using var server = await ServerFixture.StartAsync();

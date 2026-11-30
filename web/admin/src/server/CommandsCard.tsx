@@ -8,9 +8,20 @@ import { t } from '../i18n'
 /** The list reloads every 2 seconds while a command waits or is delivered without a result. */
 export const COMMAND_REFRESH_MS = 2000
 
-/** True while the server can still give the command a new state. */
-export function isOpenCommand(command: ServerCommand): boolean {
-  return command.state === 'waiting' || command.state === 'delivered'
+/**
+ * The time after the expiry of a command during which the list still reloads. One read after the expiry gets the
+ * state "expired" from the server; the margin also covers a small difference between the clocks.
+ */
+export const COMMAND_EXPIRY_MARGIN_MS = 10_000
+
+/**
+ * True while the server can still give the command a new state: it waits or is delivered without a result, and its
+ * expiry (plus the margin) is not past in the clock of the browser. A command without a valid expiry is not open.
+ */
+export function isOpenCommand(command: ServerCommand, now: number = Date.now()): boolean {
+  if (command.state !== 'waiting' && command.state !== 'delivered') return false
+  const notAfter = Date.parse(command.notAfter)
+  return Number.isFinite(notAfter) && notAfter + COMMAND_EXPIRY_MARGIN_MS > now
 }
 
 function badgeClass(state: string): string {
@@ -44,6 +55,8 @@ function commandText(command: ServerCommand): string {
 export function CommandsCard({ deviceId, version }: { deviceId: string; version: number }) {
   const [commands, setCommands] = useState<ServerCommand[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Counts the finished loads (also a failed one), so the next reload starts after each load.
+  const [loads, setLoads] = useState(0)
 
   const load = useCallback(async () => {
     try {
@@ -52,6 +65,8 @@ export function CommandsCard({ deviceId, version }: { deviceId: string; version:
       setLoadError(null)
     } catch (e) {
       setLoadError(errorMessage(e))
+    } finally {
+      setLoads((n) => n + 1)
     }
   }, [deviceId])
 
@@ -59,13 +74,14 @@ export function CommandsCard({ deviceId, version }: { deviceId: string; version:
     void load()
   }, [load, version])
 
-  // The server sets "expired" when it reads the list, so the reload stops by itself after at most 2 minutes.
-  const open = commands?.some(isOpenCommand) ?? false
+  // The reload runs while a command is open. It stops when each command has a final state, and at the latest a short
+  // time after the expiry of the last open command (2 minutes after its send): the server then shows it as expired,
+  // also a delivered command without a result. A failed load does not stop it; the next try comes after the same time.
   useEffect(() => {
-    if (!open) return
+    if (!(commands?.some((c) => isOpenCommand(c)) ?? false)) return
     const id = window.setTimeout(() => void load(), COMMAND_REFRESH_MS)
     return () => window.clearTimeout(id)
-  }, [open, commands, load])
+  }, [commands, loads, load])
 
   return (
     <section className="card section" aria-labelledby="commands-title">

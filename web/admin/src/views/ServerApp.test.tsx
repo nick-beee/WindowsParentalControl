@@ -8,7 +8,7 @@ import { App } from '../App'
 import { XSS } from '../test/fixtures'
 import { json, mockFetch, type Call } from '../test/fetchMock'
 import { command, device, deviceRoutes, usage } from '../test/serverFixtures'
-import { COMMAND_REFRESH_MS } from '../server/CommandsCard'
+import { COMMAND_REFRESH_MS, isOpenCommand } from '../server/CommandsCard'
 import { ServerApp } from './ServerApp'
 
 const DEV = '/api/admin/devices/dev-1'
@@ -131,6 +131,24 @@ describe('ServerApp (Policy Server host)', () => {
     expect(confirm).toHaveBeenLastCalledWith(t.confirmRemoveDevice('Kinder-PC'))
     expect(last(calls, `DELETE ${DEV}`)).toBeDefined()
     expect(await screen.findByText(t.deviceRemoved('Kinder-PC'))).toBeInTheDocument()
+  })
+
+  it('tells two devices with the same name apart in the list, the picker and the removal', async () => {
+    const calls = mockFetch(
+      routes({
+        'GET /api/admin/devices': { devices: [device({ deviceId: 'aaaaaaaa-1111' }), device({ deviceId: 'bbbbbbbb-2222' }), device({ deviceId: 'cccc', name: 'Laptop' })] },
+        ...deviceRoutes('aaaaaaaa-1111'),
+        'DELETE /api/admin/devices/bbbbbbbb-2222': { removed: true },
+      }),
+    )
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<ServerApp version="" />)
+    const picker = await screen.findByLabelText(t.devicePickerLabel)
+    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['Kinder-PC (aaaaaaaa)', 'Kinder-PC (bbbbbbbb)', 'Laptop'])
+    expect(await screen.findByText(t.deviceSectionTitle('Kinder-PC (aaaaaaaa)'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: `${t.removeDevice}: Kinder-PC (bbbbbbbb)` }))
+    expect(confirm).toHaveBeenCalledWith(t.confirmRemoveDevice('Kinder-PC (bbbbbbbb)'))
+    expect(last(calls, 'DELETE /api/admin/devices/bbbbbbbb-2222')).toBeDefined()
   })
 
   it('shows the Pairing Code with its countdown, the address and both fingerprints, and a new code after the expiry', async () => {
@@ -303,6 +321,53 @@ describe('ServerApp (Policy Server host)', () => {
       await vi.advanceTimersByTimeAsync(COMMAND_REFRESH_MS * 5)
     })
     expect(count(calls, `GET ${DEV}/commands`)).toBe(after)
+  })
+
+  it('does not reload for a delivered command after its expiry', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const calls = mockFetch(
+      routes({
+        [`GET ${DEV}/commands`]: () =>
+          json({ commands: [command({ state: 'delivered', notAfter: new Date(Date.now() - 60_000).toISOString() })] }),
+      }),
+    )
+    render(<ServerApp version="" />)
+    const card = await screen.findByRole('region', { name: named(t.commandsTitle) })
+    expect(await within(card).findByText(t.commandState('delivered'))).toBeInTheDocument()
+    const after = count(calls, `GET ${DEV}/commands`)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(COMMAND_REFRESH_MS * 5)
+    })
+    expect(count(calls, `GET ${DEV}/commands`)).toBe(after)
+    expect(isOpenCommand(command({ state: 'waiting' }))).toBe(true)
+    expect(isOpenCommand(command({ state: 'delivered', notAfter: 'x' }))).toBe(false)
+    expect(isOpenCommand(command({ state: 'done' }))).toBe(false)
+  })
+
+  it('keeps the reload after a failed load while a command is open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let reads = 0
+    const calls = mockFetch(
+      routes({
+        [`GET ${DEV}/commands`]: () => {
+          reads++
+          if (reads === 2) return json({ error: 'Kurz nicht erreichbar.' }, 503)
+          return json({ commands: [command({ state: reads >= 3 ? 'done' : 'waiting', result: reads >= 3 ? 'done' : null })] })
+        },
+      }),
+    )
+    render(<ServerApp version="" />)
+    const card = await screen.findByRole('region', { name: named(t.commandsTitle) })
+    expect(await within(card).findByText(t.commandState('waiting'))).toBeInTheDocument()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(COMMAND_REFRESH_MS)
+    })
+    expect(await within(card).findByText(t.commandsLoadFailed('Kurz nicht erreichbar.'))).toBeInTheDocument()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(COMMAND_REFRESH_MS)
+    })
+    expect(await within(card).findAllByText(t.commandState('done'))).not.toHaveLength(0)
+    expect(count(calls, `GET ${DEV}/commands`)).toBe(3)
   })
 
   it('adds an App Rule for this PC only with the device scope option', async () => {

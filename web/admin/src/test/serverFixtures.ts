@@ -30,8 +30,9 @@ export function command(overrides: Partial<ServerCommand> = {}): ServerCommand {
     userId: 7,
     username: 'Kid',
     parameters: { lockSeconds: 15, message: null },
-    createdAt: '2026-12-01T10:00:00+00:00',
-    notAfter: '2026-12-01T10:02:00+00:00',
+    // Relative to the clock of the test: the list reloads only before the expiry.
+    createdAt: new Date(Date.now()).toISOString(),
+    notAfter: new Date(Date.now() + 120_000).toISOString(),
     state: 'waiting',
     deliveredAt: null,
     result: null,

@@ -31,7 +31,7 @@ type Dialog =
  * use the client of the device (`ApiProvider`), so they call `/api/admin/devices/{deviceId}/…` with the bodies of the
  * PC routes. The cards that need the live PC (sessions, capture, prompt, Grace Requests, update) are not here.
  */
-export function DeviceView({ device }: { device: Device }) {
+export function DeviceView({ device, label }: { device: Device; label: string }) {
   const api = useApi()
   const notify = useNotify()
   const [query, setQuery] = useState<DashboardQuery>(() => ({ user: 'all', ...presetQuery('today') }))
@@ -141,7 +141,7 @@ export function DeviceView({ device }: { device: Device }) {
   return (
     <>
       <div className="row-between section-head">
-        <h2>{t.deviceSectionTitle(device.name)}</h2>
+        <h2>{t.deviceSectionTitle(label)}</h2>
         <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: 'settings' })}>
           ⚙️ {t.settings}
         </button>
