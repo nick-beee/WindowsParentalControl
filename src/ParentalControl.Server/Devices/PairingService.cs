@@ -178,7 +178,7 @@ public sealed class PairingService(ServerDatabase database, PolicyService policy
                 Domain.Categories.AppCategories.TryParse(category.Category, out var parsed);
                 PolicyRepository.SetCategoryLimit(db, parsed, new Domain.Categories.DailyLimit(category.WeekdayMinutes, category.WeekendMinutes));
             }
-            foreach (var (key, value) in request.Policy.Settings)
+            foreach (var (key, value) in Domain.Messages.RetiredPreset.NormalizeSettings(request.Policy.Settings))
                 PolicyRepository.SetSetting(db, key, value);
         }
     }

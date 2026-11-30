@@ -13,64 +13,49 @@ public sealed record BreakStatus(
     DateTime? BreakEndsUtc);
 
 /// <summary>
-/// The Telegram texts of the Breaks for the parent: Indonesian for the preset "id", English for each other preset
-/// (<see cref="LanguagePreset.ParentLanguage"/>). The caller escapes the user name for Markdown.
+/// The Telegram texts of the Breaks for the parent. They are German for each Language Preset (remove-indonesian-texts).
+/// The caller escapes the user name for Markdown.
 /// </summary>
 public static class BreakTelegramTexts
 {
-    private static bool Id(string lang) => lang == LanguagePreset.Id;
-
     private static string Time(DateTime utc, TimeZoneInfo zone) => BreakTexts.EndText(utc, zone);
 
-    public static string Header(string lang) => Id(lang) ? "⏸️ *Istirahat*" : "⏸️ *Breaks*";
+    private static string Minutes(int value) => value == 1 ? "1 Minute" : $"{value.ToString(CultureInfo.InvariantCulture)} Minuten";
 
-    public static string NoUsers(string lang) =>
-        Id(lang) ? "ℹ️ Belum ada akun pengguna terbatas yang terdaftar." : "ℹ️ There is no Restricted User.";
+    public static string Header() => "⏸️ *Pausen*";
+
+    public static string NoUsers() => "ℹ️ Es gibt noch kein eingeschränktes Kinderkonto.";
 
     /// <summary>One line per user: the rule is off, a Break runs until a time, or the minutes until the next Break.</summary>
-    public static string Line(BreakStatus status, string name, DateTime nowUtc, TimeZoneInfo zone, string lang)
+    public static string Line(BreakStatus status, string name, DateTime nowUtc, TimeZoneInfo zone)
     {
         if (status.BreakEndsUtc is { } end && nowUtc < end)
-            return Id(lang)
-                ? $"• {name}: istirahat sampai pukul {Time(end, zone)}"
-                : $"• {name}: break until {Time(end, zone)}";
+            return $"• {name}: Pause bis {Time(end, zone)} Uhr";
 
         if (!status.Rule.Enabled)
-            return Id(lang) ? $"• {name}: istirahat nonaktif" : $"• {name}: breaks are off";
+            return $"• {name}: Pausen sind aus";
 
         var left = Math.Max(0, status.Rule.UseMinutes - status.ContinuousUseMinutes);
         var use = status.ContinuousUseMinutes.ToString(CultureInfo.InvariantCulture);
         var n = status.Rule.UseMinutes.ToString(CultureInfo.InvariantCulture);
-        return Id(lang)
-            ? $"• {name}: istirahat dalam {left} menit ({use} dari {n} menit pemakaian)"
-            : $"• {name}: break in {left} {(left == 1 ? "minute" : "minutes")} ({use} of {n} minutes of use)";
+        return $"• {name}: Pause in {Minutes(left)} ({use} von {n} Minuten Nutzung)";
     }
 
-    public static string EndButton(string username, string lang) =>
-        Id(lang) ? $"▶️ Akhiri istirahat {username}" : $"▶️ End the break of {username}";
+    public static string EndButton(string username) => $"▶️ Pause von {username} beenden";
 
-    public static string Ended(string name, string lang) =>
-        Id(lang)
-            ? $"✅ Istirahat {name} telah diakhiri. Anak dapat membuka kunci komputer sekarang."
-            : $"✅ The break of {name} ended. The child can unlock the computer now.";
+    public static string Ended(string name) =>
+        $"✅ Die Pause von {name} ist beendet. Das Kind kann den Computer jetzt entsperren.";
 
-    public static string AlreadyEnded(string lang) =>
-        Id(lang) ? "ℹ️ Istirahat ini sudah berakhir." : "ℹ️ This break already ended.";
+    public static string AlreadyEnded() => "ℹ️ Diese Pause ist schon vorbei.";
 
-    public static string NotReady(string lang) =>
-        Id(lang) ? "⚠️ Layanan istirahat belum siap." : "⚠️ The break service is not ready.";
+    public static string NotReady() => "⚠️ Die Pausen-Funktion ist noch nicht bereit.";
 
     /// <summary>The notice at a Break start (setting <c>telegram_notify_break</c>).</summary>
-    public static string Notice(string name, DateTime startUtc, DateTime endUtc, TimeZoneInfo zone, string lang)
+    public static string Notice(string name, DateTime startUtc, DateTime endUtc, TimeZoneInfo zone)
     {
         var minutes = BreakPlanner.MinutesLeft(startUtc, endUtc);
-        return Id(lang)
-            ? $"⏸️ *Istirahat dimulai*\n{name} istirahat selama {minutes} menit, sampai pukul {Time(endUtc, zone)}."
-            : $"⏸️ *Break started*\n{name} has a break of {minutes} {(minutes == 1 ? "minute" : "minutes")}, until {Time(endUtc, zone)}.";
+        return $"⏸️ *Pause gestartet*\n{name} hat {Minutes(minutes)} Pause, bis {Time(endUtc, zone)} Uhr.";
     }
 
-    public static string HelpLine(string lang) =>
-        Id(lang)
-            ? "• `/break` — Lihat istirahat anak dan akhiri istirahat yang berjalan"
-            : "• `/break` — Show the breaks and end a running break";
+    public static string HelpLine() => "• `/break` — Pausen anzeigen und eine laufende Pause beenden";
 }

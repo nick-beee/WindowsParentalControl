@@ -15,7 +15,7 @@ public class SessionTextsTests
             Assert.DoesNotContain(names, n => n.StartsWith("day_", StringComparison.Ordinal));
         }
         Assert.Equal("Montag", SessionTexts.DayName(SessionTexts.For("de"), DayOfWeek.Monday));
-        Assert.Equal("Minggu", SessionTexts.DayName(SessionTexts.For("id"), DayOfWeek.Sunday));
+        Assert.Equal("Sonntag", SessionTexts.DayName(SessionTexts.For("id"), DayOfWeek.Sunday));
     }
 
     [Theory]
@@ -27,9 +27,7 @@ public class SessionTextsTests
     [InlineData("de", 150, "2 Stunden 30 Minuten")]
     [InlineData("en", 90, "1 hour 30 minutes")]
     [InlineData("en", 1, "1 minute")]
-    [InlineData("id", 120, "2 jam")]
-    [InlineData("id", 90, "1 jam 30 menit")]
-    [InlineData("id", 1, "1 menit")]
+    [InlineData("id", 90, "1 Stunde 30 Minuten")] // the removed preset "id" gives "de"
     public void DurationUsesWordForms(string preset, int minutes, string expected) =>
         Assert.Equal(expected, SessionTexts.Duration(SessionTexts.For(preset), minutes));
 
@@ -37,14 +35,14 @@ public class SessionTextsTests
     [InlineData("de", 1, "(Der Computer wird in 1 Sekunde gesperrt.)")]
     [InlineData("de", 15, "(Der Computer wird in 15 Sekunden gesperrt.)")]
     [InlineData("en", 1, "(The computer locks in 1 second.)")]
-    [InlineData("id", 15, "(Layar akan otomatis dikunci dalam 15 detik)")]
+    [InlineData("id", 15, "(Der Computer wird in 15 Sekunden gesperrt.)")]
     public void LockCountdownUsesWordForms(string preset, int seconds, string expected) =>
         Assert.Equal(expected, SessionTexts.For(preset).Format("lock_countdown", ("seconds", seconds)));
 
     [Theory]
     [InlineData("de", "24.12.2026")]
     [InlineData("en", "2026-12-24")]
-    [InlineData("id", "24/12/2026")]
+    [InlineData("id", "24.12.2026")]
     public void DateFormatPerPreset(string preset, string expected) =>
         Assert.Equal(expected, SessionTexts.FormatDate(SessionTexts.For(preset), new DateOnly(2026, 12, 24)));
 
@@ -63,6 +61,6 @@ public class SessionTextsTests
         // Spec: category-limits "Messages, event and alert of a Resume Lock".
         Assert.Equal(title, SessionTexts.For(preset)["resume_lock_title"]);
         Assert.Equal(body, SessionTexts.For(preset)["resume_lock_body"]);
-        Assert.DoesNotContain("resume_lock", SessionTexts.For("id")["resume_lock_body"]);
+        Assert.DoesNotContain("resume_lock", SessionTexts.For("en")["resume_lock_body"]);
     }
 }

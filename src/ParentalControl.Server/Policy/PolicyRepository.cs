@@ -1,3 +1,4 @@
+using ParentalControl.Domain.Messages;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using ParentalControl.Domain.Breaks;
@@ -240,7 +241,8 @@ public static class PolicyRepository
             if (PolicySettings.IsAllowed(key))
                 settings[key] = value;
         }
-        return settings;
+        // remove-indonesian-texts: a server never gives "id" or an earlier Indonesian default text to a PC or the page.
+        return RetiredPreset.NormalizeSettings(settings);
     }
 
     public static bool HasSettings(DbSession db) => (db.ScalarLong("SELECT COUNT(*) FROM settings") ?? 0) > 0;

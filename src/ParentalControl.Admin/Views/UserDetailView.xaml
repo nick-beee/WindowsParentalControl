@@ -198,17 +198,17 @@
 
                 <md:Card Padding="16" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2" IsEnabled="{Binding IsPolicyEditable}">
                     <StackPanel>
-                        <TextBlock Text="Atur menit penggunaan dan jam malam khusus untuk hari tertentu. Hari yang tidak dicentang otomatis mengikuti Aturan Standar (User Limits di atas)."
+                        <TextBlock Text="Set the minutes and the allowed hours for a weekday. A day without a check mark uses the default rule (User Limits above)."
                                    Opacity="0.75" Margin="0,0,0,12" TextWrapping="Wrap" />
 
                         <!-- Quick Presets -->
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,12" VerticalAlignment="Center">
-                            <TextBlock Text="Preset Cepat:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" Opacity="0.85" />
-                            <Button Content="Hari Sekolah (Sen–Jum)" Command="{Binding ApplySchoolDaysPresetCommand}"
+                            <TextBlock Text="Quick presets:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" Opacity="0.85" />
+                            <Button Content="School days (Mon–Fri)" Command="{Binding ApplySchoolDaysPresetCommand}"
                                     Style="{StaticResource MaterialDesignOutlinedButton}" Padding="10,2" Height="28" Margin="0,0,8,0" />
-                            <Button Content="Akhir Pekan (Sab–Min)" Command="{Binding ApplyWeekendPresetCommand}"
+                            <Button Content="Weekend (Sat–Sun)" Command="{Binding ApplyWeekendPresetCommand}"
                                     Style="{StaticResource MaterialDesignOutlinedButton}" Padding="10,2" Height="28" Margin="0,0,8,0" />
-                            <Button Content="Gunakan Default Semua" Command="{Binding ResetAllToDefaultCommand}"
+                            <Button Content="Use default for all days" Command="{Binding ResetAllToDefaultCommand}"
                                     Style="{StaticResource MaterialDesignPaperButton}" Padding="10,2" Height="28" />
                         </StackPanel>
 
@@ -218,22 +218,22 @@
                                   CanUserDeleteRows="False"
                                   Margin="0,0,0,14">
                             <DataGrid.Columns>
-                                <DataGridCheckBoxColumn Header="Khusus?" Binding="{Binding IsCustom, UpdateSourceTrigger=PropertyChanged}" Width="75" />
-                                <DataGridTextColumn Header="Hari" Binding="{Binding DayName}" IsReadOnly="True" Width="140" FontWeight="Bold" />
-                                <DataGridTextColumn Header="Menit / Hari" Binding="{Binding DailyMinutes}" Width="110" />
-                                <DataGridTextColumn Header="Mulai (HH:mm)" Binding="{Binding ScheduleStart}" Width="130" />
-                                <DataGridTextColumn Header="Selesai (HH:mm)" Binding="{Binding ScheduleEnd}" Width="130" />
+                                <DataGridCheckBoxColumn Header="Custom?" Binding="{Binding IsCustom, UpdateSourceTrigger=PropertyChanged}" Width="75" />
+                                <DataGridTextColumn Header="Day" Binding="{Binding DayName}" IsReadOnly="True" Width="140" FontWeight="Bold" />
+                                <DataGridTextColumn Header="Minutes / day" Binding="{Binding DailyMinutes}" Width="110" />
+                                <DataGridTextColumn Header="Start (HH:mm)" Binding="{Binding ScheduleStart}" Width="130" />
+                                <DataGridTextColumn Header="End (HH:mm)" Binding="{Binding ScheduleEnd}" Width="130" />
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <Button Content="Simpan Jadwal 7 Hari"
+                        <Button Content="Save 7-day schedule"
                                 Command="{Binding SaveWeeklyScheduleCommand}"
                                 Style="{StaticResource MaterialDesignRaisedButton}"
                                 HorizontalAlignment="Left"
                                 Padding="24,8" />
                     </StackPanel>
                 </md:Card>
-                <!-- ═══ Schedule Exceptions (Pengecualian Khusus) ═══ -->
+                <!-- ═══ Schedule Exceptions ═══ -->
                 <md:ColorZone Mode="PrimaryMid" Padding="8,6" CornerRadius="4" Margin="0,0,0,8">
                     <DockPanel>
                         <Button DockPanel.Dock="Right"
@@ -242,7 +242,7 @@
                                 ToolTip="Refresh exceptions" Width="28" Height="28">
                             <md:PackIcon Kind="Refresh" Width="18" Height="18" />
                         </Button>
-                        <TextBlock Text="Pengecualian Jadwal Khusus (Schedule Exceptions)"
+                        <TextBlock Text="Schedule Exceptions"
                                    FontSize="14" FontWeight="DemiBold"
                                    Foreground="{DynamicResource MaterialDesign.Brush.Primary.Foreground}"
                                    VerticalAlignment="Center" />
@@ -251,7 +251,7 @@
 
                 <md:Card Padding="16" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2" IsEnabled="{Binding IsPolicyEditable}">
                     <StackPanel>
-                        <TextBlock Text="Pengecualian khusus untuk tanggal tertentu (misalnya hari libur atau acara keluarga). Mengesampingkan jadwal mingguan dan batas standar hanya pada tanggal yang ditentukan."
+                        <TextBlock Text="An exception for one date (for example a holiday or a family event). On that date it replaces the weekly schedule and the default rule."
                                    Opacity="0.75" Margin="0,0,0,12" TextWrapping="Wrap" />
 
                         <!-- Add Exception Controls -->
@@ -269,18 +269,18 @@
                             </Grid.ColumnDefinitions>
 
                             <DatePicker Grid.Column="0" SelectedDate="{Binding NewExceptionDate}"
-                                        md:HintAssist.Hint="Tanggal" Style="{StaticResource MaterialDesignFloatingHintDatePicker}" />
+                                        md:HintAssist.Hint="Date" Style="{StaticResource MaterialDesignFloatingHintDatePicker}" />
 
                             <TextBox Grid.Column="2" Text="{Binding NewExceptionMinutes}"
-                                     md:HintAssist.Hint="Menit" Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
+                                     md:HintAssist.Hint="Minutes" Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
 
                             <TextBox Grid.Column="4" Text="{Binding NewExceptionStart}"
-                                     md:HintAssist.Hint="Mulai (HH:mm)" Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
+                                     md:HintAssist.Hint="Start (HH:mm)" Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
 
                             <TextBox Grid.Column="6" Text="{Binding NewExceptionEnd}"
-                                     md:HintAssist.Hint="Selesai (HH:mm)" Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
+                                     md:HintAssist.Hint="End (HH:mm)" Style="{StaticResource MaterialDesignFloatingHintTextBox}" />
 
-                            <Button Grid.Column="8" Content="Tambah Pengecualian"
+                            <Button Grid.Column="8" Content="Add exception"
                                     Command="{Binding AddExceptionCommand}"
                                     Style="{StaticResource MaterialDesignRaisedButton}"
                                     VerticalAlignment="Bottom" Height="36" />
@@ -293,14 +293,14 @@
                                   CanUserDeleteRows="False"
                                   Margin="0,0,0,8">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Tanggal" Binding="{Binding ExceptionDate, StringFormat='{}{0:yyyy-MM-dd}'}" Width="120" FontWeight="Bold" />
-                                <DataGridTextColumn Header="Menit Kuota" Binding="{Binding DailyMinutes}" Width="110" />
-                                <DataGridTextColumn Header="Jam Mulai" Binding="{Binding ScheduleStart, StringFormat='{}{0:HH:mm}'}" Width="110" />
-                                <DataGridTextColumn Header="Jam Selesai" Binding="{Binding ScheduleEnd, StringFormat='{}{0:HH:mm}'}" Width="110" />
-                                <DataGridTemplateColumn Header="Aksi" Width="100">
+                                <DataGridTextColumn Header="Date" Binding="{Binding ExceptionDate, StringFormat='{}{0:yyyy-MM-dd}'}" Width="120" FontWeight="Bold" />
+                                <DataGridTextColumn Header="Minutes" Binding="{Binding DailyMinutes}" Width="110" />
+                                <DataGridTextColumn Header="Start" Binding="{Binding ScheduleStart, StringFormat='{}{0:HH:mm}'}" Width="110" />
+                                <DataGridTextColumn Header="End" Binding="{Binding ScheduleEnd, StringFormat='{}{0:HH:mm}'}" Width="110" />
+                                <DataGridTemplateColumn Header="Action" Width="100">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Button Content="Hapus"
+                                            <Button Content="Delete"
                                                     Command="{Binding DataContext.DeleteExceptionCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                                     CommandParameter="{Binding}"
                                                     Style="{StaticResource MaterialDesignOutlinedButton}"

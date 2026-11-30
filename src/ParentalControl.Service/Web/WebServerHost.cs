@@ -138,10 +138,10 @@ public sealed class WebServerHost : BackgroundService
         TelegramBotService.OnStatusRequested = () =>
         {
             var restrictedUsers = UserRepository.GetAll().Where(u => u.IsRestricted).ToList();
-            if (restrictedUsers.Count == 0) return Task.FromResult("ℹ️ Belum ada akun pengguna terbatas yang terdaftar.");
+            if (restrictedUsers.Count == 0) return Task.FromResult("ℹ️ Es gibt noch kein eingeschränktes Kinderkonto.");
 
             var sb = new StringBuilder();
-            sb.AppendLine("📊 *Status Screen Time Hari Ini:*\n");
+            sb.AppendLine("📊 *Bildschirmzeit heute:*\n");
             var moment = ControlTime.Current.Read(); // control-clock: the day of the Control Time Zone
             var today = moment.Today;
             var dayOfWeek = moment.DayOfWeek;
@@ -160,19 +160,19 @@ public sealed class WebServerHost : BackgroundService
 
                 string stateText;
                 if (!isOnline) stateText = "⚫ Offline";
-                else if (isLocked) stateText = "🔒 Terkunci (Dijeda)";
-                else stateText = "🟢 Aktif di desktop";
+                else if (isLocked) stateText = "🔒 Gesperrt (Zeit läuft nicht)";
+                else stateText = "🟢 Am Desktop aktiv";
 
-                sb.AppendLine($"👤 *{u.Username}* ({stateText})");
-                sb.AppendLine($"   ⏳ Sisa: *{remaining}m* / {totalAllowed}m (Terpakai: {used}m)");
+                sb.AppendLine($"👤 *{ParentTelegramTexts.Escape(u.Username)}* ({stateText})");
+                sb.AppendLine($"   ⏳ Übrig: *{remaining} Min.* von {totalAllowed} Min. (genutzt: {used} Min.)");
                 if (limit != null)
                 {
-                    sb.AppendLine($"   🌙 Jam Malam: `{limit.ScheduleStart:HH:mm} – {limit.ScheduleEnd:HH:mm}`");
+                    sb.AppendLine($"   🌙 Computerzeit: `{limit.ScheduleStart:HH:mm} – {limit.ScheduleEnd:HH:mm}` Uhr");
                 }
 
                 if (_liveActivities.TryGetValue(u.Username, out var act) && (DateTime.Now - act.LastSeen).TotalMinutes < 2)
                 {
-                    sb.AppendLine($"   🎮 Sedang membuka: `{act.ProcessName}`");
+                    sb.AppendLine($"   🎮 Aktives Programm: `{ParentTelegramTexts.Escape(act.ProcessName)}`");
                 }
                 sb.AppendLine();
             }
@@ -185,11 +185,11 @@ public sealed class WebServerHost : BackgroundService
                 ?? UserRepository.GetAll().FirstOrDefault(u => u.Username.Equals(targetUsername, StringComparison.OrdinalIgnoreCase));
             if (user == null)
             {
-                return Task.FromResult((false, $"Pengguna '{targetUsername}' tidak ditemukan."));
+                return Task.FromResult((false, $"Benutzer '{targetUsername}' nicht gefunden."));
             }
 
             var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, targetDisplay, customOptions);
-            EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Pesan interaktif dikirim ke {user.Username}: \"{message}\" (Prioritas: {urgency})");
+            EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Prompt sent to {user.Username}: \"{message}\" (urgency: {urgency})");
 
             var activeSession = _sessionTracker.ActiveSessions.Values.FirstOrDefault(s => s.UserSid == user.Sid && !s.IsLocked);
             if (activeSession != null)
@@ -222,7 +222,7 @@ public sealed class WebServerHost : BackgroundService
             {
                 var today = ControlTime.Current.Today;
                 UsageRepository.AddBonusMinutes(user.Id, today, minutes);
-                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Admin menambahkan +{minutes}m via Telegram");
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Admin granted +{minutes}m via Telegram");
                 return Task.FromResult(true);
             }
             return Task.FromResult(false);
@@ -924,12 +924,12 @@ public sealed class WebServerHost : BackgroundService
                 // The Server Command lock runs the same code (ParentActions).
                 var sessionUser = _parentActions.LockWithCountdown(sessionId, message, seconds, "Web Admin");
 
-                return Results.Ok(new { success = true, message = $"Peringatan dikirim ke {sessionUser}. Layar akan dikunci dalam {seconds} detik." });
+                return Results.Ok(new { success = true, message = $"Warnung an {sessionUser} gesendet. Der Computer wird in {seconds} Sekunden gesperrt." });
             }
             catch (Exception ex)
             {
                 _logger.Error(ex, "Failed to execute lock session request");
-                return Results.BadRequest(new { error = "Invalid lock request payload." });
+                return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." });
             }
         });
 
@@ -948,18 +948,18 @@ public sealed class WebServerHost : BackgroundService
 
                 if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(message))
                 {
-                    return Results.BadRequest(new { error = "Pengguna dan pesan harus diisi." });
+                    return Results.BadRequest(new { error = "Benutzer und Nachricht sind Pflichtfelder." });
                 }
 
                 var user = UserRepository.GetByUsername(username)
                     ?? UserRepository.GetAll().FirstOrDefault(u => u.Username.Equals(username, StringComparison.OrdinalIgnoreCase));
                 if (user == null)
                 {
-                    return Results.NotFound(new { error = $"Pengguna '{username}' tidak ditemukan." });
+                    return Results.NotFound(new { error = $"Benutzer '{username}' nicht gefunden." });
                 }
 
                 var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, targetDisplay, customOptions);
-                EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Pesan interaktif dikirim ke {user.Username}: \"{message}\" (Prioritas: {urgency})");
+                EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Prompt sent to {user.Username}: \"{message}\" (urgency: {urgency})");
 
                 var activeSession = _sessionTracker.ActiveSessions.Values.FirstOrDefault(s => s.UserSid == user.Sid && !s.IsLocked);
                 if (activeSession != null)
@@ -1042,15 +1042,15 @@ public sealed class WebServerHost : BackgroundService
             var mode = doc.RootElement.TryGetProperty("mode", out var m) ? m.GetString() ?? "single" : "single";
             var enableWatch = doc.RootElement.TryGetProperty("enableWatch", out var ew) && ew.GetBoolean();
 
-            if (string.IsNullOrWhiteSpace(username)) return Results.BadRequest(new { error = "Parameter 'username' harus diisi." });
+            if (string.IsNullOrWhiteSpace(username)) return Results.BadRequest(new { error = "Der Parameter 'username' fehlt." });
 
             var user = UserRepository.GetByUsername(username);
-            if (user == null) return Results.NotFound(new { error = "User tidak ditemukan." });
+            if (user == null) return Results.NotFound(new { error = "Diesen Benutzer gibt es nicht." });
 
             var session = _sessionTracker.ActiveSessions.Values.FirstOrDefault(s => s.UserSid == user.Sid);
             if (session == null || session.IsLocked)
             {
-                return Results.BadRequest(new { error = $"Sesi {username} sedang terkunci atau tidak aktif di desktop." });
+                return Results.BadRequest(new { error = $"Die Sitzung von {username} ist gesperrt oder nicht am Desktop aktiv." });
             }
 
             if (mode == "watch")
@@ -1170,18 +1170,18 @@ public sealed class WebServerHost : BackgroundService
             var record = ScreenCaptureRepository.GetById(id);
             if (record == null || !File.Exists(record.FilePath))
             {
-                return Results.NotFound(new { error = "Tangkapan layar tidak ditemukan." });
+                return Results.NotFound(new { error = "Screenshot nicht gefunden." });
             }
 
             var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
             if (string.IsNullOrWhiteSpace(chatId))
             {
-                return Results.BadRequest(new { error = "Telegram Chat ID belum dikonfigurasi di Settings." });
+                return Results.BadRequest(new { error = "Die Telegram-Chat-ID fehlt in den Einstellungen." });
             }
 
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == record.UserId);
             var photoBytes = await File.ReadAllBytesAsync(record.FilePath);
-            var caption = $"📸 *Tangkapan Layar Desktop* ({user?.Username ?? "User"})\n⏰ Waktu: `{record.Timestamp:yyyy-MM-dd HH:mm:ss}`\n📏 Resolusi: {record.Width}x{record.Height}\n🏷️ Trigger: {record.TriggerType}";
+            var caption = TelegramBotService.ScreenCaptureCaption(user?.Username, record);
 
             var success = await _telegramBotService.SendPhotoAsync(chatId, photoBytes, caption);
             return Results.Ok(new { success });
@@ -1193,13 +1193,13 @@ public sealed class WebServerHost : BackgroundService
             var userIdStr = ctx.Request.Query["userId"].ToString();
             if (!int.TryParse(userIdStr, out var userId))
             {
-                return Results.BadRequest(new { error = "Invalid userId" });
+                return Results.BadRequest(new { error = "Die Benutzer-ID ist nicht gültig." });
             }
 
             var user = UserRepository.GetById(userId);
             if (user == null)
             {
-                return Results.NotFound(new { error = "User not found" });
+                return Results.NotFound(new { error = "Diesen Benutzer gibt es nicht." });
             }
 
             var baseLimit = LimitRepository.GetByUserId(userId);
@@ -1207,13 +1207,13 @@ public sealed class WebServerHost : BackgroundService
 
             var dayNames = new (DayOfWeek Day, string Name)[]
             {
-                (DayOfWeek.Monday, "Senin"),
-                (DayOfWeek.Tuesday, "Selasa"),
-                (DayOfWeek.Wednesday, "Rabu"),
-                (DayOfWeek.Thursday, "Kamis"),
-                (DayOfWeek.Friday, "Jumat"),
-                (DayOfWeek.Saturday, "Sabtu"),
-                (DayOfWeek.Sunday, "Minggu")
+                (DayOfWeek.Monday, "Montag"),
+                (DayOfWeek.Tuesday, "Dienstag"),
+                (DayOfWeek.Wednesday, "Mittwoch"),
+                (DayOfWeek.Thursday, "Donnerstag"),
+                (DayOfWeek.Friday, "Freitag"),
+                (DayOfWeek.Saturday, "Samstag"),
+                (DayOfWeek.Sunday, "Sonntag")
             };
 
             var baseMinutes = baseLimit?.DailyMinutes ?? 120;
@@ -1268,15 +1268,15 @@ public sealed class WebServerHost : BackgroundService
                 var userId = root.GetProperty("userId").GetInt32();
                 var dateStr = root.GetProperty("date").GetString();
                 if (!DateOnly.TryParse(dateStr, out var date))
-                    return Results.BadRequest(new { error = "Tanggal tidak valid." });
+                    return Results.BadRequest(new { error = "Das Datum ist nicht gültig (Format JJJJ-MM-TT)." });
 
                 var minutes = root.GetProperty("dailyMinutes").GetInt32();
                 var startStr = root.GetProperty("scheduleStart").GetString() ?? "08:00";
                 var endStr = root.GetProperty("scheduleEnd").GetString() ?? "22:00";
                 if (!TimeOnly.TryParse(startStr, out var start) || !TimeOnly.TryParse(endStr, out var end) || start >= end)
-                    return Results.BadRequest(new { error = "Jam batas tidak valid." });
+                    return Results.BadRequest(new { error = "Die Uhrzeiten sind nicht gültig (Format HH:mm, der Beginn muss vor dem Ende liegen)." });
                 if (minutes < 1 || minutes > 1440)
-                    return Results.BadRequest(new { error = "Menit harian harus antara 1 dan 1440." });
+                    return Results.BadRequest(new { error = "Die Minuten pro Tag müssen zwischen 1 und 1440 liegen." });
 
                 ScheduleExceptionRepository.Upsert(new ScheduleException
                 {
@@ -1301,7 +1301,7 @@ public sealed class WebServerHost : BackgroundService
         {
             var idStr = ctx.Request.Query["id"].ToString();
             if (!int.TryParse(idStr, out var id))
-                return Results.BadRequest(new { error = "ID tidak valid." });
+                return Results.BadRequest(new { error = "Die ID ist nicht gültig." });
 
             ScheduleExceptionRepository.Delete(id);
             return Results.Ok(new { success = true });
@@ -1325,11 +1325,11 @@ public sealed class WebServerHost : BackgroundService
 
                 if (!TimeOnly.TryParse(baseStartStr, out var baseStart) || !TimeOnly.TryParse(baseEndStr, out var baseEnd) || baseStart >= baseEnd)
                 {
-                    return Results.BadRequest(new { error = "Jam batas standar tidak valid (Format HH:mm, jam mulai harus lebih awal dari jam selesai)." });
+                    return Results.BadRequest(new { error = "Die Standardzeiten sind nicht gültig (Format HH:mm, der Beginn muss vor dem Ende liegen)." });
                 }
                 if (baseMinutes < 1 || baseMinutes > 1440)
                 {
-                    return Results.BadRequest(new { error = "Menit harian harus antara 1 dan 1440." });
+                    return Results.BadRequest(new { error = "Die Minuten pro Tag müssen zwischen 1 und 1440 liegen." });
                 }
 
                 // Save base limits
@@ -1372,7 +1372,7 @@ public sealed class WebServerHost : BackgroundService
                     }
                 }
 
-                return Results.Ok(new { success = true, message = "Jadwal berhasil disimpan." });
+                return Results.Ok(new { success = true, message = "Der Zeitplan ist gespeichert." });
             }
             catch (Exception ex)
             {
@@ -1502,7 +1502,7 @@ public sealed class WebServerHost : BackgroundService
             }
             catch
             {
-                return Results.BadRequest(new { error = "Invalid payload" });
+                return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." });
             }
         });
 
@@ -1536,13 +1536,13 @@ public sealed class WebServerHost : BackgroundService
         {
             JsonElement root;
             try { root = (await JsonDocument.ParseAsync(ctx.Request.Body)).RootElement.Clone(); }
-            catch (JsonException) { return Results.BadRequest(new { error = "Invalid JSON." }); }
+            catch (JsonException) { return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." }); }
 
             if (!root.TryGetProperty("category", out var catProp) || catProp.ValueKind != JsonValueKind.String ||
                 !AppCategories.TryParse(catProp.GetString(), out var category))
-                return Results.BadRequest(new { error = "Unknown category." });
+                return Results.BadRequest(new { error = "Diese Kategorie gibt es nicht." });
             if (!TryReadMinutes(root, "weekdayMinutes", out var weekday) || !TryReadMinutes(root, "weekendMinutes", out var weekend))
-                return Results.BadRequest(new { error = $"A limit must be a whole number from 0 to {DailyLimit.MaxMinutes}, or empty for no limit." });
+                return Results.BadRequest(new { error = $"Ein Limit muss eine ganze Zahl von 0 bis {DailyLimit.MaxMinutes} sein, oder leer für kein Limit." });
 
             try
             {
@@ -1593,7 +1593,7 @@ public sealed class WebServerHost : BackgroundService
                 date = ControlTime.Current.Today;
             else if (!DateOnly.TryParseExact(dateText, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
                          System.Globalization.DateTimeStyles.None, out date))
-                return Results.BadRequest(new { error = "date must be yyyy-MM-dd." });
+                return Results.BadRequest(new { error = "Das Datum ist nicht gültig (Format JJJJ-MM-TT)." });
 
             var names = new Dictionary<int, string>();
             string NameOf(int userId)
@@ -1643,7 +1643,7 @@ public sealed class WebServerHost : BackgroundService
             {
                 // A missing "blocked" keeps the stored block, so an old client does not remove a block.
                 if (!AppRuleRepository.Update(id, rule.Value.MatchType, rule.Value.Pattern, rule.Value.Category, rule.Value.AppLimit, rule.Value.Blocked))
-                    return Results.NotFound(new { error = "Rule not found." });
+                    return Results.NotFound(new { error = "Diese Regel gibt es nicht." });
                 _logger.Information("Web Admin changed App Rule {Id}: {Type} {Pattern} -> {Category}, blocked {Blocked}",
                     id, rule.Value.MatchType, rule.Value.Pattern, rule.Value.Category, rule.Value.Blocked?.ToString() ?? "unchanged");
                 return Results.Ok(new { success = true });
@@ -1655,7 +1655,7 @@ public sealed class WebServerHost : BackgroundService
         app.MapDelete("/api/admin/app-rules/{id:long}", (HttpContext ctx, long id) =>
         {
             if (!AppRuleRepository.Delete(id))
-                return Results.NotFound(new { error = "Rule not found." });
+                return Results.NotFound(new { error = "Diese Regel gibt es nicht." });
             _logger.Information("Web Admin deleted App Rule {Id}", id);
             return Results.Ok(new { success = true });
         });
@@ -1671,25 +1671,25 @@ public sealed class WebServerHost : BackgroundService
         {
             var user = UserRepository.GetById(userId);
             if (user is null || !user.IsRestricted)
-                return Results.NotFound(new { error = "No Restricted User with this id." });
+                return Results.NotFound(new { error = "Diesen eingeschränkten Benutzer gibt es nicht." });
 
             JsonElement root;
             try { root = (await JsonDocument.ParseAsync(ctx.Request.Body)).RootElement.Clone(); }
-            catch (JsonException) { return Results.BadRequest(new { error = "Invalid JSON." }); }
+            catch (JsonException) { return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." }); }
 
             if (root.ValueKind != JsonValueKind.Object
                 || !root.TryGetProperty("enabled", out var enabledProp)
                 || enabledProp.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
                 || !TryReadWholeNumber(root, "useMinutes", out var useMinutes)
                 || !TryReadWholeNumber(root, "breakMinutes", out var breakMinutes))
-                return Results.BadRequest(new { error = "The fields enabled (true or false), useMinutes and breakMinutes (whole numbers) are required." });
+                return Results.BadRequest(new { error = "Die Felder enabled (true oder false), useMinutes und breakMinutes (ganze Zahlen) sind nötig." });
 
             var rule = new BreakRule(enabledProp.GetBoolean(), useMinutes, breakMinutes);
             if (!rule.IsValid)
                 return Results.BadRequest(new
                 {
-                    error = $"useMinutes must be from {BreakRule.MinUseMinutes} to {BreakRule.MaxUseMinutes}, " +
-                            $"breakMinutes from {BreakRule.MinBreakMinutes} to {BreakRule.MaxBreakMinutes}."
+                    error = $"Die Nutzungszeit muss {BreakRule.MinUseMinutes} bis {BreakRule.MaxUseMinutes} Minuten haben, " +
+                            $"die Pause {BreakRule.MinBreakMinutes} bis {BreakRule.MaxBreakMinutes} Minuten."
                 });
 
             _breakEnforcer.ChangeRule(user, rule);
@@ -1702,13 +1702,13 @@ public sealed class WebServerHost : BackgroundService
         {
             var user = UserRepository.GetById(userId);
             if (user is null || !user.IsRestricted)
-                return Results.NotFound(new { error = "No Restricted User with this id." });
+                return Results.NotFound(new { error = "Diesen eingeschränkten Benutzer gibt es nicht." });
 
             // The session stays locked: the child unlocks it (hard rule, no program closes). The Server Command
             // end_break runs the same code (ParentActions).
             return _parentActions.EndBreak(user) == ParentEndOutcome.Ended
                 ? Results.Ok(new { ended = true })
-                : Results.Conflict(new { error = "No Break of this user runs." });
+                : Results.Conflict(new { error = "Bei diesem Benutzer läuft keine Pause." });
         });
 
     }

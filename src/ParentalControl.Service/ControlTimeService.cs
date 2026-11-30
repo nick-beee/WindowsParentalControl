@@ -76,8 +76,8 @@ public sealed class ControlTimeService
                         if (decision.FirstStartMessage)
                         {
                             _writeWindowsEvent(ZoneSetEventId, $"Parental Control set the Control Time Zone to \"{zone.Id}\". The limits use this zone. Change it in Parental Control Admin, Settings.");
-                            _alerts.Post($"Parental Control on {Environment.MachineName}: the limits now use the time zone \"{zone.Id}\" ({zone.DisplayName}). " +
-                                         "A change of the Windows time zone has no effect on the limits. To change the zone, open Parental Control Admin, Settings, as an administrator.");
+                            _alerts.Post($"Parental Control auf {Environment.MachineName}: Die Limits gelten jetzt in der Zeitzone \"{zone.Id}\" ({zone.DisplayName}). " +
+                                         "Eine Änderung der Windows-Zeitzone ändert die Limits nicht. Die Zeitzone änderst du als Administrator in Parental Control Admin, Settings.");
                         }
                     }
                     catch (Exception ex)
@@ -118,8 +118,8 @@ public sealed class ControlTimeService
 
         var day = new ControlClock(used).Today;
         if (_errorAlerts.TryTake(day))
-            _alerts.Post($"Parental Control on {Environment.MachineName}: {error} The limits use \"{used.Id}\" now. " +
-                         "Open Parental Control Admin, Settings, as an administrator and select the time zone.");
+            _alerts.Post($"Parental Control auf {Environment.MachineName}: Die gespeicherte Kontroll-Zeitzone ist nicht nutzbar ({error}). Die Limits gelten jetzt in \"{used.Id}\". " +
+                         "Öffne Parental Control Admin, Settings, als Administrator und wähle die Zeitzone.");
     }
 
     /// <summary>
@@ -162,8 +162,8 @@ public sealed class ControlTimeService
                     _registry.TryWriteLastSystemTimeZone(current);
 
                 if (outcome.SendAlert)
-                    _alerts.Post($"Parental Control on {Environment.MachineName}: the Windows time zone changed from \"{last.Value.KeyName}\" to \"{current.KeyName}\". " +
-                                 $"The limits still use the Control Time Zone \"{ControlTime.Zone.Id}\". If the family did not travel, the child changed it.");
+                    _alerts.Post($"Parental Control auf {Environment.MachineName}: Die Windows-Zeitzone hat sich von \"{last.Value.KeyName}\" in \"{current.KeyName}\" geändert. " +
+                                 $"Die Limits gelten weiter in der Kontroll-Zeitzone \"{ControlTime.Zone.Id}\". Wenn die Familie nicht verreist ist, hat das Kind sie geändert.");
             }
             catch (Exception ex)
             {

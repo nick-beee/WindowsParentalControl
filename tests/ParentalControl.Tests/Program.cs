@@ -338,10 +338,10 @@ Debug.Assert(schedReq.RequestType == "schedule_change", "RequestType should be s
 Debug.Assert(schedReq.TargetDate == testDate, "TargetDate should match");
 Debug.Assert(schedReq.RequestedMinutes == 240, "RequestedMinutes should be 240");
 
-GraceRequestRepository.Resolve(schedReq.Id, "DECLINED", "Belum menyelesaikan tugas sekolah");
+GraceRequestRepository.Resolve(schedReq.Id, "DECLINED", "Erst die Hausaufgaben fertig machen");
 var resolvedSchedReq = GraceRequestRepository.GetById(schedReq.Id);
 Debug.Assert(resolvedSchedReq != null && resolvedSchedReq.Status == "DECLINED", "Status should be DECLINED");
-Debug.Assert(resolvedSchedReq!.DeclineReason == "Belum menyelesaikan tugas sekolah", "DeclineReason should match");
+Debug.Assert(resolvedSchedReq!.DeclineReason == "Erst die Hausaufgaben fertig machen", "DeclineReason should match");
 
 var latestReq = GraceRequestRepository.GetLatestRequest(user.Id);
 Debug.Assert(latestReq != null && latestReq.Id == schedReq.Id, "Latest request should match");
@@ -454,17 +454,13 @@ Debug.Assert(retriedList[0].RetryCount == 1, "Retry count should be 1 after incr
 
 // Verify FormatTimeWithDelay behavior
 var recentTime = DateTime.Now;
-var formattedRecent = TelegramBotService.FormatTimeWithDelay(recentTime, "id");
-Debug.Assert(!formattedRecent.Contains("Terkirim tertunda"), "Immediate notification should not have delayed tag");
+var formattedRecent = TelegramBotService.FormatTimeWithDelay(recentTime);
+Debug.Assert(!formattedRecent.Contains("verspätet gesendet"), "Immediate notification should not have delayed tag");
 Debug.Assert(formattedRecent.Contains(recentTime.ToString("HH:mm:ss")), "Recent time string must match event time");
 
-var formattedDelayedId = TelegramBotService.FormatTimeWithDelay(pastEventTime, "id");
-Debug.Assert(formattedDelayedId.Contains("Terkirim tertunda"), "Delayed notification in ID must contain 'Terkirim tertunda'");
-Debug.Assert(formattedDelayedId.Contains(pastEventTime.ToString("HH:mm:ss")), "Delayed notification must display true original event time");
-
-var formattedDelayedEn = TelegramBotService.FormatTimeWithDelay(pastEventTime, "en");
-Debug.Assert(formattedDelayedEn.Contains("Delayed delivery"), "Delayed notification in EN must contain 'Delayed delivery'");
-Debug.Assert(formattedDelayedEn.Contains(pastEventTime.ToString("HH:mm:ss")), "Delayed notification in EN must display true original event time");
+var formattedDelayed = TelegramBotService.FormatTimeWithDelay(pastEventTime);
+Debug.Assert(formattedDelayed.Contains("verspätet gesendet"), "Delayed notification must contain 'verspätet gesendet'");
+Debug.Assert(formattedDelayed.Contains(pastEventTime.ToString("HH:mm:ss")), "Delayed notification must display true original event time");
 
 PendingNotificationRepository.Delete(pendingList[0].Id);
 Debug.Assert(PendingNotificationRepository.GetCount() == 0, "Pending queue should be 0 after delete");
@@ -481,14 +477,14 @@ Debug.Assert(SettingsRepository.GetMessage(SettingsRepository.KeyMsgLimitReached
 var oneMinuteWarn = SettingsRepository.GetMessage(SettingsRepository.KeyMsgLimitWarn, new Dictionary<string, string> { ["minutes"] = "1" });
 Debug.Assert(oneMinuteWarn.Contains("1 Minute um"), "The German warning should say '1 Minute'");
 SettingsRepository.Set(SettingsRepository.KeyMsgRemoteLock, "Abendessen!");
-var keptKeys = SettingsRepository.ApplyLanguagePreset("id");
-Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyLanguagePreset) == "id", "The preset should be id after the switch");
+var keptKeys = SettingsRepository.ApplyLanguagePreset("en");
+Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyLanguagePreset) == "en", "The preset should be en after the switch");
 Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyMsgRemoteLock) == "Abendessen!", "An edited text should survive a preset switch");
 Debug.Assert(keptKeys.Contains(SettingsRepository.KeyMsgRemoteLock), "The switch should report the kept key");
-Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyMsgLimitReached) == MessageCatalog.Defaults("id")[ChildMessageKeys.LimitReached], "An unedited text should get the Indonesian default");
+Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyMsgLimitReached) == MessageCatalog.Defaults("en")[ChildMessageKeys.LimitReached], "An unedited text should get the English default");
 SettingsRepository.Set(SettingsRepository.KeyMsgBonusGranted, "");
 var bonusText = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string> { ["minutes"] = "15" });
-Debug.Assert(bonusText == MessageCatalog.Defaults("id").Format(ChildMessageKeys.BonusGranted, ("minutes", 15)), "An empty text should give the default of the current preset");
+Debug.Assert(bonusText == MessageCatalog.Defaults("en").Format(ChildMessageKeys.BonusGranted, ("minutes", 15)), "An empty text should give the default of the current preset");
 Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyMsgRemoteLock) == "Abendessen!", "An empty text should not change another key");
 // An update keeps the preset; an earlier "en" default gets the word forms.
 SettingsRepository.ApplyLanguagePreset("en");
@@ -497,10 +493,20 @@ DatabaseManager.Initialize();
 Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyLanguagePreset) == "en", "Initialize should keep the stored preset");
 Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyMsgLimitWarn) == MessageCatalog.Defaults("en")[ChildMessageKeys.LimitWarn], "Initialize should replace an earlier default text");
 Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyMsgRemoteLock) == "Abendessen!", "Initialize should keep an edited text");
+// remove-indonesian-texts: an install with the removed preset "id" switches to "de" at the start. The earlier
+// Indonesian default text gets the German default; the edited text stays.
+SettingsRepository.Set(SettingsRepository.KeyLanguagePreset, "id");
+SettingsRepository.Set(SettingsRepository.KeyMsgLimitReached, "Batas waktu layar harian Anda telah habis. Sesi Anda akan ditutup sekarang.");
+SettingsRepository.Set(SettingsRepository.KeyPromptResponsePresets, "Sebentar lagi selesai game\r\nSedang tugas sekolah\r\nOke, segera logout\r\nTanggung, minta waktu 5 menit lagi");
+DatabaseManager.Initialize();
+Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyLanguagePreset) == "de", "Initialize should change the preset id to de");
+Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyMsgLimitReached) == MessageCatalog.Defaults("de")[ChildMessageKeys.LimitReached], "Initialize should replace the Indonesian default with the German default");
+Debug.Assert(SettingsRepository.GetPromptResponsePresets().Any(p => p.Contains("Hausaufgaben", StringComparison.Ordinal)), "Initialize should replace the Indonesian prompt reasons");
+Debug.Assert(SettingsRepository.Get(SettingsRepository.KeyMsgRemoteLock) == "Abendessen!", "Initialize should keep an edited text of an id install");
 SettingsRepository.ApplyLanguagePreset("de");
 Console.WriteLine("✅ Language Preset Verification Passed.");
 
-var promptId1 = SessionPromptRepository.Create(testSid, "TestBrother", "Mau makan siang?", "URGENT", 1, "Sekarang|Nanti 10m");
+var promptId1 = SessionPromptRepository.Create(testSid, "TestBrother", "Essen ist fertig. Kommst du?", "URGENT", 1, "Ich komme|Gleich 10m");
 Debug.Assert(promptId1 > 0, "Created prompt ID should be > 0");
 
 var activePrompt = SessionPromptRepository.GetActivePrompt("TestBrother");
@@ -508,17 +514,17 @@ Debug.Assert(activePrompt != null, "Active prompt should be found");
 Debug.Assert(activePrompt!.Id == promptId1, "Active prompt ID should match");
 Debug.Assert(activePrompt.Urgency == "URGENT", "Urgency should be URGENT");
 Debug.Assert(activePrompt.TargetDisplay == 1, "Target display should be 1");
-Debug.Assert(activePrompt.CustomOptions == "Sekarang|Nanti 10m", "Custom options should match");
+Debug.Assert(activePrompt.CustomOptions == "Ich komme|Gleich 10m", "Custom options should match");
 Debug.Assert(activePrompt.Status == "PENDING", "Status should be PENDING");
 
-var resolvedSuccess = SessionPromptRepository.ResolvePrompt(promptId1, "NO", "Nanti 10m", 14);
+var resolvedSuccess = SessionPromptRepository.ResolvePrompt(promptId1, "NO", "Gleich 10m", 14);
 Debug.Assert(resolvedSuccess, "Prompt resolution should succeed");
 
 var promptAfterResolve = SessionPromptRepository.GetById(promptId1);
 Debug.Assert(promptAfterResolve != null, "Prompt should exist");
 Debug.Assert(promptAfterResolve!.Status == "ANSWERED", "Status should be ANSWERED");
 Debug.Assert(promptAfterResolve.Response == "NO", "Response should be NO");
-Debug.Assert(promptAfterResolve.ResponseReason == "Nanti 10m", "Response reason should match");
+Debug.Assert(promptAfterResolve.ResponseReason == "Gleich 10m", "Response reason should match");
 Debug.Assert(promptAfterResolve.TurnaroundSeconds == 14, "Turnaround seconds should be 14");
 Debug.Assert(promptAfterResolve.AnsweredAt != null, "AnsweredAt should not be null");
 
@@ -526,7 +532,7 @@ Debug.Assert(promptAfterResolve.AnsweredAt != null, "AnsweredAt should not be nu
 Debug.Assert(SessionPromptRepository.GetActivePrompt("TestBrother") == null, "Active prompt should be null after resolve");
 
 // Test timeout resolution
-var promptId2 = SessionPromptRepository.Create(testSid, "TestBrother", "Sudah selesai tugas?", "NORMAL", -1);
+var promptId2 = SessionPromptRepository.Create(testSid, "TestBrother", "Bist du mit den Hausaufgaben fertig?", "NORMAL", -1);
 var activePrompt2 = SessionPromptRepository.GetActivePrompt("TestBrother");
 Debug.Assert(activePrompt2 != null && activePrompt2.Id == promptId2, "Second prompt should be active");
 SessionPromptRepository.ResolvePrompt(promptId2, "TIMEOUT", null, 120);

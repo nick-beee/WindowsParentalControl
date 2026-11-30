@@ -23,10 +23,10 @@ public class MessageCatalogTests
     }
 
     [Fact]
-    public void IndonesianWarningHasOneWordForm()
+    public void TheRemovedIndonesianPresetGivesGerman()
     {
-        Assert.Contains("1 menit", LimitWarn("id", 1));
-        Assert.Contains("5 menit", LimitWarn("id", 5));
+        Assert.Equal(LimitWarn("de", 1), LimitWarn("id", 1));
+        Assert.Contains("1 Minute ", LimitWarn("id", 1));
     }
 
     [Theory]
@@ -59,7 +59,7 @@ public class MessageCatalogTests
     [Fact]
     public void BlockedProgramMessageHasOnlyTheNamePlaceholderInEachPreset()
     {
-        foreach (var preset in new[] { "de", "en", "id" })
+        foreach (var preset in LanguagePreset.All)
         {
             var text = MessageCatalog.Defaults(preset).Format(ChildMessageKeys.ProgramBlocked, ("name", "brave"));
             Assert.StartsWith("brave ", text);

@@ -5,6 +5,7 @@ using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
 using ParentalControl.Domain.DataFolder;
+using ParentalControl.Domain.Messages;
 
 namespace ParentalControl.Service;
 
@@ -266,10 +267,10 @@ public sealed class UsageMonitorWorker : BackgroundService
                         var payload = new
                         {
                             chat_id = chatId,
-                            text = $"⚠️ *PERINGATAN KEAMANAN: Jam Sistem Dimanipulasi*\n"
-                                 + $"Komputer: `{Environment.MachineName}`\n"
-                                 + $"Pergeseran Waktu: {wallDeltaSec - monotonicDeltaSec:F0} detik.\n"
-                                 + $"Pengawasan kuota dan jam malam tetap aktif.",
+                            text = $"⚠️ *SICHERHEITSWARNUNG: Die Systemuhr wurde verstellt*\n"
+                                 + $"Computer: `{ParentTelegramTexts.Escape(Environment.MachineName)}`\n"
+                                 + $"Verschiebung: {wallDeltaSec - monotonicDeltaSec:F0} Sekunden.\n"
+                                 + $"Die Bildschirmzeit und die Computerzeit gelten weiter.",
                             parse_mode = "Markdown"
                         };
                         var json = System.Text.Json.JsonSerializer.Serialize(payload);

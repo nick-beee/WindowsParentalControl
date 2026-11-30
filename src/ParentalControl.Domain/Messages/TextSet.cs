@@ -25,22 +25,19 @@ public sealed class TextSet
 /// <summary>Builds the text sets of a catalog from rows with one text per preset.</summary>
 internal static class TextCatalog
 {
-    public static IReadOnlyDictionary<string, TextSet> Build(IEnumerable<(string Key, string De, string En, string Id)> rows)
+    public static IReadOnlyDictionary<string, TextSet> Build(IEnumerable<(string Key, string De, string En)> rows)
     {
         var de = new Dictionary<string, string>(StringComparer.Ordinal);
         var en = new Dictionary<string, string>(StringComparer.Ordinal);
-        var id = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
             de.Add(row.Key, row.De);
             en.Add(row.Key, row.En);
-            id.Add(row.Key, row.Id);
         }
         return new Dictionary<string, TextSet>(StringComparer.Ordinal)
         {
             [LanguagePreset.De] = new TextSet(LanguagePreset.De, de),
             [LanguagePreset.En] = new TextSet(LanguagePreset.En, en),
-            [LanguagePreset.Id] = new TextSet(LanguagePreset.Id, id),
         };
     }
 

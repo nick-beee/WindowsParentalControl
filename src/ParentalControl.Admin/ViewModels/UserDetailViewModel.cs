@@ -14,13 +14,13 @@ public partial class DayScheduleRow : ObservableObject
     public DayOfWeek DayOfWeek { get; set; }
     public string DayName => DayOfWeek switch
     {
-        DayOfWeek.Monday => "Senin (Monday)",
-        DayOfWeek.Tuesday => "Selasa (Tuesday)",
-        DayOfWeek.Wednesday => "Rabu (Wednesday)",
-        DayOfWeek.Thursday => "Kamis (Thursday)",
-        DayOfWeek.Friday => "Jumat (Friday)",
-        DayOfWeek.Saturday => "Sabtu (Saturday)",
-        DayOfWeek.Sunday => "Minggu (Sunday)",
+        DayOfWeek.Monday => "Monday",
+        DayOfWeek.Tuesday => "Tuesday",
+        DayOfWeek.Wednesday => "Wednesday",
+        DayOfWeek.Thursday => "Thursday",
+        DayOfWeek.Friday => "Friday",
+        DayOfWeek.Saturday => "Saturday",
+        DayOfWeek.Sunday => "Sunday",
         _ => DayOfWeek.ToString()
     };
 
@@ -223,17 +223,17 @@ public partial class UserDetailViewModel : ObservableObject
             {
                 if (!TimeOnly.TryParse(row.ScheduleStart, out var start) || !TimeOnly.TryParse(row.ScheduleEnd, out var end))
                 {
-                    MessageBox.Show($"Format jam salah untuk {row.DayName}. Gunakan format HH:mm.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show($"Invalid time format for {row.DayName}. Use HH:mm.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 if (start >= end)
                 {
-                    MessageBox.Show($"Jam mulai harus lebih awal dari jam selesai untuk {row.DayName}.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show($"The start must be before the end for {row.DayName}.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 if (row.DailyMinutes < 1 || row.DailyMinutes > 1440)
                 {
-                    MessageBox.Show($"Menit penggunaan harus antara 1 dan 1440 untuk {row.DayName}.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show($"The minutes for {row.DayName} must be between 1 and 1440.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -254,7 +254,7 @@ public partial class UserDetailViewModel : ObservableObject
             }
         }
 
-        MessageBox.Show($"Jadwal 7 hari berhasil disimpan ({savedCustomCount} hari khusus, {7 - savedCustomCount} hari mengikuti aturan standar).", "Jadwal Disimpan", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show($"The 7-day schedule is saved ({savedCustomCount} custom days, {7 - savedCustomCount} days with the default rule).", "Schedule Saved", MessageBoxButton.OK, MessageBoxImage.Information);
         User.RefreshLimits();
     }
 
@@ -274,12 +274,12 @@ public partial class UserDetailViewModel : ObservableObject
         var date = DateOnly.FromDateTime(NewExceptionDate);
         if (!TimeOnly.TryParse(NewExceptionStart, out var start) || !TimeOnly.TryParse(NewExceptionEnd, out var end) || start >= end)
         {
-            MessageBox.Show("Jam batas tidak valid (Format HH:mm, jam mulai harus lebih awal dari jam selesai).", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("Invalid times (format HH:mm, the start must be before the end).", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (NewExceptionMinutes < 1 || NewExceptionMinutes > 1440)
         {
-            MessageBox.Show("Menit harian harus antara 1 dan 1440.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("Daily minutes must be between 1 and 1440.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -294,7 +294,7 @@ public partial class UserDetailViewModel : ObservableObject
         });
 
         LoadUpcomingExceptions();
-        MessageBox.Show($"Pengecualian khusus untuk tanggal {date:dd/MM/yyyy} berhasil disimpan.", "Berhasil", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show($"The exception for {date:yyyy-MM-dd} is saved.", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     [RelayCommand]
@@ -303,7 +303,7 @@ public partial class UserDetailViewModel : ObservableObject
         if (exc == null) return;
         if (!EnsurePolicyEditable())
             return;
-        var confirm = MessageBox.Show($"Hapus pengecualian tanggal {exc.ExceptionDate:dd/MM/yyyy}?", "Konfirmasi Hapus", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        var confirm = MessageBox.Show($"Delete the exception for {exc.ExceptionDate:yyyy-MM-dd}?", "Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (confirm == MessageBoxResult.Yes)
         {
             ScheduleExceptionRepository.Delete(exc.Id);

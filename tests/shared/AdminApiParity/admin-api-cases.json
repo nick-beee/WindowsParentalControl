@@ -15,7 +15,7 @@
         "days": [
           {
             "dayOfWeek": 1,
-            "dayName": "Monday",
+            "dayName": "Montag",
             "isCustom": false,
             "dailyMinutes": 120,
             "scheduleStart": "08:00",
@@ -171,7 +171,7 @@
         "days": [
           {
             "dayOfWeek": 1,
-            "dayName": "Monday",
+            "dayName": "Montag",
             "isCustom": false,
             "dailyMinutes": 120,
             "scheduleStart": "08:00",

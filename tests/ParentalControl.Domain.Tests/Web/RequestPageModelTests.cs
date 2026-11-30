@@ -121,8 +121,6 @@ public class RequestPageModelTests
         "Das Anfragefenster ist abgelaufen. Schließ es und öffne es wieder.")]
     [InlineData("en", "This page opens only from the request button of Parental Control.",
         "The request window has expired. Close it and open it again.")]
-    [InlineData("id", "Halaman ini hanya dapat dibuka dari tombol permintaan Parental Control.",
-        "Jendela permintaan sudah kedaluwarsa. Tutup lalu buka kembali.")]
     public void TheTextsWithoutARequestTokenFollowThePreset(string preset, string page, string api)
     {
         var texts = RequestPageTexts.For(preset);

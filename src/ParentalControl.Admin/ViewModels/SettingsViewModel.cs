@@ -121,7 +121,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly List<string> _parsedChangelog = new();
     // Customizable User Notification Messages
     [ObservableProperty]
-    private string _languagePreset = "id";
+    private string _languagePreset = "de";
 
     [ObservableProperty]
     private string _msgLimitWarn = string.Empty;
@@ -363,9 +363,6 @@ public partial class SettingsViewModel : ObservableObject
     private void ApplyPresetDe() => ApplyPreset("de", "German");
 
     [RelayCommand]
-    private void ApplyPresetId() => ApplyPreset("id", "Indonesian");
-
-    [RelayCommand]
     private void ApplyPresetEn() => ApplyPreset("en", "English");
 
     /// <summary>Applies a Language Preset. The texts that the parent edited stay; the status line names them.</summary>
@@ -535,7 +532,7 @@ public partial class SettingsViewModel : ObservableObject
             var payload = new
             {
                 chat_id = TelegramChatId.Trim(),
-                text = "🔔 *Parental Control Test Message*\nTelegram alerts are working properly on " + Environment.MachineName,
+                text = "🔔 *Parental Control: Testnachricht*\nDie Telegram-Nachrichten funktionieren auf " + Environment.MachineName + ".",
                 parse_mode = "Markdown"
             };
             var json = System.Text.Json.JsonSerializer.Serialize(payload);
@@ -642,13 +639,13 @@ public partial class SettingsViewModel : ObservableObject
     private async Task CheckForUpdatesAsync()
     {
         IsCheckingUpdate = true;
-        UpdateStatus = "Memeriksa pembaruan di GitHub Releases...";
+        UpdateStatus = "Checking GitHub Releases for updates...";
         try
         {
             var res = await UpdateService.CheckForUpdatesAsync();
             if (res.Error != null)
             {
-                UpdateStatus = $"Gagal memeriksa: {res.Error}";
+                UpdateStatus = $"Check failed: {res.Error}";
                 HasUpdate = false;
             }
             else if (res.HasUpdate)
@@ -659,17 +656,17 @@ public partial class SettingsViewModel : ObservableObject
                 ReleaseNotes = res.ReleaseNotes;
                 ProcessReleaseNotes(res.ReleaseNotes);
                 DownloadUrl = res.DownloadUrl;
-                UpdateStatus = $"Pembaruan baru v{res.LatestVersion} tersedia!";
+                UpdateStatus = $"Update v{res.LatestVersion} is available!";
             }
             else
             {
                 HasUpdate = false;
-                UpdateStatus = $"Aplikasi sudah menggunakan versi terbaru ({AppVersion.DisplayName}).";
+                UpdateStatus = $"You have the latest version ({AppVersion.DisplayName}).";
             }
         }
         catch (Exception ex)
         {
-            UpdateStatus = $"Kesalahan: {ex.Message}";
+            UpdateStatus = $"Error: {ex.Message}";
         }
         finally
         {
@@ -709,20 +706,20 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_parsedChangelog.Count == 0)
         {
-            DisplayedReleaseNotes = !string.IsNullOrWhiteSpace(ReleaseNotes) ? ReleaseNotes : "Perbaikan performa dan fitur baru.";
+            DisplayedReleaseNotes = !string.IsNullOrWhiteSpace(ReleaseNotes) ? ReleaseNotes : "Fixes and new features.";
             return;
         }
 
         if (IsChangelogExpanded || _parsedChangelog.Count <= 4)
         {
             DisplayedReleaseNotes = string.Join("\n", _parsedChangelog);
-            ChangelogToggleText = "Tampilkan lebih sedikit ▲";
+            ChangelogToggleText = "Show less ▲";
         }
         else
         {
             var preview = _parsedChangelog.Take(4);
-            DisplayedReleaseNotes = string.Join("\n", preview) + $"\n... (+{_parsedChangelog.Count - 4} perubahan lainnya)";
-            ChangelogToggleText = $"Lihat semua perubahan ({_parsedChangelog.Count}) ▼";
+            DisplayedReleaseNotes = string.Join("\n", preview) + $"\n... (+{_parsedChangelog.Count - 4} more changes)";
+            ChangelogToggleText = $"Show all changes ({_parsedChangelog.Count}) ▼";
         }
     }
 
@@ -738,13 +735,13 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(DownloadUrl))
         {
-            MessageBox.Show("URL installer tidak ditemukan pada rilis ini.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("This release has no installer URL.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         var confirm = MessageBox.Show(
-            $"Unduh file pembaruan v{LatestVersion} sekarang?\nSetelah unduhan selesai, Anda dapat membuka wizard installer untuk memasang pembaruan.",
-            "Unduh Pembaruan",
+            $"Download the update v{LatestVersion} now?\nAfter the download, you can open the setup wizard to install the update.",
+            "Download Update",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
 
@@ -753,13 +750,13 @@ public partial class SettingsViewModel : ObservableObject
         IsInstallingUpdate = true;
         IsProgressIndeterminate = true;
         DownloadProgress = 0;
-        UpdateStatus = "Menyiapkan koneksi unduhan...";
+        UpdateStatus = "Preparing the download...";
 
         var progress = new Progress<int>(pct =>
         {
             IsProgressIndeterminate = false;
             DownloadProgress = pct;
-            UpdateStatus = $"Mengunduh installer: {pct}%";
+            UpdateStatus = $"Downloading the installer: {pct}%";
         });
 
         try
@@ -770,15 +767,15 @@ public partial class SettingsViewModel : ObservableObject
             if (!success || string.IsNullOrWhiteSpace(installerPath))
             {
                 UpdateStatus = msg;
-                MessageBox.Show(msg, "Gagal Mengunduh", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(msg, "Download Failed", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
-            UpdateStatus = "Unduhan selesai! Menunggu konfirmasi pemasangan.";
+            UpdateStatus = "Download complete. Waiting for the install confirmation.";
 
             var installConfirm = MessageBox.Show(
-                $"Unduhan pembaruan v{LatestVersion} selesai!\n\nBuka installer sekarang untuk memulai proses pemasangan?\n\n(Aplikasi Admin ini akan ditutup agar pembaruan dapat dipasang dengan lancar, dan dapat dibuka kembali secara otomatis setelah instalasi selesai).",
-                "Pemasangan Pembaruan",
+                $"The download of update v{LatestVersion} is complete.\n\nOpen the installer now to start the installation?\n\n(This Admin app closes so that the update can install. It can open again after the installation.)",
+                "Install Update",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Information);
 
@@ -791,18 +788,18 @@ public partial class SettingsViewModel : ObservableObject
                 }
                 else
                 {
-                    MessageBox.Show(launchMsg, "Gagal Membuka Installer", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(launchMsg, "Installer Failed", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
             else
             {
-                UpdateStatus = $"File installer tersimpan di:\n{installerPath}\nAnda dapat menjalankannya kapan saja.";
+                UpdateStatus = $"The installer is saved at:\n{installerPath}\nYou can run it at any time.";
             }
         }
         catch (Exception ex)
         {
             IsInstallingUpdate = false;
-            UpdateStatus = $"Kesalahan unduh: {ex.Message}";
+            UpdateStatus = $"Download error: {ex.Message}";
         }
     }
 }
