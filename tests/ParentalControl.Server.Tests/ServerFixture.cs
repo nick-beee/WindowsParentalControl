@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
@@ -167,7 +168,10 @@ public sealed class ServerFixture : IAsyncDisposable
         File.WriteAllText(Path.Combine(spaDir, "assets", "index-abc.js"), "console.log('admin');");
     }
 
-    /// <summary>Sets the TCP peer address from <see cref="RemoteIpHeader"/>, before the server pipeline runs.</summary>
+    /// <summary>
+    /// Sets the TCP peer address from <see cref="RemoteIpHeader"/> and the raw request target, before the server pipeline
+    /// runs.
+    /// </summary>
     private sealed class TestRemoteAddressFilter : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
@@ -176,6 +180,10 @@ public sealed class ServerFixture : IAsyncDisposable
             {
                 if (IPAddress.TryParse(ctx.Request.Headers[RemoteIpHeader].ToString(), out var address))
                     ctx.Connection.RemoteIpAddress = address;
+                // Kestrel sets the raw request target; the TestServer does not. The device signature covers it (design D5).
+                var request = ctx.Features.Get<IHttpRequestFeature>()!;
+                if (string.IsNullOrEmpty(request.RawTarget))
+                    request.RawTarget = ctx.Request.PathBase.ToUriComponent() + ctx.Request.Path.ToUriComponent() + ctx.Request.QueryString.ToUriComponent();
                 await nextMiddleware();
             });
             next(app);
