@@ -90,9 +90,7 @@ public static class RevisionBuilder
         if (badKey is not null)
             throw new PolicyRefusedException($"The settings key '{badKey}' is not in the allowlist.");
 
-        // Above the applied revision that the PC reported too: after a restore of an older backup of /data, the PC
-        // would refuse each revision with a number that is not higher than its applied one.
-        var number = Math.Max(DeviceRepository.NewestRevision(db, deviceId), device.AppliedRevision ?? 0) + 1;
+        var number = checked(DeviceRepository.NewestRevision(db, deviceId) + 1);
         var document = PolicyJson.Serialize(new PolicyRevisionDocument(deviceId, number, nowUtc, content));
         var signature = key.Sign(document);
         db.Execute(

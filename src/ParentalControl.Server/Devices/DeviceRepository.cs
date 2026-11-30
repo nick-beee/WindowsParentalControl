@@ -85,6 +85,11 @@ public static class DeviceRepository
     public static long NewestRevision(DbSession db, string deviceId) =>
         db.ScalarLong("SELECT MAX(revision) FROM revisions WHERE device_id = $id", ("$id", deviceId)) ?? 0;
 
+    /// <summary>The time of the oldest stored revision above <paramref name="applied"/>, or null if the device has none.</summary>
+    public static DateTimeOffset? FirstRevisionAfter(DbSession db, string deviceId, long applied) =>
+        db.Scalar("SELECT MIN(created_at_utc) FROM revisions WHERE device_id = $id AND revision > $applied",
+            ("$id", deviceId), ("$applied", applied)) is string text ? DbSession.ParseTime(text) : null;
+
     public static List<DeviceUserRow> Users(DbSession db, string deviceId) => db.Query(
         "SELECT device_id, sid, username, is_restricted FROM device_users WHERE device_id = $id ORDER BY username, sid",
         r => new DeviceUserRow(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt64(3) != 0),

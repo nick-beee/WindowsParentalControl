@@ -8,7 +8,69 @@ namespace ParentalControl.Server.Devices;
 public sealed record UsageDayRow(string DeviceId, string Sid, DateOnly Date, int MinutesUsed, int BonusMinutes, string Summary,
     DateTimeOffset ReceivedUtc)
 {
-    public UsageDay Parse() => PolicyJson.Deserialize<UsageDay>(System.Text.Encoding.UTF8.GetBytes(Summary));
+    /// <summary>The stored summary, without null items (a row of an older server can have them).</summary>
+    public UsageDay Parse()
+    {
+        var day = PolicyJson.Deserialize<UsageDay>(System.Text.Encoding.UTF8.GetBytes(Summary));
+        return day with
+        {
+            CategoryUsage = day.CategoryUsage ?? new Dictionary<string, int>(),
+            AppActivity = (day.AppActivity ?? []).Where(a => a is not null && a.ProcessName is not null).ToList(),
+            BlockedStarts = (day.BlockedStarts ?? []).Where(b => b is not null && b.FileName is not null && b.ExePath is not null).ToList(),
+            GraceRequests = (day.GraceRequests ?? []).Where(g => g is not null).ToList(),
+        };
+    }
+}
+
+/// <summary>
+/// The check of a usage upload (design D14). The PC is authenticated, but its texts are untrusted and its lists must
+/// stay small: no null item, bounded string lengths, bounded list sizes. One bad value refuses the whole upload (400).
+/// </summary>
+public static class UsageUploadCheck
+{
+    public const int MaxDays = 400;
+    public const int MaxCategories = 32;
+    public const int MaxAppActivity = 5000;
+    public const int MaxBlockedStarts = 1000;
+    public const int MaxGraceRequests = 1000;
+    /// <summary>A process or file name: the longest file name of Windows.</summary>
+    public const int MaxNameLength = 260;
+    public const int MaxPathLength = 1024;
+    public const int MaxShortText = 64;
+
+    /// <summary>The reason why the upload is refused, or null if it is valid.</summary>
+    public static string? Error(UsageUpload upload)
+    {
+        if (upload.ControlTimeZone is { Length: > DeviceClock.MaxZoneIdLength })
+            return "The Control Time Zone ID is too long.";
+        if (upload.Days is null || upload.Days.Count > MaxDays)
+            return $"An upload has at most {MaxDays} day summaries.";
+        foreach (var day in upload.Days)
+        {
+            if (day is null || string.IsNullOrWhiteSpace(day.Sid) || day.Sid.Length > PairingService.MaxSidLength)
+                return "A day summary or its SID is not valid.";
+            if (day.MinutesUsed is < 0 or > 1440 || day.BonusMinutes is < 0 or > 100_000)
+                return "The minutes of a day summary are out of range.";
+            if (day.CategoryUsage is null || day.CategoryUsage.Count > MaxCategories
+                || day.CategoryUsage.Any(kv => kv.Key.Length > MaxShortText || kv.Value is < 0 or > 1440))
+                return "The Category Usage of a day summary is not valid.";
+            if (day.AppActivity is null || day.AppActivity.Count > MaxAppActivity
+                || day.AppActivity.Any(a => a is null || a.ProcessName is null || a.ProcessName.Length > MaxNameLength
+                                            || a.Hour is < 0 or > 23 || a.Minutes is < 0 or > 60))
+                return "The App Activity of a day summary is not valid.";
+            if (day.BlockedStarts is null || day.BlockedStarts.Count > MaxBlockedStarts
+                || day.BlockedStarts.Any(b => b is null || b.FileName is null || b.FileName.Length > MaxNameLength
+                                              || b.ExePath is null || b.ExePath.Length > MaxPathLength
+                                              || b.ClosedCount < 0 || b.SuspendedCount < 0))
+                return "The Blocked Starts of a day summary are not valid.";
+            if (day.GraceRequests is null || day.GraceRequests.Count > MaxGraceRequests
+                || day.GraceRequests.Any(g => g is null || g.Kind is null || g.Kind.Length > MaxShortText || g.Status is null
+                                              || g.Status.Length > MaxShortText || g.RequestedStart is { Length: > MaxShortText }
+                                              || g.RequestedEnd is { Length: > MaxShortText }))
+                return "The Grace Requests of a day summary are not valid.";
+        }
+        return null;
+    }
 }
 
 /// <summary>

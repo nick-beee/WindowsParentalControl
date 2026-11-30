@@ -37,10 +37,16 @@ public static class AdminDevicesApi
         groups.AdminDevice.MapGet("/usage", Usage);
     }
 
+    /// <summary>A PC that has not taken a revision this long after the server made it counts as behind.</summary>
+    public static readonly TimeSpan BehindAfter = TimeSpan.FromMinutes(2);
+
     /// <summary>One item of the device list.</summary>
-    private static object Item(DbSession db, DeviceRow device)
+    private static object Item(DbSession db, DeviceRow device, DateTimeOffset nowUtc)
     {
         var zone = DeviceClock.ZoneOf(device.ControlTimeZone);
+        // True if the applied revision that the PC reported is older than a revision of more than 2 minutes ago: the PC
+        // is offline, or it refused the revision (for example a block on a protected program of that PC).
+        var behindSince = device.IsRemoved ? null : DeviceRepository.FirstRevisionAfter(db, device.DeviceId, device.AppliedRevision ?? 0);
         return new
         {
             deviceId = device.DeviceId,
@@ -50,6 +56,7 @@ public static class AdminDevicesApi
             lastContact = device.LastContactUtc,
             appliedRevision = device.AppliedRevision,
             newestRevision = DeviceRepository.NewestRevision(db, device.DeviceId),
+            revisionBehind = behindSince is { } since && nowUtc - since > BehindAfter,
             removed = device.IsRemoved,
             removedAt = device.RemovedAtUtc,
             controlTimeZone = device.ControlTimeZone,
@@ -66,11 +73,11 @@ public static class AdminDevicesApi
         };
     }
 
-    private static IResult List(ServerDatabase database) =>
-        Results.Ok(new { devices = database.Read(db => DeviceRepository.All(db).Select(d => Item(db, d)).ToList()) });
+    private static IResult List(ServerDatabase database, TimeProvider time) =>
+        Results.Ok(new { devices = database.Read(db => DeviceRepository.All(db).Select(d => Item(db, d, time.GetUtcNow())).ToList()) });
 
-    private static IResult Get(string deviceId, ServerDatabase database) =>
-        database.Read(db => DeviceRepository.Get(db, deviceId) is { } device ? Results.Ok(Item(db, device)) : AdminPolicyApi.DeviceNotFound());
+    private static IResult Get(string deviceId, ServerDatabase database, TimeProvider time) =>
+        database.Read(db => DeviceRepository.Get(db, deviceId) is { } device ? Results.Ok(Item(db, device, time.GetUtcNow())) : AdminPolicyApi.DeviceNotFound());
 
     /// <summary>
     /// Removes the device: it gets 410 and no further revision, its waiting commands expire, and an open poll answers 410
@@ -229,7 +236,8 @@ public static class AdminDevicesApi
             var days = UsageRepository.Range(db, deviceId, from, to).Select(d =>
             {
                 users.TryGetValue(d.Sid, out var user);
-                using var summary = JsonDocument.Parse(d.Summary);
+                // The stored summary without null items, as the PC sent it otherwise.
+                using var summary = JsonDocument.Parse(PolicyJson.Serialize(d.Parse()));
                 return new
                 {
                     sid = d.Sid,

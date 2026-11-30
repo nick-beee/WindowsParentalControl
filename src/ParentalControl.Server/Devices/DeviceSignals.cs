@@ -10,7 +10,43 @@ namespace ParentalControl.Server.Devices;
 public sealed class DeviceSignals
 {
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _signals = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _polls = new(StringComparer.Ordinal);
     private int _waiting;
+
+    /// <summary>
+    /// Starts a poll of the device: the newest poll of a device wins. The token of the returned source is cancelled
+    /// when a newer poll of the same device starts, so an older poll (for example one that the PC gave up after a
+    /// network error) ends and cannot take commands that the PC then never receives. Call <see cref="EndPoll"/> at the end.
+    /// </summary>
+    public CancellationTokenSource BeginPoll(string deviceId)
+    {
+        var poll = new CancellationTokenSource();
+        CancellationTokenSource? older = null;
+        _polls.AddOrUpdate(deviceId, poll, (_, previous) =>
+        {
+            older = previous;
+            return poll;
+        });
+        if (older is not null && !ReferenceEquals(older, poll))
+        {
+            try
+            {
+                older.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The older poll ended in the meantime.
+            }
+        }
+        return poll;
+    }
+
+    /// <summary>Ends a poll of <see cref="BeginPoll"/>.</summary>
+    public void EndPoll(string deviceId, CancellationTokenSource poll)
+    {
+        _polls.TryRemove(new KeyValuePair<string, CancellationTokenSource>(deviceId, poll));
+        poll.Dispose();
+    }
 
     /// <summary>The number of polls that wait now. Tests use it to know when to move the fake clock.</summary>
     public int Waiting => Volatile.Read(ref _waiting);

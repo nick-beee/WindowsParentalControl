@@ -42,12 +42,15 @@ public static class ServerApp
         builder.Services.AddSingleton<PairingService>();
         builder.Services.AddSingleton<CommandService>();
         builder.Services.AddHostedService<CertificateRenewalService>();
+        builder.Services.AddHostedService<RetentionService>();
 
         builder.WebHost.ConfigureKestrel((_, kestrel) =>
         {
             var options = kestrel.ApplicationServices.GetRequiredService<ServerOptions>();
             var certificates = kestrel.ApplicationServices.GetRequiredService<TlsCertificateProvider>();
             kestrel.AddServerHeader = false;
+            // The largest body of the server: a usage upload or a Pairing (DeviceAuthFilter.MaxBodyBytes).
+            kestrel.Limits.MaxRequestBodySize = DeviceAuthFilter.MaxBodyBytes;
             kestrel.ListenAnyIP(options.HttpsPort, listen =>
                 listen.UseHttps(https => https.ServerCertificateSelector = (_, _) => certificates.Current));
             // Plain HTTP only for the trusted TLS proxy (design D15). Without it there is no HTTP port.

@@ -1,0 +1,31 @@
+<Project>
+  <!--
+    The npm build of the web admin (web/admin, ADR 0009) as one MSBuild project. The service and the Policy Server call
+    its target Build through AdminSpa.targets with the MSBuild task and the same global properties. MSBuild builds one
+    project instance only one time per build and lets each other caller wait for that result, so a parallel solution
+    build runs npm one time. Before, the server copied web/admin/dist while the npm build of the service emptied it
+    (MSB3030).
+    - "npm ci" runs only if node_modules is missing or older than package-lock.json.
+    - "npm run build" runs only if a page in dist is missing or older than a source file.
+    - -p:SkipAdminSpaBuild=true skips npm, for example when CI built the bundle in an earlier step.
+  -->
+  <PropertyGroup>
+    <AdminSpaDir>$(MSBuildThisFileDirectory)</AdminSpaDir>
+    <AdminSpaDist>$(AdminSpaDir)dist$([System.IO.Path]::DirectorySeparatorChar)</AdminSpaDist>
+    <AdminSpaRunNpm Condition="'$(SkipAdminSpaBuild)' != 'true'">true</AdminSpaRunNpm>
+  </PropertyGroup>
+  <ItemGroup>
+    <AdminSpaSource Include="$(AdminSpaDir)src/**/*" Exclude="$(AdminSpaDir)src/**/*.test.ts;$(AdminSpaDir)src/**/*.test.tsx;$(AdminSpaDir)src/test/**/*" />
+    <AdminSpaSource Include="$(AdminSpaDir)index.html;$(AdminSpaDir)request.html;$(AdminSpaDir)package.json;$(AdminSpaDir)package-lock.json;$(AdminSpaDir)vite.config.ts;$(AdminSpaDir)tsconfig.json" />
+  </ItemGroup>
+
+  <Target Name="NpmCi" Condition="'$(AdminSpaRunNpm)' == 'true'"
+          Inputs="$(AdminSpaDir)package-lock.json" Outputs="$(AdminSpaDir)node_modules/.package-lock.json">
+    <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(AdminSpaDir)" />
+  </Target>
+
+  <Target Name="Build" DependsOnTargets="NpmCi" Condition="'$(AdminSpaRunNpm)' == 'true'"
+          Inputs="@(AdminSpaSource)" Outputs="$(AdminSpaDist)index.html;$(AdminSpaDist)request.html">
+    <Exec Command="npm run build" WorkingDirectory="$(AdminSpaDir)" />
+  </Target>
+</Project>

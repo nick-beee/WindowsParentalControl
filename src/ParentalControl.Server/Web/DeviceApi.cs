@@ -66,18 +66,25 @@ public static class DeviceApi
 
     // ── POST /api/pair (not signed: the Pairing Code authorizes it) ──
 
-    private static async Task<IResult> PairAsync(HttpContext ctx, PairingService pairing)
+    private static async Task<IResult> PairAsync(HttpContext ctx, PairingService pairing, ILogger<PairingService> logger)
     {
-        if (ctx.Request.ContentLength > DeviceAuthFilter.MaxBodyBytes)
-            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
-        using var buffer = new MemoryStream();
-        await ctx.Request.Body.CopyToAsync(buffer, ctx.RequestAborted);
-        if (buffer.Length > DeviceAuthFilter.MaxBodyBytes)
-            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
-        if (!TryParse<PairRequest>(buffer.ToArray(), out var request, out var error))
+        var body = await DeviceAuthFilter.ReadLimitedBodyAsync(ctx);
+        if (body is null)
+            return Results.Json(new { error = "tooLarge", message = ServerTexts.DeviceBodyTooLarge }, statusCode: StatusCodes.Status413PayloadTooLarge);
+        if (!TryParse<PairRequest>(body, out var request, out var error))
             return Invalid(error);
 
-        var result = pairing.Pair(request, ServerAdminAccess.SourceOf(ctx.Connection.RemoteIpAddress));
+        PairResult result;
+        try
+        {
+            result = pairing.Pair(request, ServerAdminAccess.SourceOf(ctx.Connection.RemoteIpAddress));
+        }
+        catch (Exception ex) when (ex is NullReferenceException or ArgumentException or InvalidOperationException or FormatException)
+        {
+            // A value that the checks above missed: the request is not valid, and the transaction rolled back.
+            logger.LogWarning(ex, "Pairing request refused: a value is not valid");
+            return Invalid("A value of the request is not valid.");
+        }
         return result.Outcome switch
         {
             PairOutcome.Paired => Protocol(result.Response!),
@@ -93,40 +100,63 @@ public static class DeviceApi
         IHostApplicationLifetime lifetime)
     {
         var device = DeviceAuthFilter.Device(ctx);
-        if (!long.TryParse(ctx.Request.Query["after"].ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var after))
+        if (!long.TryParse(ctx.Request.Query["after"].ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var reported))
             return Invalid("The query 'after' must be the applied revision number.");
 
-        database.Write(db => DeviceRepository.SetAppliedRevision(db, device.DeviceId, after));
-        var deadline = time.GetUtcNow() + DeviceRoutes.PollHold;
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, lifetime.ApplicationStopping);
-        while (true)
+        // The PC names its applied revision. A value above the newest revision of the device is not possible for a
+        // PC of this server, so it is clamped: a stored value never makes the next revision number overflow.
+        var after = database.Write(db =>
         {
-            // Take the signal before the read: a change that commits after the read still ends the wait.
-            var signal = signals.Next(device.DeviceId);
-            var now = time.GetUtcNow();
-            var answer = database.Write(db =>
-            {
-                if (DeviceRepository.Get(db, device.DeviceId) is not { IsRemoved: false })
-                    return null;
-                return new PollResponse(RevisionBuilder.NewestAfter(db, device.DeviceId, after),
-                    CommandService.TakeWaiting(db, device.DeviceId, now));
-            });
-            if (answer is null)
-                return Results.Json(new { error = "removed", message = ServerTexts.DeviceRemoved }, statusCode: DeviceRoutes.RemovedStatus);
-            if (answer.Revision is not null || answer.Commands.Count > 0)
-                return Protocol(answer);
+            var clamped = Math.Clamp(reported, 0, DeviceRepository.NewestRevision(db, device.DeviceId));
+            DeviceRepository.SetAppliedRevision(db, device.DeviceId, clamped);
+            return clamped;
+        });
 
-            var remaining = deadline - time.GetUtcNow();
-            if (remaining <= TimeSpan.Zero)
-                return Results.StatusCode(DeviceRoutes.NothingNewStatus);
-            try
+        var deadline = time.GetUtcNow() + DeviceRoutes.PollHold;
+        var poll = signals.BeginPoll(device.DeviceId);
+        try
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, lifetime.ApplicationStopping, poll.Token);
+            while (true)
             {
-                await signals.WaitAsync(signal, remaining, time, stop.Token);
+                // Take the signal before the read: a change that commits after the read still ends the wait.
+                var signal = signals.Next(device.DeviceId);
+                var now = time.GetUtcNow();
+                var holdEnded = now >= deadline;
+                if (stop.IsCancellationRequested)
+                    return Results.StatusCode(DeviceRoutes.NothingNewStatus);
+                var answer = database.Write(db =>
+                {
+                    if (DeviceRepository.Get(db, device.DeviceId) is not { IsRemoved: false })
+                        return null;
+                    var revision = RevisionBuilder.NewestAfter(db, device.DeviceId, after);
+                    var again = CommandService.Redeliverable(db, device.DeviceId, now);
+                    // Only a revision or a new command ends the hold early. The commands without a result go with
+                    // each answer, also at the end of the hold, so they are sent again at most once per hold.
+                    if (revision is null && !CommandService.HasWaiting(db, device.DeviceId, now) && !(holdEnded && again.Count > 0))
+                        return new PollResponse(null, []);
+                    return new PollResponse(revision, again.Concat(CommandService.TakeWaiting(db, device.DeviceId, now)).ToList());
+                });
+                if (answer is null)
+                    return Results.Json(new { error = "removed", message = ServerTexts.DeviceRemoved }, statusCode: DeviceRoutes.RemovedStatus);
+                if (answer.Revision is not null || answer.Commands.Count > 0)
+                    return Protocol(answer);
+                if (holdEnded)
+                    return Results.StatusCode(DeviceRoutes.NothingNewStatus);
+
+                try
+                {
+                    await signals.WaitAsync(signal, deadline - now, time, stop.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return Results.StatusCode(DeviceRoutes.NothingNewStatus);
+                }
             }
-            catch (OperationCanceledException)
-            {
-                return Results.StatusCode(DeviceRoutes.NothingNewStatus);
-            }
+        }
+        finally
+        {
+            signals.EndPoll(device.DeviceId, poll);
         }
     }
 
@@ -137,12 +167,8 @@ public static class DeviceApi
         var device = DeviceAuthFilter.Device(ctx);
         if (!TryParse<UsageUpload>(DeviceAuthFilter.Body(ctx), out var upload, out var error))
             return Invalid(error);
-        if (upload.Days is null || upload.Days.Any(d => d is null || string.IsNullOrWhiteSpace(d.Sid) || d.Sid.Length > PairingService.MaxSidLength
-                                                        || d.CategoryUsage is null || d.AppActivity is null || d.BlockedStarts is null
-                                                        || d.GraceRequests is null))
-            return Invalid("A day summary is not valid.");
-        if (upload.ControlTimeZone is { Length: > DeviceClock.MaxZoneIdLength })
-            return Invalid("The Control Time Zone ID is too long.");
+        if (UsageUploadCheck.Error(upload) is { } invalid)
+            return Invalid(invalid);
 
         var now = time.GetUtcNow();
         var confirmed = database.Write(db =>
@@ -150,7 +176,6 @@ public static class DeviceApi
             DeviceRepository.SetControlTimeZone(db, device.DeviceId, upload.ControlTimeZone);
             foreach (var day in upload.Days)
                 UsageRepository.Replace(db, device.DeviceId, day, now);
-            AuditLog.Write(db, now, "device:" + device.DeviceId, "usage.upload", device.DeviceId, $"{upload.Days.Count} days");
             // The latest day of this upload: the PC sends each day from its confirmed day on, so each earlier day is
             // stored. An empty upload confirms today in the Control Time Zone.
             return upload.Days.Count > 0

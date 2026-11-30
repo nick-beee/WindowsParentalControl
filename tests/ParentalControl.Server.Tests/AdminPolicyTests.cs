@@ -39,21 +39,6 @@ public class AdminPolicyTests
     }
 
     [Fact]
-    public async Task A_new_revision_is_above_the_applied_revision_that_the_PC_reported()
-    {
-        await using var server = await ServerFixture.StartAsync();
-        using var admin = await AdminSide.SignInAsync(server);
-        using var pc = await AdminSide.PairAsync(server, admin);
-        // A restore of an older backup of /data: the PC applied revision 10, the server has only revision 1.
-        server.Database.Write(db => db.Execute("UPDATE devices SET applied_revision = 10 WHERE device_id = $id", ("$id", pc.DeviceId)));
-
-        await admin.PutAsync(AdminSide.DevicePath(pc, "/categories"), ServerFixture.Json(new { category = "Games", weekdayMinutes = 70, weekendMinutes = 70 }));
-
-        Assert.Equal(11, AdminSide.NewestRevision(server, pc));
-        Assert.True(pc.Check(server.Database.Read(db => ParentalControl.Server.Policy.RevisionBuilder.NewestAfter(db, pc.DeviceId, 10))!, 10).IsValid);
-    }
-
-    [Fact]
     public async Task An_invalid_limit_is_refused_and_the_old_limit_stays()
     {
         await using var server = await ServerFixture.StartAsync();

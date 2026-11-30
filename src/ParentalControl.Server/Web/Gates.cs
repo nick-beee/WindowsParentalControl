@@ -167,7 +167,7 @@ public sealed class DeviceAuthFilter : IEndpointFilter
         if (device.IsRemoved)
             return Results.Json(new { error = "removed", message = ServerTexts.DeviceRemoved }, statusCode: DeviceRoutes.RemovedStatus);
 
-        var body = await ReadBodyAsync(ctx.Request, ctx.RequestAborted);
+        var body = await ReadLimitedBodyAsync(ctx);
         if (body is null)
             return Results.Json(new { error = "tooLarge", message = ServerTexts.DeviceBodyTooLarge }, statusCode: StatusCodes.Status413PayloadTooLarge);
 
@@ -201,7 +201,28 @@ public sealed class DeviceAuthFilter : IEndpointFilter
             Results.Json(new { error, message }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
-    /// <summary>Reads the whole body, or returns null if it is larger than <see cref="MaxBodyBytes"/>.</summary>
+    /// <summary>
+    /// Reads the body with the limit <see cref="MaxBodyBytes"/>: the limit of the host for this request (Kestrel) and
+    /// the count of the read. Returns null for a larger body.
+    /// </summary>
+    public static async Task<byte[]?> ReadLimitedBodyAsync(HttpContext ctx)
+    {
+        if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+            limit.MaxRequestBodySize = MaxBodyBytes;
+        try
+        {
+            return await ReadBodyAsync(ctx.Request, ctx.RequestAborted);
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Reads the whole body in chunks, or returns null as soon as it is larger than <see cref="MaxBodyBytes"/>. So a
+    /// chunked body without a length never fills the memory.
+    /// </summary>
     private static async Task<byte[]?> ReadBodyAsync(HttpRequest request, CancellationToken cancellationToken)
     {
         if (request.ContentLength > MaxBodyBytes)

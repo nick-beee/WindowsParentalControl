@@ -149,6 +149,8 @@ public class PairingTests
         Assert.Equal(Json(sent.AppRules), Json(received.AppRules));
         Assert.Equal(sent.Settings.OrderBy(kv => kv.Key), received.Settings.OrderBy(kv => kv.Key));
         Assert.Empty(received.BonusGrants);
+        // The confirmation of the Admin app (design D7, step 4) finds no difference.
+        Assert.Null(PolicyContentComparer.FirstDifference(sent, received));
         // The PC applies only a policy that passes its own value check.
         Assert.True(PolicyContentValidator.Validate(received, null).IsValid);
     }

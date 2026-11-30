@@ -185,7 +185,7 @@ public sealed class PairingService(ServerDatabase database, PolicyService policy
 
     private static string? ShapeError(PairRequest request)
     {
-        if (request.Users is null || request.Policy is null || request.Users.Any(u => u is null))
+        if (request is null || request.Users is null || request.Policy is null || request.Users.Any(u => u is null))
             return "The users or the policy are missing.";
         var name = request.MachineName?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > MaxMachineNameLength)
@@ -197,16 +197,21 @@ public sealed class PairingService(ServerDatabase database, PolicyService policy
         if (request.Users.Any(u => string.IsNullOrWhiteSpace(u.Sid) || u.Sid.Length > MaxSidLength || u.DisplayName is null
                                    || u.DisplayName.Length > MaxUserNameLength))
             return "A user has no SID or a name that is too long.";
-        if (request.Policy.Users.Any(u => u is null || u.Sid.Length > MaxSidLength || u.DisplayName is null || u.DisplayName.Length > MaxUserNameLength
-                                          || u.ScheduleDays is null || u.ScheduleExceptions is null))
-            return "A user of the policy is not valid.";
+        // The JSON parse refuses a null property, but not a null item in a list (as PolicyRevisionCheck.StructuralError).
+        if (request.Policy.Users is null
+            || request.Policy.Users.Any(u => u is null || string.IsNullOrWhiteSpace(u.Sid) || u.Sid.Length > MaxSidLength
+                                             || u.DisplayName is null || u.DisplayName.Length > MaxUserNameLength
+                                             || u.ScheduleDays is null || u.ScheduleExceptions is null
+                                             || u.ScheduleDays.Any(d => d is null) || u.ScheduleExceptions.Any(e => e is null)))
+            return "A user of the policy, a day schedule or a schedule exception is not valid.";
         if (request.Policy.Settings is null || request.Policy.Settings.Any(kv => kv.Value is null))
             return "The settings are not valid.";
         if (request.Policy.Settings.Keys.FirstOrDefault(k => !PolicySettings.IsAllowed(k)) is { } key)
             return $"The settings key '{key}' is not in the allowlist.";
         if (request.Policy.AppCategories is null || request.Policy.AppRules is null || request.Policy.BonusGrants is null
-            || request.Policy.AppCategories.Any(c => c is null) || request.Policy.AppRules.Any(r => r is null))
-            return "The App Categories or the App Rules are not valid.";
+            || request.Policy.AppCategories.Any(c => c is null) || request.Policy.AppRules.Any(r => r is null)
+            || request.Policy.BonusGrants.Any(g => g is null))
+            return "The App Categories, the App Rules or the Bonus Grants are not valid.";
         return null;
     }
 

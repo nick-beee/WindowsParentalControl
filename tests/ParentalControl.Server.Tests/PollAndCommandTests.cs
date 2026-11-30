@@ -196,6 +196,120 @@ public class PollAndCommandTests
         Assert.Equal("waiting", await StateAsync(admin, pc, id));
     }
 
+    [Fact]
+    public async Task The_newest_poll_of_a_device_wins_and_an_older_poll_ends_without_commands()
+    {
+        await using var server = await ServerFixture.StartAsync();
+        using var admin = await AdminSide.SignInAsync(server);
+        using var pc = await AdminSide.PairAsync(server, admin);
+        var kid = await AdminSide.UserIdAsync(admin, pc);
+
+        var stale = pc.PollAsync(1);
+        await FakePc.WaitForHoldAsync(server);
+        var fresh = pc.PollAsync(1);
+        Assert.Equal(HttpStatusCode.NoContent, (await stale.WaitAsync(TimeSpan.FromSeconds(3))).StatusCode);
+        await FakePc.WaitForHoldAsync(server);
+
+        await admin.PostAsync(AdminSide.DevicePath(pc, "/commands"), ServerFixture.Json(new { kind = "sign_out", userId = kid }));
+        var answer = await FakePc.ReadPollAsync(await fresh.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Single(answer.Commands);
+    }
+
+    [Fact]
+    public async Task A_delivered_command_without_a_result_goes_again_with_the_end_of_the_next_hold_only()
+    {
+        await using var server = await ServerFixture.StartAsync();
+        using var admin = await AdminSide.SignInAsync(server);
+        using var pc = await AdminSide.PairAsync(server, admin);
+        var kid = await AdminSide.UserIdAsync(admin, pc);
+        var send = await admin.PostAsync(AdminSide.DevicePath(pc, "/commands"), ServerFixture.Json(new { kind = "lock", userId = kid, seconds = 10 }));
+        var id = (await ServerFixture.ReadJsonAsync(send)).GetProperty("commandId").GetString()!;
+
+        // The first answer carries the command; the PC "loses" it.
+        Assert.Single((await FakePc.ReadPollAsync(await pc.PollAsync(1))).Commands);
+
+        // The next poll is held: the delivered command alone does not answer at once (no hot loop).
+        var again = pc.PollAsync(1);
+        await FakePc.WaitForHoldAsync(server);
+        Assert.False(again.IsCompleted);
+        server.Time.Advance(DeviceRoutes.PollHold);
+        var answer = await FakePc.ReadPollAsync(await again.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(id, PolicyJson.Deserialize<ServerCommandDocument>(Assert.Single(answer.Commands).Document).CommandId);
+
+        // With a result it is not sent again.
+        await pc.PostAsync(DeviceRoutes.CommandResult(id), new ServerCommandResult(ServerCommandResult.Done));
+        var done = pc.PollAsync(1);
+        await FakePc.WaitForHoldAsync(server);
+        server.Time.Advance(DeviceRoutes.PollHold);
+        Assert.Equal(HttpStatusCode.NoContent, (await done.WaitAsync(TimeSpan.FromSeconds(5))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_delivered_command_goes_again_with_a_new_revision()
+    {
+        await using var server = await ServerFixture.StartAsync();
+        using var admin = await AdminSide.SignInAsync(server);
+        using var pc = await AdminSide.PairAsync(server, admin);
+        var kid = await AdminSide.UserIdAsync(admin, pc);
+        await admin.PostAsync(AdminSide.DevicePath(pc, "/commands"), ServerFixture.Json(new { kind = "sign_out", userId = kid }));
+        Assert.Single((await FakePc.ReadPollAsync(await pc.PollAsync(1))).Commands);
+
+        var poll = pc.PollAsync(1);
+        await FakePc.WaitForHoldAsync(server);
+        await admin.PostAsync(AdminSide.DevicePath(pc, "/grant"), ServerFixture.Json(new { userId = kid, minutes = 10 }));
+        var answer = await FakePc.ReadPollAsync(await poll.WaitAsync(TimeSpan.FromSeconds(3)));
+
+        Assert.NotNull(answer.Revision);
+        Assert.Single(answer.Commands);
+    }
+
+    [Fact]
+    public async Task The_device_list_shows_a_PC_that_did_not_take_a_revision_for_2_minutes()
+    {
+        await using var server = await ServerFixture.StartAsync();
+        using var admin = await AdminSide.SignInAsync(server);
+        using var pc = await AdminSide.PairAsync(server, admin);
+        async Task<bool> Behind() => (await AdminSide.GetJsonAsync(admin, AdminSide.DevicePath(pc))).GetProperty("revisionBehind").GetBoolean();
+
+        Assert.False(await Behind());
+        server.Time.Advance(TimeSpan.FromMinutes(3));
+        Assert.True(await Behind());
+
+        // The PC takes revision 1; then it refuses revision 2 and keeps naming 1.
+        await FinishedPollAsync(server, pc, 1);
+        Assert.False(await Behind());
+        await admin.PutAsync(AdminSide.DevicePath(pc, "/categories"), ServerFixture.Json(new { category = "Video", weekdayMinutes = 20, weekendMinutes = 20 }));
+        await FakePc.ReadPollAsync(await pc.PollAsync(1));
+        Assert.False(await Behind());
+        server.Time.Advance(TimeSpan.FromMinutes(3));
+        await FakePc.ReadPollAsync(await pc.PollAsync(1));
+        Assert.True(await Behind());
+    }
+
+    [Fact]
+    public async Task An_applied_revision_above_the_newest_is_clamped()
+    {
+        await using var server = await ServerFixture.StartAsync();
+        using var admin = await AdminSide.SignInAsync(server);
+        using var pc = await AdminSide.PairAsync(server, admin);
+
+        await FinishedPollAsync(server, pc, long.MaxValue);
+        Assert.Equal(1, (await AdminSide.GetJsonAsync(admin, AdminSide.DevicePath(pc))).GetProperty("appliedRevision").GetInt64());
+
+        var change = await admin.PutAsync(AdminSide.DevicePath(pc, "/categories"), ServerFixture.Json(new { category = "Video", weekdayMinutes = 20, weekendMinutes = 20 }));
+        Assert.Equal(HttpStatusCode.OK, change.StatusCode);
+        Assert.Equal(2, AdminSide.NewestDocument(server, pc).Revision);
+    }
+
+    /// <summary>A poll without news, to its 204 at the end of the hold.</summary>
+    private static async Task FinishedPollAsync(ServerFixture server, FakePc pc, long after)
+    {
+        var poll = pc.PollAsync(after);
+        await FakePc.WaitForHoldAsync(server);
+        server.Time.Advance(DeviceRoutes.PollHold);
+        Assert.Equal(HttpStatusCode.NoContent, (await poll.WaitAsync(TimeSpan.FromSeconds(5))).StatusCode);
+    }
+
     private static async Task<System.Text.Json.JsonElement> CommandAsync(HttpClient admin, FakePc pc, string id)
     {
         var list = await AdminSide.GetJsonAsync(admin, AdminSide.DevicePath(pc, "/commands"));

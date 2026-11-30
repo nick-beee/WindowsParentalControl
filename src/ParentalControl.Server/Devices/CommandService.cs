@@ -87,8 +87,8 @@ public sealed class CommandService(ServerDatabase database, ServerSigningKey key
 
     /// <summary>
     /// Takes the waiting commands of the device that are not expired, in the order of their send, and marks them as
-    /// delivered. Only waiting commands: a delivered command is not sent again, so a poll does not answer at once in a
-    /// loop. The PC records each id before it runs the command, so a second delivery would not run it again anyway.
+    /// delivered. Only these make a held poll answer at once; see <see cref="Redeliverable"/> for the commands that a
+    /// poll answer carries again.
     /// </summary>
     public static List<SignedDocument> TakeWaiting(DbSession db, string deviceId, DateTimeOffset nowUtc)
     {
@@ -107,6 +107,22 @@ public sealed class CommandService(ServerDatabase database, ServerSigningKey key
         }
         return rows.Select(r => r.Doc).ToList();
     }
+
+    /// <summary>
+    /// The commands of the device that a poll answer carried, that have no result yet and are not expired. A poll answer
+    /// carries them again, because the answer that carried them can be lost (a network error, a poll that the PC gave
+    /// up). This is safe: the PC records each id before it runs the command and refuses a second delivery. Such
+    /// commands alone never make a held poll answer at once; they go with a revision, a new command, or the end of
+    /// the hold.
+    /// </summary>
+    public static List<SignedDocument> Redeliverable(DbSession db, string deviceId, DateTimeOffset nowUtc) => db.Query(
+        """
+        SELECT document, signature FROM commands
+        WHERE device_id = $device AND state = 'delivered' AND result IS NULL AND not_after_utc >= $now
+        ORDER BY created_at_utc, command_id
+        """,
+        r => new SignedDocument((byte[])r[0], (byte[])r[1]),
+        ("$device", deviceId), ("$now", DbSession.Time(nowUtc)));
 
     /// <summary>Stores the result of the PC for its own command.</summary>
     public CommandResultOutcome StoreResult(string deviceId, string commandId, ServerCommandResult result)
