@@ -52,18 +52,20 @@ public class BreakTelegramTests
     {
         var zone = TimeZoneInfo.Utc;
         var running = new BreakStatus(3, "Kid", BreakRule.Default, 45, Start, Start.AddMinutes(10));
-        Assert.Equal("• Kid: break until 15:10", BreakTelegramTexts.Line(running, "Kid", Start.AddMinutes(1), zone, "en"));
-        Assert.Equal("• Kid: istirahat sampai pukul 15:10", BreakTelegramTexts.Line(running, "Kid", Start.AddMinutes(1), zone, "id"));
+        Assert.Equal("• Kid: Pause bis 15:10 Uhr", BreakTelegramTexts.Line(running, "Kid", Start.AddMinutes(1), zone));
 
         var counting = new BreakStatus(3, "Kid", BreakRule.Default, 33, null, null);
-        Assert.Equal("• Kid: break in 12 minutes (33 of 45 minutes of use)", BreakTelegramTexts.Line(counting, "Kid", Start, zone, "en"));
+        Assert.Equal("• Kid: Pause in 12 Minuten (33 von 45 Minuten Nutzung)", BreakTelegramTexts.Line(counting, "Kid", Start, zone));
+
+        var oneLeft = counting with { ContinuousUseMinutes = 44 };
+        Assert.Equal("• Kid: Pause in 1 Minute (44 von 45 Minuten Nutzung)", BreakTelegramTexts.Line(oneLeft, "Kid", Start, zone));
 
         var off = counting with { Rule = BreakRule.Default with { Enabled = false } };
-        Assert.Equal("• Kid: breaks are off", BreakTelegramTexts.Line(off, "Kid", Start, zone, "en"));
+        Assert.Equal("• Kid: Pausen sind aus", BreakTelegramTexts.Line(off, "Kid", Start, zone));
     }
 
     [Fact]
     public void NoticeNamesTheUserAndTheEnd() =>
-        Assert.Equal("⏸️ *Break started*\nKid has a break of 10 minutes, until 15:10.",
-            BreakTelegramTexts.Notice("Kid", Start, Start.AddMinutes(10), TimeZoneInfo.Utc, "en"));
+        Assert.Equal("⏸️ *Pause gestartet*\nKid hat 10 Minuten Pause, bis 15:10 Uhr.",
+            BreakTelegramTexts.Notice("Kid", Start, Start.AddMinutes(10), TimeZoneInfo.Utc));
 }

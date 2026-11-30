@@ -31,7 +31,7 @@ Rejected: keep the Indonesian texts in one file that the source test excludes. T
 The new pure function `PresetSwitch.PlanStart(storedPreset, texts)` decides the start:
 
 - No stored preset, or a stored value that is not "de" or "en" (for example "id"): store "de" and apply the switch rule (`Plan` to "de"). Each unedited text, also an Indonesian default (D1), gets the German default. Each edited text stays.
-- "de" or "en": keep the preset and apply `PlanUpdate`, as before.
+- "de" or "en": keep the preset and apply `PlanUpdate`, as before. `PlanUpdate` also replaces an earlier Indonesian default text (D1) with the default of the stored preset, because it is a default text of an earlier program version.
 
 `SeedChildMessages` calls it. The spec said "an update keeps the preset". The requirement now says that an update keeps "de" and "en", and that a retired preset changes to "de" with the switch rule. "Only the preset value changes" means: the parent's edited texts stay; an unedited text follows the new preset, as in each preset switch.
 

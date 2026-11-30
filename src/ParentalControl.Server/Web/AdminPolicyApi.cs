@@ -272,11 +272,11 @@ public static class AdminPolicyApi
 
     // ── Schedules ──
 
-    // The day names of the PC route (the SPA shows its own German names).
+    // The German day names of the PC route (the SPA shows its own German names).
     private static readonly (DayOfWeek Day, string Name)[] DayNames =
     [
-        (DayOfWeek.Monday, "Senin"), (DayOfWeek.Tuesday, "Selasa"), (DayOfWeek.Wednesday, "Rabu"), (DayOfWeek.Thursday, "Kamis"),
-        (DayOfWeek.Friday, "Jumat"), (DayOfWeek.Saturday, "Sabtu"), (DayOfWeek.Sunday, "Minggu"),
+        (DayOfWeek.Monday, "Montag"), (DayOfWeek.Tuesday, "Dienstag"), (DayOfWeek.Wednesday, "Mittwoch"), (DayOfWeek.Thursday, "Donnerstag"),
+        (DayOfWeek.Friday, "Freitag"), (DayOfWeek.Saturday, "Samstag"), (DayOfWeek.Sunday, "Sonntag"),
     ];
 
     private static IResult Schedule(HttpContext ctx, string deviceId, ServerDatabase database, TimeProvider time)

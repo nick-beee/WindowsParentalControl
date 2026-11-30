@@ -231,13 +231,13 @@ public sealed class AgentRequests
             return false;
 
         if (response == "YES")
-            EventRepository.LogEvent(prompt.UserSid, EventType.PROMPT_ANSWERED, $"Prompt #{prompt.Id} dijawab (YA) dalam {turnaroundSeconds}s");
+            EventRepository.LogEvent(prompt.UserSid, EventType.PROMPT_ANSWERED, $"Prompt #{prompt.Id} answered (YES) in {turnaroundSeconds}s");
         else if (response == "TIMEOUT")
-            EventRepository.LogEvent(prompt.UserSid, EventType.PROMPT_TIMEOUT, $"Prompt #{prompt.Id} tidak dijawab (Timeout {turnaroundSeconds}s)");
+            EventRepository.LogEvent(prompt.UserSid, EventType.PROMPT_TIMEOUT, $"Prompt #{prompt.Id} not answered (timeout {turnaroundSeconds}s)");
         else
         {
             var reasonDesc = !string.IsNullOrWhiteSpace(answer.Reason) ? $": \"{answer.Reason}\"" : "";
-            EventRepository.LogEvent(prompt.UserSid, EventType.PROMPT_ANSWERED, $"Prompt #{prompt.Id} dijawab (TIDAK){reasonDesc} dalam {turnaroundSeconds}s");
+            EventRepository.LogEvent(prompt.UserSid, EventType.PROMPT_ANSWERED, $"Prompt #{prompt.Id} answered (NO){reasonDesc} in {turnaroundSeconds}s");
         }
 
         prompt.Response = response;

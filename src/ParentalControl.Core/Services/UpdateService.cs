@@ -56,8 +56,8 @@ public static class UpdateService
                         false,
                         clean,
                         clean,
-                        "Versi Terbaru",
-                        "Belum ada rilis baru yang dipublikasikan di repositori GitHub.",
+                        "Neueste Version",
+                        "Im GitHub-Repository gibt es noch keine veröffentlichte Version.",
                         null,
                         null,
                         null,
@@ -135,14 +135,14 @@ public static class UpdateService
         catch (Exception ex)
         {
             _logger.Error(ex, "Failed to read the latest release for the update");
-            return (false, null, null, $"Gagal membaca rilis terbaru: {ex.Message}");
+            return (false, null, null, $"Die neueste Version ist nicht lesbar: {ex.Message}");
         }
 
         var selection = UpdateReleasePolicy.Select(releaseJson, AppVersion.GitHubRepo, AppVersion.Current);
         if (!selection.IsAccepted)
         {
             _logger.Warning("Update refused: {Reason}", selection.Refusal);
-            return (false, null, null, $"Pembaruan ditolak: {selection.Refusal}");
+            return (false, null, null, $"Update abgelehnt: {selection.Refusal}");
         }
 
         var candidate = selection.Candidate!;
@@ -154,7 +154,7 @@ public static class UpdateService
             if (expectedHash is null)
             {
                 _logger.Warning("Update refused: the checksum file of {Tag} is not valid", candidate.Tag);
-                return (false, null, null, $"Pembaruan ditolak: {UpdateReleasePolicy.ChecksumFileName} tidak valid.");
+                return (false, null, null, $"Update abgelehnt: {UpdateReleasePolicy.ChecksumFileName} ist nicht gültig.");
             }
 
             // A new directory with a random name for each download. The child cannot prepare it in advance.
@@ -183,16 +183,16 @@ public static class UpdateService
                 handle.Dispose();
                 TryDelete(installerPath);
                 _logger.Warning("Update refused: the SHA-256 of {Path} is not the hash of release {Tag}", installerPath, candidate.Tag);
-                return (false, null, null, "Pembaruan ditolak: SHA-256 installer tidak cocok dengan rilis.");
+                return (false, null, null, "Update abgelehnt: Die SHA-256 des Installers passt nicht zur Version.");
             }
 
             _logger.Information("Installer {Version} downloaded and SHA-256 verified: {Path}", candidate.Version, installerPath);
-            return (true, installerPath, handle, "File pembaruan berhasil diunduh dan diverifikasi.");
+            return (true, installerPath, handle, "Das Update ist heruntergeladen und geprüft.");
         }
         catch (Exception ex)
         {
             _logger.Error(ex, "Failed to download the update installer");
-            return (false, null, null, $"Gagal mengunduh file pembaruan: {ex.Message}");
+            return (false, null, null, $"Das Update ist nicht heruntergeladen: {ex.Message}");
         }
     }
 
@@ -259,7 +259,7 @@ public static class UpdateService
         {
             if (string.IsNullOrWhiteSpace(installerPath) || !File.Exists(installerPath))
             {
-                return (false, "File installer tidak ditemukan.");
+                return (false, "Die Installer-Datei fehlt.");
             }
 
             _logger.Information("Launching update installer (Silent={Silent}): {Path}", silent, installerPath);
@@ -275,12 +275,12 @@ public static class UpdateService
             // The lock keeps a handle that a probe or agent start makes inheritable out of this start (N6).
             lock (Platform.ProcessLaunchLock.Gate)
                 Process.Start(startInfo)?.Dispose();
-            return (true, "Installer berhasil dijalankan.");
+            return (true, "Der Installer läuft.");
         }
         catch (Exception ex)
         {
             _logger.Error(ex, "Failed to launch update installer");
-            return (false, $"Gagal menjalankan installer: {ex.Message}");
+            return (false, $"Der Installer startet nicht: {ex.Message}");
         }
     }
 
@@ -312,7 +312,7 @@ public static class UpdateService
     {
         if (!await ApplyLock.WaitAsync(0, cancellationToken))
         {
-            return (false, "Pembaruan sedang berjalan.");
+            return (false, "Ein Update läuft schon.");
         }
 
         try
@@ -337,8 +337,8 @@ public static class UpdateService
             }
 
             return (true, silent
-                ? "Pembaruan berhasil diunduh dan instalasi otomatis telah dimulai."
-                : "Pembaruan berhasil diunduh dan wizard instalasi telah dibuka.");
+                ? "Das Update ist heruntergeladen, und die automatische Installation läuft."
+                : "Das Update ist heruntergeladen, und der Installations-Assistent ist offen.");
         }
         finally
         {

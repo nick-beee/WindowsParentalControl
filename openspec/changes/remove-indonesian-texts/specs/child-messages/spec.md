@@ -33,7 +33,7 @@ A text SHALL use the correct word form for a number of minutes, seconds, hours o
 - **THEN** the child gets the German message with "1 Minute", not an Indonesian text
 
 ### Requirement: An update keeps the preset and the edited texts
-When the database has the Language Preset "de" or "en", an update of the program SHALL NOT change the preset and SHALL NOT change a text that the parent edited. A stored text that is equal to a default text of an earlier program version SHALL get the current default text of the stored preset. When the database has another preset value, for example the removed preset "id", the system SHALL store "de" at the start and SHALL apply the rule of a preset switch to "de": each unedited text, also an earlier Indonesian default text, SHALL get the German default text, and each text that the parent edited SHALL stay.
+When the database has the Language Preset "de" or "en", an update of the program SHALL NOT change the preset and SHALL NOT change a text that the parent edited. A stored text that is equal to a default text of an earlier program version, also an earlier Indonesian default text, SHALL get the current default text of the stored preset. When the database has another preset value, for example the removed preset "id", the system SHALL store "de" at the start and SHALL apply the rule of a preset switch to "de": each unedited text, also an earlier Indonesian default text, SHALL get the German default text, and each text that the parent edited SHALL stay.
 
 #### Scenario: Indonesian install after the update
 - **WHEN** an install with the preset "id" and the earlier Indonesian default text of `msg_limit_reached` gets this version

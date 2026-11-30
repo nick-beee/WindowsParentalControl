@@ -6,7 +6,7 @@ namespace ParentalControl.Domain.Messages;
 /// <summary>
 /// Fills the placeholders of a text. <c>{name}</c> gives the value. <c>{name|one|other}</c> gives the word form
 /// for the number in <c>name</c>: <c>one</c> for 1, <c>other</c> for each other value. This rule is correct for
-/// German and English. Indonesian has no plural form after a number, so its texts use no word form.
+/// German and English.
 /// </summary>
 public static class TextTemplate
 {

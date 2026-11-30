@@ -16,7 +16,7 @@ public static class CategoryNames
         [AppCategory.Unknown] = "Sonstiges",
     };
 
-    /// <summary>"de" gives the German name. "en" and "id" give the enum name ("Games").</summary>
+    /// <summary>"de" gives the German name. Each other preset gives the enum name ("Games").</summary>
     public static string For(AppCategory category, string? preset) =>
         LanguagePreset.Normalize(preset) == LanguagePreset.De && German.TryGetValue(category, out var name)
             ? name

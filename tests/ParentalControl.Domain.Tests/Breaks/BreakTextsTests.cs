@@ -47,12 +47,11 @@ public class BreakTextsTests
     }
 
     [Fact]
-    public void EnglishAndIndonesianStart()
+    public void EnglishStart()
     {
         var values = BreakTexts.StartValues(Start, Start.AddMinutes(10), Zone);
         Assert.Equal("Time for a break! The computer locks now for 10 minutes, until 15:10. Your programs stay open.",
             Text("en", ChildMessageKeys.BreakStart, values));
-        Assert.Contains("selama 10 menit, sampai pukul 15:10", Text("id", ChildMessageKeys.BreakStart, values));
     }
 
     [Fact]
@@ -60,7 +59,6 @@ public class BreakTextsTests
     {
         Assert.Equal("Parental Control — Pause", SessionTexts.For("de")["break_title"]);
         Assert.Equal("Parental Control — Break", SessionTexts.For("en")["break_title"]);
-        Assert.Equal("Parental Control — Istirahat", SessionTexts.For("id")["break_title"]);
     }
 
     [Fact]

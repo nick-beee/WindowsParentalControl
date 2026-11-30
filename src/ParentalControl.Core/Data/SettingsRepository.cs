@@ -28,7 +28,7 @@ public static class SettingsRepository
     // session-probe-and-agent-channel D12: "1" applies the probe locks; else they are "would lock" (shadow mode). Off
     // while the key does not exist, so a new install and the update to this release start off; a later update keeps it.
     public const string KeyProbeLocksEnforced = "probe_locks_enforced";
-    public const string KeyLanguagePreset = "language_preset"; // a Language Preset: "de", "en" or "id"
+    public const string KeyLanguagePreset = "language_preset"; // a Language Preset: "de" or "en"
     public const string KeyPromptResponsePresets = ChildMessageKeys.PromptResponsePresets;
 
     // Customizable message keys. The default texts are in ParentalControl.Domain.Messages.MessageCatalog.
@@ -174,9 +174,10 @@ public static class SettingsRepository
     }
 
     /// <summary>
-    /// Runs at each start (DatabaseManager.Initialize). A database without a preset gets "de" with the rule of a
-    /// preset switch. A database with a preset keeps it: a missing key gets the default of the preset, and an
-    /// earlier default text gets the current default. No edited text changes.
+    /// Runs at each start (DatabaseManager.Initialize). A database without a preset, or with a preset that is not
+    /// "de" or "en" (for example the removed "id"), gets "de" with the rule of a preset switch. A database with "de" or
+    /// "en" keeps it: a missing key gets the default of the preset, and an earlier default text gets the current
+    /// default. No edited text changes (PresetSwitch.PlanStart).
     /// </summary>
     internal static void SeedChildMessages(SqliteConnection connection)
     {
@@ -188,18 +189,9 @@ public static class SettingsRepository
             cmd.Parameters.AddWithValue("@key", KeyLanguagePreset);
             var stored = cmd.ExecuteScalar() as string;
 
-            var texts = ReadChildMessages(connection, transaction);
-            PresetSwitchPlan plan;
-            if (string.IsNullOrWhiteSpace(stored))
-            {
-                plan = PresetSwitch.Plan(texts, LanguagePreset.Default);
-                Upsert(connection, transaction, KeyLanguagePreset, LanguagePreset.Default);
-            }
-            else
-            {
-                plan = PresetSwitch.PlanUpdate(texts, LanguagePreset.Normalize(stored));
-            }
-            foreach (var (key, text) in plan.Writes) Upsert(connection, transaction, key, text);
+            var plan = PresetSwitch.PlanStart(stored, ReadChildMessages(connection, transaction));
+            if (plan.StorePreset is not null) Upsert(connection, transaction, KeyLanguagePreset, plan.StorePreset);
+            foreach (var (key, text) in plan.Texts.Writes) Upsert(connection, transaction, key, text);
         }
         transaction.Commit();
     }

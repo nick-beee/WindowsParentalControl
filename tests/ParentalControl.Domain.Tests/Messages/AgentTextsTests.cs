@@ -23,8 +23,7 @@ public class AgentTextsTests
     [InlineData("de", 60, "Parental Control: noch 1 Minute")]
     [InlineData("de", 300, "Parental Control: noch 5 Minuten")]
     [InlineData("en", 60, "Parental Control: 1 minute left")]
-    [InlineData("id", 300, "Parental Control: Sisa 5m")]
-    [InlineData("id", 3600 + 120, "Parental Control: Sisa 1j 2m")]
+    [InlineData("id", 300, "Parental Control: noch 5 Minuten")] // the removed preset "id" gives "de"
     public void RemainingTooltip(string preset, int seconds, string expected) =>
         Assert.Equal(expected, AgentTexts.RemainingTooltip(AgentTexts.For(preset), seconds));
 
@@ -34,7 +33,7 @@ public class AgentTextsTests
         var de = AgentTexts.For("de");
         Assert.Equal("RESTZEIT HEUTE", de["widget_remaining_label"]);
         Assert.Equal("🎮 Mehr Zeit wünschen", de["widget_request_button"]);
-        Assert.Equal("SISA WAKTU HARI INI", AgentTexts.For("id")["widget_remaining_label"]);
+        Assert.Equal("RESTZEIT HEUTE", AgentTexts.For("id")["widget_remaining_label"]);
     }
 
     [Fact]

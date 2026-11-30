@@ -22,7 +22,7 @@ public class RequestPageTextsTests
     [InlineData("de", 90, "90 Minuten (1 Stunde 30 Minuten)")]
     [InlineData("de", 120, "120 Minuten (2 Stunden)")]
     [InlineData("en", 60, "60 minutes (1 hour)")]
-    [InlineData("id", 90, "90 Menit (1 jam 30 menit)")]
+    [InlineData("id", 90, "90 Minuten (1 Stunde 30 Minuten)")] // the removed preset "id" gives "de"
     public void MinutesText(string preset, int minutes, string expected) =>
         Assert.Equal(expected, RequestPageTexts.MinutesText(RequestPageTexts.For(preset), SessionTexts.For(preset), minutes));
 

@@ -18,7 +18,7 @@ public class CategoryNamesTests
     [InlineData(AppCategory.Social, "de", "Soziale Medien")]
     [InlineData(AppCategory.Unknown, "de", "Sonstiges")]
     [InlineData(AppCategory.Games, "en", "Games")]
-    [InlineData(AppCategory.Games, "id", "Games")]
+    [InlineData(AppCategory.Games, "id", "Spiele")] // the removed preset "id" gives "de"
     public void NamePerPreset(AppCategory category, string preset, string expected) =>
         Assert.Equal(expected, CategoryNames.For(category, preset));
 }

@@ -208,16 +208,12 @@
                                     Command="{Binding ApplyPresetDeCommand}"
                                     Style="{StaticResource MaterialDesignOutlinedButton}"
                                     Margin="0,0,8,0" />
-                            <Button Content="🇮🇩 Bahasa Indonesia Preset"
-                                    Command="{Binding ApplyPresetIdCommand}"
-                                    Style="{StaticResource MaterialDesignOutlinedButton}"
-                                    Margin="0,0,8,0" />
                             <Button Content="🇬🇧 English Preset"
                                     Command="{Binding ApplyPresetEnCommand}"
                                     Style="{StaticResource MaterialDesignOutlinedButton}" />
                         </StackPanel>
 
-                        <!-- Peringatan Batas Waktu Layar -->
+                        <!-- Screen time warning -->
                         <TextBox md:HintAssist.Hint="Quota Warning Popup ({minutes} = remaining minutes)"
                                  md:HintAssist.IsFloating="True"
                                  Text="{Binding MsgLimitWarn, UpdateSourceTrigger=PropertyChanged}"
@@ -225,7 +221,7 @@
                                  TextWrapping="Wrap"
                                  Margin="0,0,0,12" />
 
-                        <!-- Peringatan Jam Malam -->
+                        <!-- Schedule end warning -->
                         <TextBox md:HintAssist.Hint="Curfew Warning Popup ({curfew_end} = time, {minutes} = remaining minutes)"
                                  md:HintAssist.IsFloating="True"
                                  Text="{Binding MsgCurfewWarn, UpdateSourceTrigger=PropertyChanged}"
@@ -233,7 +229,7 @@
                                  TextWrapping="Wrap"
                                  Margin="0,0,0,12" />
 
-                        <!-- Batas Waktu Tercapai -->
+                        <!-- Daily limit reached -->
                         <TextBox md:HintAssist.Hint="Daily Limit Reached Popup (shown right before force logoff)"
                                  md:HintAssist.IsFloating="True"
                                  Text="{Binding MsgLimitReached, UpdateSourceTrigger=PropertyChanged}"
@@ -241,7 +237,7 @@
                                  TextWrapping="Wrap"
                                  Margin="0,0,0,12" />
 
-                        <!-- Jam Malam Tiba -->
+                        <!-- Schedule end reached -->
                         <TextBox md:HintAssist.Hint="Curfew Reached Popup (shown right before force logoff)"
                                  md:HintAssist.IsFloating="True"
                                  Text="{Binding MsgCurfewReached, UpdateSourceTrigger=PropertyChanged}"
@@ -249,7 +245,7 @@
                                  TextWrapping="Wrap"
                                  Margin="0,0,0,12" />
 
-                        <!-- Login Ditolak - Batas Habis -->
+                        <!-- Sign-in denied: daily limit -->
                         <TextBox md:HintAssist.Hint="Sign-in Denied Popup — Daily Limit Reached"
                                  md:HintAssist.IsFloating="True"
                                  Text="{Binding MsgLoginDeniedLimit, UpdateSourceTrigger=PropertyChanged}"
@@ -257,7 +253,7 @@
                                  TextWrapping="Wrap"
                                  Margin="0,0,0,12" />
 
-                        <!-- Login Ditolak - Jam Malam -->
+                        <!-- Sign-in denied: outside the schedule -->
                         <TextBox md:HintAssist.Hint="Sign-in Denied Popup — Outside Schedule Hours"
                                  md:HintAssist.IsFloating="True"
                                  Text="{Binding MsgLoginDeniedCurfew, UpdateSourceTrigger=PropertyChanged}"
@@ -265,7 +261,7 @@
                                  TextWrapping="Wrap"
                                  Margin="0,0,0,12" />
 
-                        <!-- Pesan Kunci Layar -->
+                        <!-- Remote lock message -->
                         <TextBox md:HintAssist.Hint="Remote Lock Screen Warning (countdown banner before lock)"
                                  md:HintAssist.IsFloating="True"
                                  Text="{Binding MsgRemoteLock, UpdateSourceTrigger=PropertyChanged}"
@@ -273,7 +269,7 @@
                                  TextWrapping="Wrap"
                                  Margin="0,0,0,12" />
 
-                        <!-- Tambahan Waktu Diberikan -->
+                        <!-- Bonus minutes granted -->
                         <TextBox md:HintAssist.Hint="Extra Time Approved Notification ({minutes} = minutes granted)"
                                  md:HintAssist.IsFloating="True"
                                  Text="{Binding MsgBonusGranted, UpdateSourceTrigger=PropertyChanged}"
@@ -457,7 +453,7 @@
                         Style="{StaticResource MaterialDesignRaisedButton}"
                         HorizontalAlignment="Left"
                         Height="40" Padding="32,0" />
-                <TextBlock Text="Perubahan konfigurasi langsung berlaku ke sistem."
+                <TextBlock Text="Changes apply to the system at once."
                            VerticalAlignment="Center" Margin="16,0,0,0" Opacity="0.6" FontSize="12" />
             </StackPanel>
         </Border>

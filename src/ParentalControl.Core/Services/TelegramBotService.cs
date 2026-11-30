@@ -69,34 +69,34 @@ public sealed class TelegramBotService
         if (string.Equals(request.RequestType, "schedule_change", StringComparison.OrdinalIgnoreCase))
         {
             var targetDate = request.TargetDate ?? request.Date;
-            var dayName = GetIndonesianDay(targetDate.DayOfWeek);
+            var dayName = GermanDay(targetDate.DayOfWeek);
             var startStr = request.RequestedStart.HasValue ? request.RequestedStart.Value.ToString("HH:mm") : "08:00";
             var endStr = request.RequestedEnd.HasValue ? request.RequestedEnd.Value.ToString("HH:mm") : "21:00";
 
-            text = $"📅 *Pengajuan Perubahan Jadwal Layar*\n"
-                 + $"*Pengguna:* `{username}`\n"
-                 + $"*Tanggal Sasaran:* `{targetDate:yyyy-MM-dd}` ({dayName})\n"
-                 + $"*Kuota & Jam:* {request.RequestedMinutes} menit ({startStr} – {endStr})\n"
-                 + $"*Alasan:* _{EscapeMarkdown(request.Reason)}_\n"
-                 + $"*Diajukan:* {request.CreatedAt:HH:mm:ss}";
+            text = $"📅 *Anfrage: Zeitplan ändern*\n"
+                 + $"*Benutzer:* `{username}`\n"
+                 + $"*Datum:* `{targetDate:dd.MM.yyyy}` ({dayName})\n"
+                 + $"*Bildschirmzeit und Computerzeit:* {request.RequestedMinutes} Min. ({startStr} – {endStr} Uhr)\n"
+                 + $"*Grund:* _{EscapeMarkdown(request.Reason)}_\n"
+                 + $"*Gesendet:* {request.CreatedAt:HH:mm:ss}";
 
             inlineKeyboard = new
             {
                 inline_keyboard = new object[][]
                 {
-                    new object[] { new { text = "✅ Setujui (1 Hari Saja)", callback_data = $"app_exc:{request.Id}:0" } },
-                    new object[] { new { text = "🌟 Setujui (Permanen)", callback_data = $"app_perm:{request.Id}:0" } },
-                    new object[] { new { text = "❌ Tolak Permintaan", callback_data = $"dec_menu:{request.Id}:0" } }
+                    new object[] { new { text = "✅ Nur für diesen Tag erlauben", callback_data = $"app_exc:{request.Id}:0" } },
+                    new object[] { new { text = "🌟 Für jede Woche erlauben", callback_data = $"app_perm:{request.Id}:0" } },
+                    new object[] { new { text = "❌ Ablehnen", callback_data = $"dec_menu:{request.Id}:0" } }
                 }
             };
         }
         else
         {
-            text = $"🎮 *Screen Time Request*\n"
-                 + $"*User:* `{username}`\n"
-                 + $"*Requested:* {request.RequestedMinutes} minutes\n"
-                 + $"*Reason:* _{EscapeMarkdown(request.Reason)}_\n"
-                 + $"*Submitted:* {request.CreatedAt:HH:mm:ss}";
+            text = $"🎮 *Anfrage: mehr Bildschirmzeit*\n"
+                 + $"*Benutzer:* `{username}`\n"
+                 + $"*Gewünscht:* {request.RequestedMinutes} Minuten\n"
+                 + $"*Grund:* _{EscapeMarkdown(request.Reason)}_\n"
+                 + $"*Gesendet:* {request.CreatedAt:HH:mm:ss}";
 
             var approveMinutes = new SortedSet<int>(Comparer<int>.Create((a, b) => b.CompareTo(a)));
             approveMinutes.Add(request.RequestedMinutes);
@@ -105,9 +105,9 @@ public sealed class TelegramBotService
             if (request.RequestedMinutes > 15) approveMinutes.Add(15);
 
             var allButtons = approveMinutes
-                .Select(m => (object)new { text = $"✅ Approve {m}m", callback_data = $"approve:{request.Id}:{m}" })
+                .Select(m => (object)new { text = $"✅ +{m} Min. erlauben", callback_data = $"approve:{request.Id}:{m}" })
                 .ToList();
-            allButtons.Add(new { text = "❌ Tolak", callback_data = $"dec_menu:{request.Id}:0" });
+            allButtons.Add(new { text = "❌ Ablehnen", callback_data = $"dec_menu:{request.Id}:0" });
 
             object[][] buttonRows;
             if (allButtons.Count <= 3)
@@ -226,14 +226,14 @@ public sealed class TelegramBotService
         if (chatId != configuredChatId)
         {
             _logger.Warning("Unauthorized Telegram callback attempt from chat {ChatId}", chatId);
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Unauthorized.");
+            await AnswerCallbackQueryAsync(botToken, callbackId, "Nicht erlaubt.");
             return;
         }
 
         var parts = data.Split(':');
         if (parts.Length < 3)
         {
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Invalid command.");
+            await AnswerCallbackQueryAsync(botToken, callbackId, "Ungültiger Befehl.");
             return;
         }
         var action = parts[0];
@@ -249,15 +249,15 @@ public sealed class TelegramBotService
 
             if (subAction == "self")
             {
-                await AnswerCallbackQueryAsync(botToken, callbackId, "Akses administrator diverifikasi.");
+                await AnswerCallbackQueryAsync(botToken, callbackId, "Anmeldung bestätigt.");
                 await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                    $"✅ *Login Administrator Diverifikasi oleh Orang Tua*\n"
-                    + $"Waktu verifikasi: `{DateTime.Now:HH:mm:ss}`\n"
-                    + $"Sesi pada workstation `{Environment.MachineName}` telah dikonfirmasi aman.");
+                    $"✅ *Anmeldung als Administrator bestätigt*\n"
+                    + $"Bestätigt um: `{DateTime.Now:HH:mm:ss}`\n"
+                    + $"Die Sitzung auf dem PC `{EscapeMarkdown(Environment.MachineName)}` ist in Ordnung.");
             }
             else if (subAction == "lock")
             {
-                await AnswerCallbackQueryAsync(botToken, callbackId, "Workstation dikunci!");
+                await AnswerCallbackQueryAsync(botToken, callbackId, "PC gesperrt!");
                 if (targetSessionId > 0)
                 {
                     SessionManager.LockSession(targetSessionId);
@@ -272,9 +272,8 @@ public sealed class TelegramBotService
                     $"Workstation locked remotely via Telegram: unauthorized admin login alert on session {targetSessionId}");
 
                 await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                    $"🔒 *AKSES DITOLAK: Komputer Telah Dikunci*\n"
-                    + $"Perintah penguncian darurat dieksekusi pada `{DateTime.Now:HH:mm:ss}`.\n"
-                    + $"Workstation `{Environment.MachineName}` berhasil dikunci aman.");
+                    $"🔒 *Zugriff abgelehnt: PC gesperrt*\n"
+                    + $"Der Dienst hat den PC `{EscapeMarkdown(Environment.MachineName)}` um `{DateTime.Now:HH:mm:ss}` gesperrt.");
             }
             return;
         }
@@ -283,9 +282,9 @@ public sealed class TelegramBotService
         {
             var targetUser = parts[1];
             _pendingAskUsers[configuredChatId] = targetUser;
-            await AnswerCallbackQueryAsync(botToken, callbackId, $"Dipilih: {targetUser}");
+            await AnswerCallbackQueryAsync(botToken, callbackId, $"Ausgewählt: {targetUser}");
             await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                $"💬 Ketik pesan Anda untuk *{targetUser}*:\n_(Contoh: Sudah selesai tugasnya? [Sudah|Belum 15m])_");
+                $"💬 Schreibe deine Nachricht an *{EscapeMarkdown(targetUser)}*:\n_(Beispiel: Bist du mit den Hausaufgaben fertig? [Ja|Noch nicht 15m])_");
             return;
         }
 
@@ -299,14 +298,14 @@ public sealed class TelegramBotService
                 if (OnGrantBonusMinutesRequested != null && !string.IsNullOrEmpty(targetUser))
                 {
                     await OnGrantBonusMinutesRequested(targetUser, mins);
-                    await AnswerCallbackQueryAsync(botToken, callbackId, $"+{mins} menit ditambahkan.");
+                    await AnswerCallbackQueryAsync(botToken, callbackId, $"+{mins} Minuten gegeben.");
                     var origText = messageNode?["text"]?.ToString() ?? "";
                     await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                        origText + $"\n\n✅ *Admin menambahkan +{mins} menit untuk {targetUser}.*");
+                        origText + $"\n\n✅ *{EscapeMarkdown(targetUser)} hat +{mins} Minuten bekommen.*");
                 }
                 else
                 {
-                    await AnswerCallbackQueryAsync(botToken, callbackId, "Gagal menambah waktu.");
+                    await AnswerCallbackQueryAsync(botToken, callbackId, "Fehler: keine Minuten gegeben.");
                 }
             }
             else if (subAction == "lock")
@@ -315,14 +314,14 @@ public sealed class TelegramBotService
                 if (OnLockSessionRequested != null)
                 {
                     await OnLockSessionRequested(targetSessionId);
-                    await AnswerCallbackQueryAsync(botToken, callbackId, "Workstation dikunci!");
+                    await AnswerCallbackQueryAsync(botToken, callbackId, "PC gesperrt!");
                     var origText = messageNode?["text"]?.ToString() ?? "";
                     await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                        origText + $"\n\n🔒 *Sesi komputer berhasil dikunci oleh orang tua.*");
+                        origText + $"\n\n🔒 *Du hast den PC gesperrt.*");
                 }
                 else
                 {
-                    await AnswerCallbackQueryAsync(botToken, callbackId, "Gagal mengunci sesi.");
+                    await AnswerCallbackQueryAsync(botToken, callbackId, "Fehler: PC nicht gesperrt.");
                 }
             }
             else if (subAction == "dismiss")
@@ -331,10 +330,10 @@ public sealed class TelegramBotService
                 {
                     SessionPromptRepository.DismissPrompt(promptId);
                 }
-                await AnswerCallbackQueryAsync(botToken, callbackId, "Pemberitahuan ditutup.");
+                await AnswerCallbackQueryAsync(botToken, callbackId, "Geschlossen.");
                 var origText = messageNode?["text"]?.ToString() ?? "";
                 await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                    origText + $"\n\n👌 *Pemberitahuan ditutup.*");
+                    origText + $"\n\n👌 *Geschlossen.*");
             }
             return;
         }
@@ -342,7 +341,7 @@ public sealed class TelegramBotService
 
         if (!int.TryParse(parts[1], out var requestId))
         {
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Invalid payload.");
+            await AnswerCallbackQueryAsync(botToken, callbackId, "Ungültige Daten.");
             return;
         }
         _ = int.TryParse(parts[2], out var bonusMins);
@@ -350,13 +349,13 @@ public sealed class TelegramBotService
         var req = GraceRequestRepository.GetById(requestId);
         if (req == null)
         {
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Request not found.");
+            await AnswerCallbackQueryAsync(botToken, callbackId, "Anfrage nicht gefunden.");
             return;
         }
 
         if (req.Status != "PENDING")
         {
-            await AnswerCallbackQueryAsync(botToken, callbackId, $"Already resolved as {req.Status}.");
+            await AnswerCallbackQueryAsync(botToken, callbackId, $"Die Anfrage ist schon beantwortet: {StatusText(req.Status)}.");
             return;
         }
 
@@ -381,9 +380,9 @@ public sealed class TelegramBotService
                 }
             }
 
-            await AnswerCallbackQueryAsync(botToken, callbackId, $"Approved +{bonusMins}m!");
+            await AnswerCallbackQueryAsync(botToken, callbackId, $"+{bonusMins} Min. erlaubt!");
             await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                $"✅ *Screen Time Request #{requestId} APPROVED* (+{bonusMins} mins)\nResolved at {DateTime.Now:HH:mm:ss}");
+                $"✅ *Anfrage #{requestId} erlaubt* (+{bonusMins} Min.)\nBeantwortet um {DateTime.Now:HH:mm:ss}");
         }
         else if (action == "app_exc" || action == "app_perm")
         {
@@ -401,7 +400,7 @@ public sealed class TelegramBotService
                 };
                 _logger.Warning("Schedule change {RequestId} not applied: {Outcome}", requestId, change.Outcome);
                 await AnswerCallbackQueryAsync(botToken, callbackId, failure);
-                await SendTextMessageAsync(configuredChatId, $"⚠️ *Schedule Change #{requestId}*\n{failure}");
+                await SendTextMessageAsync(configuredChatId, $"⚠️ *Zeitplan-Anfrage #{requestId}*\n{failure}");
                 return;
             }
 
@@ -450,15 +449,15 @@ public sealed class TelegramBotService
 
             if (permanent)
             {
-                await AnswerCallbackQueryAsync(botToken, callbackId, "Jadwal Permanen Disetujui!");
+                await AnswerCallbackQueryAsync(botToken, callbackId, "Wochenplan geändert!");
                 await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                    $"🌟 *Schedule Change #{requestId} APPROVED (Jadwal Permanen)*\nHari: `{GetIndonesianDay(targetDayOfWeek)}`\nKuota: {mins} menit ({start:HH:mm} – {end:HH:mm})\nResolved at {DateTime.Now:HH:mm:ss}{serverLine}");
+                    $"🌟 *Zeitplan-Anfrage #{requestId} erlaubt (jede Woche)*\nTag: `{GermanDay(targetDayOfWeek)}`\nBildschirmzeit: {mins} Min. ({start:HH:mm} – {end:HH:mm} Uhr)\nBeantwortet um {DateTime.Now:HH:mm:ss}{serverLine}");
             }
             else
             {
-                await AnswerCallbackQueryAsync(botToken, callbackId, "Pengecualian Disetujui!");
+                await AnswerCallbackQueryAsync(botToken, callbackId, "Ausnahme erlaubt!");
                 await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                    $"✅ *Schedule Change #{requestId} APPROVED (1 Hari Saja)*\nTanggal: `{targetDate:yyyy-MM-dd}`\nKuota: {mins} menit ({start:HH:mm} – {end:HH:mm})\nResolved at {DateTime.Now:HH:mm:ss}{serverLine}");
+                    $"✅ *Zeitplan-Anfrage #{requestId} erlaubt (nur dieser Tag)*\nDatum: `{targetDate:dd.MM.yyyy}`\nBildschirmzeit: {mins} Min. ({start:HH:mm} – {end:HH:mm} Uhr)\nBeantwortet um {DateTime.Now:HH:mm:ss}{serverLine}");
             }
         }
         else if (action == "dec_menu")
@@ -467,22 +466,22 @@ public sealed class TelegramBotService
             {
                 inline_keyboard = new object[][]
                 {
-                    new object[] { new { text = "📚 Belum Selesai Tugas", callback_data = $"dec_preset:{requestId}:1" } },
-                    new object[] { new { text = "🌙 Waktunya Tidur", callback_data = $"dec_preset:{requestId}:2" } },
-                    new object[] { new { text = "🍽️ Waktunya Makan", callback_data = $"dec_preset:{requestId}:3" } },
-                    new object[] { new { text = "⚠️ Melanggar Aturan", callback_data = $"dec_preset:{requestId}:4" } },
-                    new object[] { new { text = "✍️ Tulis Alasan Sendiri", callback_data = $"dec_custom:{requestId}:0" } },
-                    new object[] { new { text = "❌ Tolak Tanpa Alasan", callback_data = $"dec_preset:{requestId}:0" } }
+                    new object[] { new { text = "📚 Erst Hausaufgaben", callback_data = $"dec_preset:{requestId}:1" } },
+                    new object[] { new { text = "🌙 Schlafenszeit", callback_data = $"dec_preset:{requestId}:2" } },
+                    new object[] { new { text = "🍽️ Essenszeit", callback_data = $"dec_preset:{requestId}:3" } },
+                    new object[] { new { text = "⚠️ Regel nicht eingehalten", callback_data = $"dec_preset:{requestId}:4" } },
+                    new object[] { new { text = "✍️ Eigenen Grund schreiben", callback_data = $"dec_custom:{requestId}:0" } },
+                    new object[] { new { text = "❌ Ohne Grund ablehnen", callback_data = $"dec_preset:{requestId}:0" } }
                 }
             };
 
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Pilih alasan penolakan:");
+            await AnswerCallbackQueryAsync(botToken, callbackId, "Grund wählen:");
             await EditMessageTextAndKeyboardAsync(botToken, configuredChatId, messageId,
-                $"❌ *Pilih Alasan Penolakan untuk Permintaan #{requestId}:*", presetsKeyboard);
+                $"❌ *Wähle den Grund für die Ablehnung von Anfrage #{requestId}:*", presetsKeyboard);
         }
         else if (action == "dec_preset")
         {
-            // The child sees the reason, so it follows the Language Preset. The Telegram buttons stay Indonesian.
+            // The child sees the reason, so it follows the Language Preset. The Telegram buttons are German.
             var reasonTexts = ChildTexts();
             string declineReason = bonusMins is >= 1 and <= 4
                 ? reasonTexts[$"decline_reason_{bonusMins}"]
@@ -503,16 +502,16 @@ public sealed class TelegramBotService
                 }
             }
 
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Ditolak.");
+            await AnswerCallbackQueryAsync(botToken, callbackId, "Abgelehnt.");
             await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                $"❌ *Permintaan #{requestId} DITOLAK*\nAlasan: _{EscapeMarkdown(declineReason)}_\nResolved at {DateTime.Now:HH:mm:ss}");
+                $"❌ *Anfrage #{requestId} abgelehnt*\nGrund: _{EscapeMarkdown(declineReason)}_\nBeantwortet um {DateTime.Now:HH:mm:ss}");
         }
         else if (action == "dec_custom")
         {
             _pendingCustomDeclines[configuredChatId] = (requestId, DateTime.UtcNow.AddMinutes(3));
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Ketik alasan...");
+            await AnswerCallbackQueryAsync(botToken, callbackId, "Grund schreiben ...");
             await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                $"✍️ *Silakan balas/ketik alasan penolakan untuk Permintaan #{requestId}:*\n(Waktu respons: 3 menit)");
+                $"✍️ *Schreibe den Grund für die Ablehnung von Anfrage #{requestId}:*\n(Du hast 3 Minuten Zeit.)");
         }
         else if (action == "decline")
         {
@@ -532,9 +531,9 @@ public sealed class TelegramBotService
                 }
             }
 
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Declined.");
+            await AnswerCallbackQueryAsync(botToken, callbackId, "Abgelehnt.");
             await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                $"❌ *Screen Time Request #{requestId} DECLINED*\nResolved at {DateTime.Now:HH:mm:ss}");
+                $"❌ *Anfrage #{requestId} abgelehnt*\nBeantwortet um {DateTime.Now:HH:mm:ss}");
         }
     }
 
@@ -574,55 +573,53 @@ public sealed class TelegramBotService
     /// </summary>
     private async Task HandleEndBreakCallbackAsync(string botToken, string configuredChatId, string callbackId, long messageId, string data)
     {
-        var lang = LanguagePreset.ParentLanguage(SettingsRepository.GetLanguagePreset());
         if (!BreakCallback.TryParse(data, out var userId, out var breakStart))
         {
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Invalid command.");
+            await AnswerCallbackQueryAsync(botToken, callbackId, "Ungültiger Befehl.");
             return;
         }
         if (OnEndBreakRequested == null)
         {
-            await AnswerCallbackQueryAsync(botToken, callbackId, BreakTelegramTexts.NotReady(lang));
+            await AnswerCallbackQueryAsync(botToken, callbackId, BreakTelegramTexts.NotReady());
             return;
         }
 
         var (outcome, username) = await OnEndBreakRequested(userId, breakStart);
         if (outcome == ParentEndOutcome.Ended)
         {
-            var text = BreakTelegramTexts.Ended(EscapeMarkdown(username), lang);
-            await AnswerCallbackQueryAsync(botToken, callbackId, BreakTelegramTexts.Ended(username, lang));
+            var text = BreakTelegramTexts.Ended(EscapeMarkdown(username));
+            await AnswerCallbackQueryAsync(botToken, callbackId, BreakTelegramTexts.Ended(username));
             await EditMessageTextAsync(botToken, configuredChatId, messageId, text);
         }
         else
         {
-            await AnswerCallbackQueryAsync(botToken, callbackId, BreakTelegramTexts.AlreadyEnded(lang));
-            await EditMessageTextAsync(botToken, configuredChatId, messageId, BreakTelegramTexts.AlreadyEnded(lang));
+            await AnswerCallbackQueryAsync(botToken, callbackId, BreakTelegramTexts.AlreadyEnded());
+            await EditMessageTextAsync(botToken, configuredChatId, messageId, BreakTelegramTexts.AlreadyEnded());
         }
     }
 
     /// <summary>Telegram <c>/break</c>: one line per Restricted User, and a button for each running Break.</summary>
     private async Task SendBreakStatusAsync(string chatId)
     {
-        var lang = LanguagePreset.ParentLanguage(SettingsRepository.GetLanguagePreset());
         if (OnBreakStatusRequested == null)
         {
-            await SendTextMessageAsync(chatId, BreakTelegramTexts.NotReady(lang));
+            await SendTextMessageAsync(chatId, BreakTelegramTexts.NotReady());
             return;
         }
 
         var items = await OnBreakStatusRequested();
         if (items.Count == 0)
         {
-            await SendTextMessageAsync(chatId, BreakTelegramTexts.NoUsers(lang));
+            await SendTextMessageAsync(chatId, BreakTelegramTexts.NoUsers());
             return;
         }
 
         var now = DateTime.UtcNow;
-        var lines = items.Select(s => BreakTelegramTexts.Line(s, EscapeMarkdown(s.Username), now, ControlTime.Zone, lang));
-        var text = BreakTelegramTexts.Header(lang) + "\n" + string.Join("\n", lines);
+        var lines = items.Select(s => BreakTelegramTexts.Line(s, EscapeMarkdown(s.Username), now, ControlTime.Zone));
+        var text = BreakTelegramTexts.Header() + "\n" + string.Join("\n", lines);
         var buttons = items
             .Where(s => s.BreakStartedUtc is not null && s.BreakEndsUtc is { } end && now < end)
-            .Select(s => new object[] { new { text = BreakTelegramTexts.EndButton(s.Username, lang), callback_data = BreakCallback.Format(s.UserId, s.BreakStartedUtc!.Value) } })
+            .Select(s => new object[] { new { text = BreakTelegramTexts.EndButton(s.Username), callback_data = BreakCallback.Format(s.UserId, s.BreakStartedUtc!.Value) } })
             .ToArray();
 
         if (buttons.Length == 0)
@@ -638,13 +635,12 @@ public sealed class TelegramBotService
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
 
-        var lang = LanguagePreset.ParentLanguage(SettingsRepository.GetLanguagePreset());
-        var text = BreakTelegramTexts.Notice(EscapeMarkdown(username), startUtc, endUtc, ControlTime.Zone, lang);
+        var text = BreakTelegramTexts.Notice(EscapeMarkdown(username), startUtc, endUtc, ControlTime.Zone);
         var keyboard = new
         {
             inline_keyboard = new object[][]
             {
-                new object[] { new { text = BreakTelegramTexts.EndButton(username, lang), callback_data = BreakCallback.Format(userId, startUtc) } }
+                new object[] { new { text = BreakTelegramTexts.EndButton(username), callback_data = BreakCallback.Format(userId, startUtc) } }
             }
         };
         return await SendWithRetryAsync(() => SendTextMessageWithKeyboardAsync(chatId, text, keyboard));
@@ -691,7 +687,7 @@ public sealed class TelegramBotService
                     }
                 }
 
-                await SendTextMessageAsync(chatId, $"❌ Permintaan #{pending.RequestId} telah ditolak dengan alasan:\n_{EscapeMarkdown(customReason)}_");
+                await SendTextMessageAsync(chatId, $"❌ Anfrage #{pending.RequestId} abgelehnt. Grund:\n_{EscapeMarkdown(customReason)}_");
                 return;
             }
             else
@@ -706,29 +702,29 @@ public sealed class TelegramBotService
 
             if (OnCaptureRequested == null)
             {
-                await SendTextMessageAsync(chatId, "⚠️ Layanan tangkapan layar belum siap.");
+                await SendTextMessageAsync(chatId, "⚠️ Die Screenshot-Funktion ist noch nicht bereit.");
                 return;
             }
 
-            await SendTextMessageAsync(chatId, $"📸 Meminta tangkapan layar desktop untuk {(string.IsNullOrEmpty(userArg) ? "pengguna aktif" : userArg)}...");
+            await SendTextMessageAsync(chatId, $"📸 Screenshot des Desktops von {(string.IsNullOrEmpty(userArg) ? "dem aktiven Benutzer" : EscapeMarkdown(userArg))} wird angefordert ...");
             var record = await OnCaptureRequested(userArg);
             if (record != null && File.Exists(record.FilePath))
             {
                 try
                 {
                     var photoBytes = await File.ReadAllBytesAsync(record.FilePath);
-                    var caption = $"📸 *Tangkapan Layar Desktop*\n⏰ Waktu: `{record.Timestamp:yyyy-MM-dd HH:mm:ss}`\n📏 Resolusi: {record.Width}x{record.Height}\n🏷️ Trigger: {record.TriggerType}";
+                    var caption = ScreenCaptureCaption(null, record);
                     await SendPhotoAsync(chatId, photoBytes, caption);
                 }
                 catch (Exception ex)
                 {
-                    _logger.Error(ex, "Gagal membaca atau mengirim foto tangkapan layar");
-                    await SendTextMessageAsync(chatId, "❌ Gagal mengirim gambar tangkapan layar.");
+                    _logger.Error(ex, "Cannot read or send the screen capture");
+                    await SendTextMessageAsync(chatId, "❌ Der Screenshot ist nicht gesendet.");
                 }
             }
             else
             {
-                await SendTextMessageAsync(chatId, "❌ Gagal mengambil tangkapan layar. Pastikan pengguna sedang aktif dan sesi tidak sedang terkunci.");
+                await SendTextMessageAsync(chatId, "❌ Kein Screenshot möglich. Der Benutzer muss angemeldet sein, und die Sitzung darf nicht gesperrt sein.");
             }
         }
         else if (text.StartsWith("/break", StringComparison.OrdinalIgnoreCase))
@@ -743,7 +739,7 @@ public sealed class TelegramBotService
                 await SendTextMessageAsync(chatId, statusText);
             }
         }
-        else if (text.StartsWith("/ask", StringComparison.OrdinalIgnoreCase) || text.StartsWith("/tanya", StringComparison.OrdinalIgnoreCase))
+        else if (text.StartsWith("/ask", StringComparison.OrdinalIgnoreCase))
         {
             var cmdParts = text.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
             if (cmdParts.Length < 3)
@@ -751,7 +747,7 @@ public sealed class TelegramBotService
                 if (cmdParts.Length == 2)
                 {
                     _pendingAskUsers[configuredChatId] = cmdParts[1];
-                    await SendTextMessageAsync(chatId, $"💬 Ketik pesan Anda untuk *{cmdParts[1]}*:\n_(Contoh: Waktunya makan siang ya? [Makan|Nanti 5m])_");
+                    await SendTextMessageAsync(chatId, $"💬 Schreibe deine Nachricht an *{EscapeMarkdown(cmdParts[1])}*:\n_(Beispiel: Essen ist fertig. Kommst du? [Ich komme|Gleich 5m])_");
                     return;
                 }
 
@@ -761,7 +757,7 @@ public sealed class TelegramBotService
                     var activeUsers = sessions.Select(s => s.username).Distinct().ToList();
                     if (activeUsers.Count == 0)
                     {
-                        await SendTextMessageAsync(chatId, "ℹ️ Tidak ada pengguna yang sedang aktif saat ini.");
+                        await SendTextMessageAsync(chatId, "ℹ️ Gerade ist kein Benutzer angemeldet.");
                         return;
                     }
 
@@ -771,11 +767,11 @@ public sealed class TelegramBotService
                     }).ToArray();
 
                     await SendTextMessageWithKeyboardAsync(chatId,
-                        "💬 *Pilih pengguna aktif yang ingin dikirimi pesan:*",
+                        "💬 *An welchen angemeldeten Benutzer geht die Nachricht?*",
                         new { inline_keyboard = buttons });
                     return;
                 }
-                await SendTextMessageAsync(chatId, "ℹ️ Format: `/ask <username> <pesan>` atau `/ask`");
+                await SendTextMessageAsync(chatId, "ℹ️ Format: `/ask <Benutzer> <Nachricht>` oder `/ask`");
                 return;
             }
 
@@ -785,14 +781,7 @@ public sealed class TelegramBotService
         }
         else if (text.StartsWith("/help", StringComparison.OrdinalIgnoreCase) || text.StartsWith("/start", StringComparison.OrdinalIgnoreCase))
         {
-            var helpMsg = "🛡️ *Parental Control Admin Bot*\n\n"
-                        + "Perintah yang tersedia:\n"
-                        + "• `/ask [user] [pesan]` — Kirim pesan interaktif ke anak\n"
-                        + "• `/capture [user]` — Ambil tangkapan layar desktop diam-diam\n"
-                        + "• `/status` — Cek sisa screen time dan aplikasi aktif anak\n"
-                        + BreakTelegramTexts.HelpLine(LanguagePreset.Id) + "\n"
-                        + "• `/help` — Tampilkan bantuan ini";
-            await SendTextMessageAsync(chatId, helpMsg);
+            await SendTextMessageAsync(chatId, ParentTelegramTexts.Help());
         }
     }
 
@@ -800,14 +789,14 @@ public sealed class TelegramBotService
     {
         if (OnPromptDispatchRequested == null)
         {
-            await SendTextMessageAsync(chatId, "⚠️ Layanan pesan interaktif belum siap.");
+            await SendTextMessageAsync(chatId, "⚠️ Die Nachrichten-Funktion ist noch nicht bereit.");
             return;
         }
 
         var urgency = "NORMAL";
         var body = rawMessage;
 
-        if (body.StartsWith("!urgent ", StringComparison.OrdinalIgnoreCase) || body.StartsWith("!mendesak ", StringComparison.OrdinalIgnoreCase))
+        if (body.StartsWith("!urgent ", StringComparison.OrdinalIgnoreCase))
         {
             urgency = "URGENT";
             var firstSpace = body.IndexOf(' ');
@@ -824,26 +813,26 @@ public sealed class TelegramBotService
 
         if (string.IsNullOrWhiteSpace(body))
         {
-            await SendTextMessageAsync(chatId, "⚠️ Pesan tidak boleh kosong.");
+            await SendTextMessageAsync(chatId, "⚠️ Die Nachricht darf nicht leer sein.");
             return;
         }
 
         var (success, errMsg) = await OnPromptDispatchRequested(targetUser, body, urgency, -1, customOptions);
         if (success)
         {
-            var optStr = !string.IsNullOrEmpty(customOptions) ? $"\n• Pilihan khusus: `{customOptions}`" : "";
-            var urgStr = urgency == "URGENT" ? "🚨 Mendesak" : "Biasa";
+            var optStr = !string.IsNullOrEmpty(customOptions) ? $"\n• *Antworten:* `{EscapeMarkdown(customOptions)}`" : "";
+            var urgStr = urgency == "URGENT" ? "🚨 Dringend" : "Normal";
             await SendTextMessageAsync(chatId,
-                $"💬 *Pesan Terkirim ke `{EscapeMarkdown(targetUser)}`*\n"
+                $"💬 *Nachricht an `{EscapeMarkdown(targetUser)}` gesendet*\n"
                 + $"━━━━━━━━━━━━━━━━━━━━\n"
-                + $"• *Pesan:* _{EscapeMarkdown(body)}_\n"
-                + $"• *Prioritas:* {urgStr}{optStr}\n"
-                + $"• *Batas Waktu Respon:* 120 detik\n\n"
-                + $"_Menunggu respon dari komputer pengguna..._");
+                + $"• *Nachricht:* _{EscapeMarkdown(body)}_\n"
+                + $"• *Priorität:* {urgStr}{optStr}\n"
+                + $"• *Zeit für die Antwort:* 120 Sekunden\n\n"
+                + $"_Warte auf die Antwort vom PC ..._");
         }
         else
         {
-            await SendTextMessageAsync(chatId, $"❌ Gagal mengirim pesan ke `{EscapeMarkdown(targetUser)}`: {errMsg}");
+            await SendTextMessageAsync(chatId, $"❌ Die Nachricht an `{EscapeMarkdown(targetUser)}` ist nicht gesendet: {errMsg}");
         }
     }
 
@@ -948,130 +937,29 @@ public sealed class TelegramBotService
         return false;
     }
 
-    public static string FormatTimeWithDelay(DateTime eventTime, string lang)
+    /// <summary>The time of an event for a Telegram text, with the time of the send if the send is late.</summary>
+    public static string FormatTimeWithDelay(DateTime eventTime) => ParentTelegramTexts.EventTime(eventTime, DateTime.Now);
+
+    public static string BuildSignInNotificationText(string username, string machineName, DateTime time, int remainingMinutes, TimeOnly? start, TimeOnly? end) =>
+        ParentTelegramTexts.SignIn(username, machineName, FormatTimeWithDelay(time), remainingMinutes, start, end);
+
+    public static string BuildSignOutNotificationText(string username, string machineName, DateTime time, int minutesUsedToday) =>
+        ParentTelegramTexts.SignOut(username, machineName, FormatTimeWithDelay(time), minutesUsedToday);
+
+    public static (string Text, object Keyboard) BuildAdminSignInAlert(int sessionId, string username, string machineName, DateTime time)
     {
-        var baseStr = $"{eventTime:HH:mm:ss}";
-        if ((DateTime.Now - eventTime).TotalSeconds > 60)
+        var text = ParentTelegramTexts.AdminSignIn(username, machineName, FormatTimeWithDelay(time));
+        object keyboard = new
         {
-            return lang == "en"
-                ? $"`{baseStr}` _(Delayed delivery: {DateTime.Now:HH:mm:ss})_"
-                : $"`{baseStr}` _(Terkirim tertunda: {DateTime.Now:HH:mm:ss})_";
-        }
-        return $"`{baseStr}`";
-    }
-
-    public static string BuildSignInNotificationText(string username, string machineName, DateTime time, int remainingMinutes, TimeOnly? start, TimeOnly? end, string lang)
-    {
-        var remainingHours = remainingMinutes / 60;
-        var remainingMins = remainingMinutes % 60;
-        var remainingStr = remainingHours > 0 ? $"{remainingHours}j {remainingMins}m" : $"{remainingMins}m";
-        if (lang == "en")
-        {
-            remainingStr = remainingHours > 0 ? $"{remainingHours}h {remainingMins}m" : $"{remainingMins}m";
-        }
-
-        var curfewStr = (start.HasValue && end.HasValue) ? $"{start.Value:HH:mm} – {end.Value:HH:mm}" : "-";
-        var timeStr = FormatTimeWithDelay(time, lang);
-
-        if (lang == "en")
-        {
-            return $"👤 *Notification: User Signed In*\n"
-                 + $"━━━━━━━━━━━━━━━━━━━━\n"
-                 + $"• *User:* `{EscapeMarkdown(username)}`\n"
-                 + $"• *Computer:* `{EscapeMarkdown(machineName)}`\n"
-                 + $"• *Time:* {timeStr}\n"
-                 + $"• *Remaining Screen Time:* {remainingStr}\n"
-                 + $"• *Curfew Window:* {curfewStr}";
-        }
-        return $"👤 *Pemberitahuan: Pengguna Masuk*\n"
-             + $"━━━━━━━━━━━━━━━━━━━━\n"
-             + $"• *Pengguna:* `{EscapeMarkdown(username)}`\n"
-             + $"• *Komputer:* `{EscapeMarkdown(machineName)}`\n"
-             + $"• *Waktu:* {timeStr}\n"
-             + $"• *Sisa Waktu Layar:* {remainingStr}\n"
-             + $"• *Jam Operasional:* {curfewStr}";
-    }
-
-    public static string BuildSignOutNotificationText(string username, string machineName, DateTime time, int minutesUsedToday, string lang)
-    {
-        var usedHours = minutesUsedToday / 60;
-        var usedMins = minutesUsedToday % 60;
-        var usedStr = usedHours > 0 ? $"{usedHours}j {usedMins}m" : $"{usedMins}m";
-        if (lang == "en")
-        {
-            usedStr = usedHours > 0 ? $"{usedHours}h {usedMins}m" : $"{usedMins}m";
-        }
-
-        var timeStr = FormatTimeWithDelay(time, lang);
-
-        if (lang == "en")
-        {
-            return $"🚪 *Notification: User Signed Out*\n"
-                 + $"━━━━━━━━━━━━━━━━━━━━\n"
-                 + $"• *User:* `{EscapeMarkdown(username)}`\n"
-                 + $"• *Computer:* `{EscapeMarkdown(machineName)}`\n"
-                 + $"• *Time:* {timeStr}\n"
-                 + $"• *Screen Time Used Today:* {usedStr}";
-        }
-        return $"🚪 *Pemberitahuan: Pengguna Keluar*\n"
-             + $"━━━━━━━━━━━━━━━━━━━━\n"
-             + $"• *Pengguna:* `{EscapeMarkdown(username)}`\n"
-             + $"• *Komputer:* `{EscapeMarkdown(machineName)}`\n"
-             + $"• *Waktu:* {timeStr}\n"
-             + $"• *Total Waktu Terpakai Hari Ini:* {usedStr}";
-    }
-
-    public static (string Text, object Keyboard) BuildAdminSignInAlert(int sessionId, string username, string machineName, DateTime time, string lang)
-    {
-        var timeStr = FormatTimeWithDelay(time, lang);
-        string text;
-        object keyboard;
-
-        if (lang == "en")
-        {
-            text = $"🚨 *SECURITY ALERT: Administrator Login Detected*\n"
-                 + $"━━━━━━━━━━━━━━━━━━━━\n"
-                 + $"• *User:* `{EscapeMarkdown(username)}` (Administrator / Unrestricted)\n"
-                 + $"• *Computer:* `{EscapeMarkdown(machineName)}`\n"
-                 + $"• *Time:* {timeStr}\n\n"
-                 + $"⚠️ *Is this you?*\n"
-                 + $"If this logon was unauthorized, tap *Not Me — Lock PC!* immediately to secure your workstation.";
-
-            keyboard = new
+            inline_keyboard = new object[][]
             {
-                inline_keyboard = new object[][]
+                new object[]
                 {
-                    new object[]
-                    {
-                        new { text = "✅ It's Me", callback_data = $"admin_verify:self:{sessionId}" },
-                        new { text = "🔒 Not Me — Lock PC!", callback_data = $"admin_verify:lock:{sessionId}" }
-                    }
+                    new { text = ParentTelegramTexts.AdminSignInSelfButton, callback_data = $"admin_verify:self:{sessionId}" },
+                    new { text = ParentTelegramTexts.AdminSignInLockButton, callback_data = $"admin_verify:lock:{sessionId}" }
                 }
-            };
-        }
-        else
-        {
-            text = $"🚨 *PERINGATAN KEAMANAN: Login Admin Terdeteksi*\n"
-                 + $"━━━━━━━━━━━━━━━━━━━━\n"
-                 + $"• *Pengguna:* `{EscapeMarkdown(username)}` (Administrator / Hak Penuh)\n"
-                 + $"• *Komputer:* `{EscapeMarkdown(machineName)}`\n"
-                 + $"• *Waktu:* {timeStr}\n\n"
-                 + $"⚠️ *Apakah ini Anda?*\n"
-                 + $"Jika ini bukan Anda atau mencurigakan, segera ketuk tombol *Kunci Komputer* di bawah untuk mengamankan PC.";
-
-            keyboard = new
-            {
-                inline_keyboard = new object[][]
-                {
-                    new object[]
-                    {
-                        new { text = "✅ Saya Sendiri", callback_data = $"admin_verify:self:{sessionId}" },
-                        new { text = "🔒 Bukan Saya — Kunci Komputer!", callback_data = $"admin_verify:lock:{sessionId}" }
-                    }
-                }
-            };
-        }
-
+            }
+        };
         return (text, keyboard);
     }
 
@@ -1081,8 +969,7 @@ public sealed class TelegramBotService
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
 
-        var lang = LanguagePreset.ParentLanguage(SettingsRepository.GetLanguagePreset());
-        var text = BuildSignInNotificationText(username, machineName, time, remainingMinutes, start, end, lang);
+        var text = BuildSignInNotificationText(username, machineName, time, remainingMinutes, start, end);
 
         var success = await SendWithRetryAsync(() => SendTextMessageAsync(chatId, text));
         if (!success)
@@ -1106,8 +993,7 @@ public sealed class TelegramBotService
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
 
-        var lang = LanguagePreset.ParentLanguage(SettingsRepository.GetLanguagePreset());
-        var text = BuildSignOutNotificationText(username, machineName, time, minutesUsedToday, lang);
+        var text = BuildSignOutNotificationText(username, machineName, time, minutesUsedToday);
 
         var success = await SendWithRetryAsync(() => SendTextMessageAsync(chatId, text));
         if (!success)
@@ -1129,8 +1015,7 @@ public sealed class TelegramBotService
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
 
-        var lang = LanguagePreset.ParentLanguage(SettingsRepository.GetLanguagePreset());
-        var (text, keyboard) = BuildAdminSignInAlert(sessionId, username, machineName, time, lang);
+        var (text, keyboard) = BuildAdminSignInAlert(sessionId, username, machineName, time);
 
         var success = await SendWithRetryAsync(() => SendTextMessageWithKeyboardAsync(chatId, text, keyboard));
         if (!success)
@@ -1279,46 +1164,10 @@ public sealed class TelegramBotService
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
 
-        var lang = LanguagePreset.ParentLanguage(SettingsRepository.GetLanguagePreset());
         var isYes = string.Equals(prompt.Response, "YES", StringComparison.OrdinalIgnoreCase);
         var isTimeout = string.Equals(prompt.Response, "TIMEOUT", StringComparison.OrdinalIgnoreCase);
-        var durationStr = lang == "en" ? $"{prompt.TurnaroundSeconds} seconds" : $"{prompt.TurnaroundSeconds} detik";
-
-        string text;
-        if (lang == "en")
-        {
-            var statusIcon = isYes ? "✅" : (isTimeout ? "⏳" : "❌");
-            var respText = isYes ? "Yes / Acknowledged" : (isTimeout ? "Timed Out (No Response)" : "No / Declined");
-            text = $"💬 *Notification: User Responded to Prompt*\n"
-                 + $"━━━━━━━━━━━━━━━━━━━━\n"
-                 + $"• *User:* `{EscapeMarkdown(prompt.Username)}`\n"
-                 + $"• *Prompt:* _{EscapeMarkdown(prompt.Message)}_\n"
-                 + $"• *Response:* {statusIcon} *{respText}*\n";
-
-            if (!isYes && !isTimeout && !string.IsNullOrWhiteSpace(prompt.ResponseReason))
-            {
-                text += $"• *Reason:* _{EscapeMarkdown(prompt.ResponseReason)}_\n";
-            }
-            text += $"• *Turnaround Time:* {durationStr}\n"
-                 + $"• *Priority:* {(prompt.Urgency == "URGENT" ? "🚨 Urgent" : "Normal")}";
-        }
-        else
-        {
-            var statusIcon = isYes ? "✅" : (isTimeout ? "⏳" : "❌");
-            var respText = isYes ? "Ya / Siap" : (isTimeout ? "Waktu Habis (Tidak Ada Respon)" : "Tidak");
-            text = $"💬 *Pemberitahuan: Respon Pesan Pengguna*\n"
-                 + $"━━━━━━━━━━━━━━━━━━━━\n"
-                 + $"• *Pengguna:* `{EscapeMarkdown(prompt.Username)}`\n"
-                 + $"• *Pesan:* _{EscapeMarkdown(prompt.Message)}_\n"
-                 + $"• *Jawaban:* {statusIcon} *{respText}*\n";
-
-            if (!isYes && !isTimeout && !string.IsNullOrWhiteSpace(prompt.ResponseReason))
-            {
-                text += $"• *Alasan:* _{EscapeMarkdown(prompt.ResponseReason)}_\n";
-            }
-            text += $"• *Waktu Menjawab:* {durationStr}\n"
-                 + $"• *Prioritas:* {(prompt.Urgency == "URGENT" ? "🚨 Mendesak" : "Biasa")}";
-        }
+        var text = ParentTelegramTexts.PromptAnswer(prompt.Username, prompt.Message, prompt.Response, prompt.ResponseReason,
+            prompt.TurnaroundSeconds, prompt.Urgency == "URGENT");
 
         var rows = new List<object[]>();
         var targetSid = sessionId ?? 0;
@@ -1327,15 +1176,15 @@ public sealed class TelegramBotService
         {
             rows.Add(new object[]
             {
-                new { text = "➕ 15 Menit", callback_data = $"prompt_act:grant:15:{prompt.Username}" },
-                new { text = "➕ 30 Menit", callback_data = $"prompt_act:grant:30:{prompt.Username}" }
+                new { text = "➕ 15 Minuten", callback_data = $"prompt_act:grant:15:{prompt.Username}" },
+                new { text = "➕ 30 Minuten", callback_data = $"prompt_act:grant:30:{prompt.Username}" }
             });
         }
 
         rows.Add(new object[]
         {
-            new { text = "🔒 Kunci PC Sekarang", callback_data = $"prompt_act:lock:{targetSid}" },
-            new { text = "👌 Tutup", callback_data = $"prompt_act:dismiss:{prompt.Id}" }
+            new { text = "🔒 PC jetzt sperren", callback_data = $"prompt_act:lock:{targetSid}" },
+            new { text = "👌 Schließen", callback_data = $"prompt_act:dismiss:{prompt.Id}" }
         });
 
         var keyboard = new { inline_keyboard = rows.ToArray() };
@@ -1364,7 +1213,6 @@ public sealed class TelegramBotService
 
             try
             {
-                var lang = LanguagePreset.ParentLanguage(SettingsRepository.GetLanguagePreset());
                 bool sent = false;
 
                 if (item.NotificationType == "USER_SIGN_IN")
@@ -1372,7 +1220,7 @@ public sealed class TelegramBotService
                     var payload = JsonSerializer.Deserialize<SignInNotificationPayload>(item.PayloadJson);
                     if (payload != null)
                     {
-                        var text = BuildSignInNotificationText(payload.Username, payload.MachineName, item.EventTime, payload.RemainingMinutes, payload.Start, payload.End, lang);
+                        var text = BuildSignInNotificationText(payload.Username, payload.MachineName, item.EventTime, payload.RemainingMinutes, payload.Start, payload.End);
                         sent = await SendTextMessageAsync(chatId, text);
                     }
                 }
@@ -1381,7 +1229,7 @@ public sealed class TelegramBotService
                     var payload = JsonSerializer.Deserialize<SignOutNotificationPayload>(item.PayloadJson);
                     if (payload != null)
                     {
-                        var text = BuildSignOutNotificationText(payload.Username, payload.MachineName, item.EventTime, payload.MinutesUsedToday, lang);
+                        var text = BuildSignOutNotificationText(payload.Username, payload.MachineName, item.EventTime, payload.MinutesUsedToday);
                         sent = await SendTextMessageAsync(chatId, text);
                     }
                 }
@@ -1390,7 +1238,7 @@ public sealed class TelegramBotService
                     var payload = JsonSerializer.Deserialize<AdminSignInPayload>(item.PayloadJson);
                     if (payload != null)
                     {
-                        var (text, keyboard) = BuildAdminSignInAlert(payload.SessionId, payload.Username, payload.MachineName, item.EventTime, lang);
+                        var (text, keyboard) = BuildAdminSignInAlert(payload.SessionId, payload.Username, payload.MachineName, item.EventTime);
                         sent = await SendTextMessageWithKeyboardAsync(chatId, text, keyboard);
                     }
                 }
@@ -1478,20 +1326,23 @@ public sealed class TelegramBotService
     /// <summary>The fixed session texts for the child in the current Language Preset.</summary>
     private static TextSet ChildTexts() => SessionTexts.For(SettingsRepository.GetLanguagePreset());
 
-    private static string GetIndonesianDay(DayOfWeek day) => day switch
+    /// <summary>The German name of a weekday for the parent.</summary>
+    private static string GermanDay(DayOfWeek day) => SessionTexts.DayName(SessionTexts.For(LanguagePreset.De), day);
+
+    /// <summary>The German word for a stored status of a Grace Request.</summary>
+    private static string StatusText(string status) => status switch
     {
-        DayOfWeek.Monday => "Senin",
-        DayOfWeek.Tuesday => "Selasa",
-        DayOfWeek.Wednesday => "Rabu",
-        DayOfWeek.Thursday => "Kamis",
-        DayOfWeek.Friday => "Jumat",
-        DayOfWeek.Saturday => "Sabtu",
-        DayOfWeek.Sunday => "Minggu",
-        _ => day.ToString()
+        "APPROVED" => "erlaubt",
+        "DECLINED" => "abgelehnt",
+        _ => status,
     };
-    private static string EscapeMarkdown(string text)
-    {
-        if (string.IsNullOrEmpty(text)) return "";
-        return text.Replace("_", "\\_").Replace("*", "\\*").Replace("[", "\\[").Replace("`", "\\`");
-    }
+
+    /// <summary>The caption of a screen capture for Telegram. The user name is optional.</summary>
+    public static string ScreenCaptureCaption(string? username, ScreenCaptureRecord record) =>
+        $"📸 *Screenshot des Desktops*{(string.IsNullOrEmpty(username) ? "" : $" ({EscapeMarkdown(username)})")}\n"
+        + $"⏰ Zeit: `{record.Timestamp:dd.MM.yyyy HH:mm:ss}`\n"
+        + $"📏 Auflösung: {record.Width}x{record.Height}\n"
+        + $"🏷️ Auslöser: {record.TriggerType}";
+
+    private static string EscapeMarkdown(string text) => ParentTelegramTexts.Escape(text);
 }
