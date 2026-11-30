@@ -30,4 +30,10 @@
     <ProjectReference Include="..\..\src\ParentalControl.Server\ParentalControl.Server.csproj" />
     <ProjectReference Include="..\..\src\ParentalControl.Domain\ParentalControl.Domain.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- One API test set for the policy routes on both hosts (central-policy-server task 10.3). -->
+    <Compile Include="..\shared\AdminApiParity\AdminApiParity.cs" Link="Shared\AdminApiParity.cs" />
+    <None Include="..\shared\AdminApiParity\admin-api-cases.json" Link="admin-api-cases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

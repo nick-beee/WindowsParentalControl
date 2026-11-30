@@ -684,8 +684,8 @@ public sealed class WebServerHost : BackgroundService
         app.MapGet("/admin", (HttpContext ctx) =>
         {
             // Server Mode (central-policy-server, design D12): only the server text, no login form of the PC.
-            if (ServerMode.IsServerMode)
-                return AdminSpa.Page(ctx, AdminSpa.ViewManaged);
+            if (ServerMode.Link is { } link)
+                return AdminSpa.Page(ctx, AdminSpa.ViewManaged, serverUrl: link.ServerUrl);
             if (!_adminAccess.IsSetUp)
                 return AdminSpa.Page(ctx, AdminSpa.ViewSetup);
             if (_adminAccess.CheckClient(ctx.Connection) != LocalClientDecision.Allow)

@@ -21,6 +21,12 @@ public static class AdminPageContract
     /// <summary>Meta tag <c>pc-admin-host</c>: <see cref="HostPc"/> or <see cref="HostServer"/>.</summary>
     public const string HostPlaceholder = "__PC_ADMIN_HOST__";
 
+    /// <summary>
+    /// Meta tag <c>pc-server-url</c>: the address of the Policy Server for the view <see cref="ViewManaged"/> (design D12).
+    /// The host writes it attribute-encoded, and an empty value for each other view and on the server.
+    /// </summary>
+    public const string ServerUrlPlaceholder = "__PC_SERVER_URL__";
+
     public const string HostPc = "pc";
     public const string HostServer = "server";
 

@@ -51,7 +51,136 @@ export const de = {
   serverSetupAlreadyDone: 'Die Anmeldung ist schon eingerichtet. Melde dich mit deiner Authenticator-App an.',
   serverSetupRestart: 'Die Einrichtung ist abgelaufen. Bitte beginne noch einmal.',
   serverHomeTitle: 'Parental Control – Server',
-  serverHomeText: 'Du bist angemeldet. Die Liste der PCs und ihre Regeln folgen in einer späteren Version des Servers.',
+
+  // ── Policy Server: devices (central-policy-server, spec "Device list") ──
+  addPc: 'PC hinzufügen',
+  devicesTitle: 'PCs',
+  devicesHint: 'Die gekoppelten PCs. Der Server schickt jedem PC seine Regeln als signierte Revision.',
+  devicesEmpty: 'Noch kein PC ist gekoppelt. Wähle „PC hinzufügen“.',
+  devicesLoadFailed: (message: string) => `Die Liste der PCs ist nicht geladen. ${message}`,
+  colPc: 'PC',
+  colLastContact: 'Letzter Kontakt',
+  colRevision: 'Revision (angewendet / neueste)',
+  colDeviceState: 'Zustand',
+  neverContact: 'noch nie',
+  revisionText: (applied: number | null, newest: number | null) => `${applied ?? '–'} / ${newest ?? '–'}`,
+  revisionBehind: 'PC hat die neue Revision noch nicht übernommen',
+  deviceCurrent: 'aktuell',
+  deviceRemovedBadge: 'entfernt',
+  deviceUnconfirmedBadge: 'nicht bestätigt',
+  deviceUnconfirmedHint:
+    'Der PC hat die Kopplung noch nicht bestätigt. Wenn die Kopplung im Admin-Programm abgebrochen ist, entferne den PC hier.',
+  selectDevice: 'Auswählen',
+  selectedBadge: 'ausgewählt',
+  removeDevice: 'PC entfernen',
+  confirmRemoveDevice: (name: string) =>
+    `PC „${name}“ entfernen? Der PC behält seine letzten Regeln, aber er bekommt keine neuen mehr. Für eine neue Kopplung brauchst du einen neuen Pairing-Code.`,
+  deviceRemoved: (name: string) => `Der PC „${name}“ ist entfernt.`,
+  devicePickerLabel: 'PC auswählen',
+  noDeviceSelected: 'Wähle einen PC, dann zeigt die Seite seine Regeln und seine Nutzung.',
+  deviceSectionTitle: (name: string) => `Regeln und Nutzung von „${name}“`,
+
+  // ── Policy Server: "PC hinzufügen" (design D7) ──
+  pairingTitle: 'PC hinzufügen',
+  pairingCreating: 'Der Server erzeugt einen Pairing-Code …',
+  pairingFailed: (message: string) => `Der Server hat keinen Pairing-Code erzeugt. ${message}`,
+  pairingCodeLabel: 'Pairing-Code',
+  pairingExpiresIn: (time: string) => `Gültig noch ${time} und nur für einen PC.`,
+  pairingExpired: 'Der Pairing-Code ist abgelaufen.',
+  pairingNewCode: 'Neuen Code erzeugen',
+  pairingServerUrl: 'Adresse des Servers',
+  pairingSigningKey: 'Fingerabdruck des Server-Signaturschlüssels',
+  pairingTls: 'Fingerabdruck des Zertifikats (TLS)',
+  pairingSteps: [
+    'Öffne auf dem PC Parental Control Admin und wähle „Mit Server verbinden“.',
+    'Gib die Adresse des Servers und den Pairing-Code ein.',
+    'Wenn das Admin-Programm den Fingerabdruck des Zertifikats zeigt, vergleiche ihn mit dem TLS-Fingerabdruck hier. Hinter einem Proxy mit einem vertrauenswürdigen Zertifikat (zum Beispiel Tailscale serve) fragt das Admin-Programm nicht danach.',
+    'Vergleiche dann den Fingerabdruck des Server-Signaturschlüssels. Bestätige nur, wenn alle Zeichen gleich sind. Sonst brich ab und entferne den PC hier.',
+  ],
+  pairingAfter: 'Nach der Kopplung steht der PC in der Liste.',
+
+  // ── Policy Server: users and Server Commands (design D18) ──
+  deviceUsersTitle: 'Benutzer des PCs',
+  deviceUsersHint:
+    'Ein Befehl geht sofort an den PC, wenn er verbunden ist. Er gilt 2 Minuten. Danach verfällt er, und der PC führt ihn nie aus.',
+  deviceUsersEmpty: 'Der PC hat keine Benutzer gemeldet.',
+  commandKind: (kind: string) =>
+    ({ lock: 'Sperren', sign_out: 'Abmelden', end_break: 'Pause beenden' } as Record<string, string>)[kind] ?? kind,
+  commandLockSeconds: (seconds: number) => `Sperren (${seconds} s)`,
+  commandUserLabel: (command: string, user: string) => `${command}: ${user}`,
+  grantUserLabel: (minutes: number, user: string) => `+${minutes} Min. für ${user}`,
+  confirmSignOut: (user: string) =>
+    `${user} abmelden? Die angehaltenen Programme laufen zuerst weiter, dann endet die Sitzung. Nicht gespeicherte Arbeit kann verloren gehen.`,
+  commandQueued: (command: string, user: string) => `„${command}“ für ${user} ist gesendet. Das Ergebnis steht in der Liste der Befehle.`,
+  commandNotSent: (message: string) => `Der Befehl ist nicht gesendet. ${message}`,
+  grantSaved: (minutes: number, user: string) =>
+    `${minutes} Bonusminuten für ${user} sind gespeichert. Der PC bekommt sie mit der nächsten Revision.`,
+  serverLockText: (user: string) =>
+    `Der PC zeigt ${user} einen Countdown und sperrt dann die Sitzung. Kein Programm wird beendet.`,
+  lockSecondsLabel: 'Countdown in Sekunden (5 bis 60)',
+  lockSecondsInvalid: 'Der Countdown muss eine ganze Zahl von 5 bis 60 Sekunden sein.',
+  lockMessageLabel: 'Nachricht an das Kind (freiwillig)',
+  commandsTitle: 'Befehle',
+  commandsEmpty: 'Noch keine Befehle.',
+  commandsLoadFailed: (message: string) => `Die Befehle sind nicht geladen. ${message}`,
+  colTime: 'Zeit',
+  colCommand: 'Befehl',
+  colCommandState: 'Status',
+  colResult: 'Ergebnis',
+  commandState: (state: string) =>
+    (
+      {
+        waiting: 'wartet',
+        delivered: 'zugestellt',
+        done: 'erledigt',
+        failed: 'fehlgeschlagen',
+        expired: 'abgelaufen',
+      } as Record<string, string>
+    )[state] ?? state,
+  commandResult: (result: string) =>
+    (
+      {
+        done: 'erledigt',
+        not_signed_in: 'nicht angemeldet',
+        no_break: 'keine Pause',
+        failed: 'Fehler',
+      } as Record<string, string>
+    )[result] ?? result,
+
+  // ── Policy Server: usage summaries (design D14; text only) ──
+  usageTitle: 'Nutzung (Tageswerte des PCs)',
+  usageHint: 'Die Tageswerte, die der PC hochlädt. Programmnamen und Pfade kommen vom PC und erscheinen nur als Text.',
+  usageFrom: 'Von',
+  usageTo: 'Bis',
+  usageRangeInvalid: (maxDays: number) => `Das Startdatum muss vor dem Enddatum liegen, mit höchstens ${maxDays} Tagen.`,
+  usageEmpty: 'Keine Tageswerte in diesem Zeitraum.',
+  usageLoadFailed: (message: string) => `Die Nutzung ist nicht geladen. ${message}`,
+  usageDayTitle: (date: string, user: string) => `${date} – ${user}`,
+  usageMinutes: (used: string, bonus: string) => `Genutzt: ${used} • Bonus: ${bonus}`,
+  usageCategories: 'Kategorien',
+  usageApps: 'Programme',
+  usageBlocked: 'Gesperrte Programme',
+  usageRequests: 'Anfragen',
+  usageNone: 'keine',
+  usageBlockedCounts: (closed: number, suspended: number) => `${closed}× beendet, ${suspended}× angehalten`,
+  usageRequestKind: (kind: string) =>
+    ({ extension: 'Mehr Zeit', schedule_change: 'Zeitplan-Änderung' } as Record<string, string>)[kind] ?? kind,
+  usageReceived: (time: string) => `Vom PC empfangen: ${time}`,
+
+  // ── Policy Server: the cards ──
+  serverSettingsHint:
+    'Diese Einstellungen gelten für alle PCs. Bot-Token und Chat-ID von Telegram richtest du auf jedem PC in Parental Control Admin ein.',
+  serverCategoriesHint: 'Kategorie-Limits und Regeln ohne „nur für diesen PC“ gelten für alle PCs.',
+  deviceScopeOption: 'nur für diesen PC',
+  deviceScopeHint: 'Die Regel gilt nur für den ausgewählten PC, zum Beispiel für einen Ordner auf diesem PC.',
+  deviceScopeBadge: 'nur dieser PC',
+  breakOnBadge: 'An',
+
+  // ── PC in Server Mode (design D12). managedText is a copy of ServerModeTexts.Managed (AdminSpaSourceTests). ──
+  managedTitle: 'Parental Control',
+  managedText: (server: string) => `Dieser PC wird vom Server ${server} verwaltet.`,
+  managedTextNoAddress: 'Dieser PC wird von einem Policy-Server verwaltet.',
+  managedLink: 'Zur Web-Verwaltung des Servers',
 
   // ── Header ──
   headerTitle: 'Parental Control – Fernverwaltung',

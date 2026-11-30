@@ -51,3 +51,22 @@ export function formatClock(iso: string): string {
   if (Number.isNaN(date.getTime())) return iso
   return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
+
+/** The local date and time of an ISO 8601 time, for example "01.12.2026, 10:05". An invalid text stays as it is. */
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso.replace(/(\.\d{3})\d+/, '$1'))
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+/** A date yyyy-MM-dd as dd.MM.yyyy. Another text stays as it is. */
+export function formatDay(day: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  return match ? `${match[3]}.${match[2]}.${match[1]}` : day
+}
+
+/** The rest of a time span as m:ss, for example "9:05". A negative span gives "0:00". */
+export function formatCountdown(milliseconds: number): string {
+  const seconds = Math.max(0, Math.ceil(milliseconds / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}

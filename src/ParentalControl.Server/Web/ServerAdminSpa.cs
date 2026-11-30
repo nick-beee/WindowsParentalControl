@@ -46,7 +46,9 @@ public sealed class ServerAdminSpa
         var html = Encoding.UTF8.GetString(template)
             .Replace(AdminPageContract.ViewPlaceholder, view, StringComparison.Ordinal)
             .Replace(AdminPageContract.HostPlaceholder, AdminPageContract.HostServer, StringComparison.Ordinal)
-            .Replace(AdminPageContract.VersionPlaceholder, WebUtility.HtmlEncode(_version), StringComparison.Ordinal);
+            .Replace(AdminPageContract.VersionPlaceholder, WebUtility.HtmlEncode(_version), StringComparison.Ordinal)
+            // The server address is only for the view "managed" of a PC in Server Mode.
+            .Replace(AdminPageContract.ServerUrlPlaceholder, string.Empty, StringComparison.Ordinal);
         return Results.Content(html, "text/html; charset=utf-8");
     }
 

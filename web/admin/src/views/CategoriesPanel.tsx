@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '../api/client'
+import { useApi, useHost } from '../api/context'
 import type { AppRule, Categories, Category, CategoryLimitRow, RuleMatchType } from '../api/types'
 import { CategorySelect } from '../components/CategorySelect'
 import { errorMessage, useNotify } from '../components/notices'
@@ -17,6 +17,7 @@ interface Props {
 }
 
 function LimitRow({ row, usage, reload }: { row: CategoryLimitRow; usage: string; reload: () => Promise<void> }) {
+  const api = useApi()
   const notify = useNotify()
   const [weekday, setWeekday] = useState(minutesText(row.weekdayMinutes))
   const [weekend, setWeekend] = useState(minutesText(row.weekendMinutes))
@@ -88,6 +89,7 @@ function matchLabel(matchType: RuleMatchType): string {
 }
 
 function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () => Promise<void>; reloadDashboard: () => void }) {
+  const api = useApi()
   const notify = useNotify()
   const [category, setCategory] = useState<Category>(rule.category)
   const [weekday, setWeekday] = useState(minutesText(rule.weekdayMinutes))
@@ -149,6 +151,7 @@ function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () 
       <td>
         <code>{rule.pattern}</code>{' '}
         {rule.defaultBrowser && <span className="badge badge-neutral">🌐 {t.defaultBrowserBadge}</span>}
+        {rule.deviceScope && <span className="badge badge-custom">🖥️ {t.deviceScopeBadge}</span>}
       </td>
       <td>
         {/* A Package Rule never has a block (store-package-rules, design D6): no switch. */}
@@ -209,6 +212,8 @@ function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () 
 }
 
 function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>; reloadDashboard: () => void }) {
+  const api = useApi()
+  const host = useHost()
   const notify = useNotify()
   const [matchType, setMatchType] = useState<RuleMatchType>('file')
   const [pattern, setPattern] = useState('')
@@ -216,6 +221,7 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
   const [weekday, setWeekday] = useState('')
   const [weekend, setWeekend] = useState('')
   const [blocked, setBlocked] = useState(false)
+  const [scoped, setScoped] = useState(false)
   const isPackage = matchType === 'package'
 
   async function add() {
@@ -227,11 +233,14 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
         weekdayMinutes: minutesOrNull(weekday),
         weekendMinutes: minutesOrNull(weekend),
         blocked: isPackage ? false : blocked,
+        // Policy Server only (design D10): a rule for the selected PC, for example a folder of this PC.
+        ...(host === 'server' ? { deviceScope: scoped } : {}),
       })
       setPattern('')
       setWeekday('')
       setWeekend('')
       setBlocked(false)
+      setScoped(false)
       await reload()
       reloadDashboard()
     } catch (e) {
@@ -260,6 +269,12 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
         <input type="checkbox" checked={blocked && !isPackage} disabled={isPackage} onChange={(e) => setBlocked(e.target.checked)} />
         <span>{t.newRuleBlocked}</span>
       </label>
+      {host === 'server' && (
+        <label className="check" title={t.deviceScopeHint}>
+          <input type="checkbox" checked={scoped} onChange={(e) => setScoped(e.target.checked)} />
+          <span>{t.deviceScopeOption}</span>
+        </label>
+      )}
       <button type="button" className="btn btn-primary" onClick={() => void add()}>
         ➕ {t.addRule}
       </button>
@@ -269,10 +284,12 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
 
 /** Category Limits and App Rules with App Limits. */
 export function CategoriesPanel({ categories, rules, loadError, reload, reloadDashboard }: Props) {
+  const host = useHost()
   return (
     <section className="card section" aria-labelledby="categories-title">
       <h2 id="categories-title">🗂️ {t.categoriesTitle}</h2>
       <p className="hint">{t.categoriesHint}</p>
+      {host === 'server' && <p className="hint hint-strong">{t.serverCategoriesHint}</p>}
       {loadError && <div className="banner banner-error">{t.categoriesLoadFailed(loadError)}</div>}
       {categories === null ? (
         !loadError && <div className="muted">{t.loading}</div>

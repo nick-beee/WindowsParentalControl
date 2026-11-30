@@ -76,9 +76,16 @@ public sealed class CommandService(ServerDatabase database, ServerSigningKey key
         return row;
     }
 
-    /// <summary>Sets each waiting command whose expiry is past to expired.</summary>
+    /// <summary>
+    /// Sets each command whose expiry is past to expired: a waiting command, and a delivered command without a result
+    /// (the PC is offline, or its result did not arrive). The PC never runs a command after its expiry. A result that
+    /// arrives later is still stored (<see cref="StoreResult"/>), because the PC ran the command before the expiry.
+    /// </summary>
     public static void ExpireDue(DbSession db, DateTimeOffset nowUtc) => db.Execute(
-        "UPDATE commands SET state = 'expired' WHERE state = 'waiting' AND not_after_utc < $now", ("$now", DbSession.Time(nowUtc)));
+        """
+        UPDATE commands SET state = 'expired'
+        WHERE (state = 'waiting' OR (state = 'delivered' AND result IS NULL)) AND not_after_utc < $now
+        """, ("$now", DbSession.Time(nowUtc)));
 
     /// <summary>True if the device has a waiting command that is not expired.</summary>
     public static bool HasWaiting(DbSession db, string deviceId, DateTimeOffset nowUtc) => (db.ScalarLong(

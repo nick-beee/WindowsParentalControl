@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch, json } from '../test/fetchMock'
-import { ApiError, api, captureImageUrl, setUnauthorizedHandler } from './client'
+import { ApiError, api, captureImageUrl, createApi, deviceBase, setUnauthorizedHandler } from './client'
 
 function redirectResponse(): Response {
   // fetch with redirect: 'manual' gives an opaque redirect (status 0) in a browser.
@@ -116,4 +116,24 @@ describe('request bodies', () => {
 
 it('builds the capture image URL from the id', () => {
   expect(captureImageUrl(42)).toBe('/api/admin/captures/42')
+})
+
+describe('createApi (one client, a base path per host)', () => {
+  it('sends the policy routes of a device below its path on the Policy Server, with the bodies of the PC', async () => {
+    const calls = mockFetch({
+      'PUT /api/admin/devices/a%2Fb/categories': { success: true },
+      'POST /api/admin/devices/a%2Fb/breaks/7/end': () => json({ ended: false, queued: true, commandId: 'c1', state: 'waiting' }, 202),
+    })
+    const client = createApi(deviceBase('a/b'))
+    await client.setCategoryLimit('Games', 60, null)
+    await expect(client.endBreak(7)).resolves.toEqual({ ended: false, queued: true, commandId: 'c1', state: 'waiting' })
+    expect(calls.map((c) => c.path)).toEqual(['/api/admin/devices/a%2Fb/categories', '/api/admin/devices/a%2Fb/breaks/7/end'])
+    expect(calls[0]!.body).toEqual({ category: 'Games', weekdayMinutes: 60, weekendMinutes: null })
+  })
+
+  it('keeps the login and the logout below /api/admin on each host', async () => {
+    const calls = mockFetch({ 'POST /api/admin/logout': () => new Response('', { status: 200 }) })
+    await createApi(deviceBase('dev-1')).logout()
+    expect(calls.map((c) => c.path)).toEqual(['/api/admin/logout'])
+  })
 })

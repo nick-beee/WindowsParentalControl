@@ -162,6 +162,7 @@ public sealed class ServerFixture : IAsyncDisposable
             <meta name="pc-admin-view" content="__PC_ADMIN_VIEW__" />
             <meta name="pc-admin-host" content="__PC_ADMIN_HOST__" />
             <meta name="pc-version" content="__PC_VERSION__" />
+            <meta name="pc-server-url" content="__PC_SERVER_URL__" />
             <script type="module" src="/admin/assets/index-abc.js"></script>
             </head><body><div id="root"></div></body></html>
             """);
