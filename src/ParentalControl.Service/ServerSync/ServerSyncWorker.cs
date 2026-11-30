@@ -1,4 +1,6 @@
 using ParentalControl.Core.Data;
+using ParentalControl.Core.ServerSync;
+using ParentalControl.Core.Services;
 using ParentalControl.Domain.PolicySync;
 
 namespace ParentalControl.Service.ServerSync;
@@ -78,6 +80,11 @@ public sealed class ServerSyncWorker : BackgroundService
     {
         if (_startup is not null)
             await _startup.WaitReadyAsync(stoppingToken);
+
+        // design D13 (task 8.1): the Telegram bot sends the schedule changes of Server Mode through the running connection.
+        // Without a connection the client is null, and the bot answers that the server is not reachable.
+        ScheduleChangeApproval.SendPolicyEdit = (edit, cancellationToken) =>
+            ServerPolicyEditSender.SendAsync(CurrentClient, edit, cancellationToken);
 
 #if VM_TEST
         var applyWaitFile = Environment.GetEnvironmentVariable(TestApplyWaitEnv);

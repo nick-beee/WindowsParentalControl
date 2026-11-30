@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using ParentalControl.Core.Data;
 using ParentalControl.Core;
 using ParentalControl.Core.Models;
+using ParentalControl.Domain.PolicySync;
 
 namespace ParentalControl.Admin.ViewModels;
 
@@ -81,15 +82,49 @@ public partial class UserDetailViewModel : ObservableObject
     [ObservableProperty]
     private string _newExceptionEnd = "22:00";
 
+    // Server Mode (central-policy-server, design D12, spec "The Admin app is read-only for the policy in Server Mode"):
+    // the limits, the day schedules and the schedule exceptions are read-only, with the text that names the server.
+    // The Bonus Minutes and the usage of today stay editable.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPolicyEditable))]
+    private bool _isServerMode;
+
+    public bool IsPolicyEditable => !IsServerMode;
+
+    [ObservableProperty]
+    private string _managedText = string.Empty;
+
     public UserDetailViewModel(UserRow user, Dictionary<string, string> sidToUsername, Action navigateBack)
     {
         User = user;
         _sidToUsername = sidToUsername;
         _navigateBack = navigateBack;
+        RefreshMode();
+    }
+
+    /// <summary>Reads the mode again (the row of <c>server_link</c>).</summary>
+    private void RefreshMode()
+    {
+        ParentalControl.Core.Data.ServerLink? link = null;
+        try { link = ServerMode.Refresh(); }
+        catch { link = ServerMode.Link; }
+        IsServerMode = link is not null;
+        ManagedText = link is null ? string.Empty : ServerModeTexts.ReadOnlyEditors(link.ServerUrl);
+    }
+
+    /// <summary>True if the policy can change here. Else it shows the text that names the server and returns false.</summary>
+    private bool EnsurePolicyEditable()
+    {
+        RefreshMode();
+        if (!IsServerMode)
+            return true;
+        MessageBox.Show(ManagedText, "Vom Server verwaltet", MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
     }
 
     public void LoadAll()
     {
+        RefreshMode();
         RefreshUser();
         LoadLimitFields();
         LoadWeeklySchedule();
@@ -179,6 +214,8 @@ public partial class UserDetailViewModel : ObservableObject
     [RelayCommand]
     private void SaveWeeklySchedule()
     {
+        if (!EnsurePolicyEditable())
+            return;
         int savedCustomCount = 0;
         foreach (var row in WeeklySchedules)
         {
@@ -232,6 +269,8 @@ public partial class UserDetailViewModel : ObservableObject
     [RelayCommand]
     private void AddException()
     {
+        if (!EnsurePolicyEditable())
+            return;
         var date = DateOnly.FromDateTime(NewExceptionDate);
         if (!TimeOnly.TryParse(NewExceptionStart, out var start) || !TimeOnly.TryParse(NewExceptionEnd, out var end) || start >= end)
         {
@@ -262,6 +301,8 @@ public partial class UserDetailViewModel : ObservableObject
     private void DeleteException(ScheduleException? exc)
     {
         if (exc == null) return;
+        if (!EnsurePolicyEditable())
+            return;
         var confirm = MessageBox.Show($"Hapus pengecualian tanggal {exc.ExceptionDate:dd/MM/yyyy}?", "Konfirmasi Hapus", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (confirm == MessageBoxResult.Yes)
         {
@@ -273,6 +314,8 @@ public partial class UserDetailViewModel : ObservableObject
     [RelayCommand]
     private void ApplySchoolDaysPreset()
     {
+        if (!EnsurePolicyEditable())
+            return;
         foreach (var row in WeeklySchedules)
         {
             if (row.DayOfWeek >= DayOfWeek.Monday && row.DayOfWeek <= DayOfWeek.Friday)
@@ -288,6 +331,8 @@ public partial class UserDetailViewModel : ObservableObject
     [RelayCommand]
     private void ApplyWeekendPreset()
     {
+        if (!EnsurePolicyEditable())
+            return;
         foreach (var row in WeeklySchedules)
         {
             if (row.DayOfWeek == DayOfWeek.Saturday || row.DayOfWeek == DayOfWeek.Sunday)
@@ -303,6 +348,8 @@ public partial class UserDetailViewModel : ObservableObject
     [RelayCommand]
     private void ResetAllToDefault()
     {
+        if (!EnsurePolicyEditable())
+            return;
         foreach (var row in WeeklySchedules)
         {
             row.IsCustom = false;
@@ -350,6 +397,8 @@ public partial class UserDetailViewModel : ObservableObject
     [RelayCommand]
     private void SetLimits()
     {
+        if (!EnsurePolicyEditable())
+            return;
         if (!TimeOnly.TryParse(ScheduleStart, out var start) ||
             !TimeOnly.TryParse(ScheduleEnd, out var end))
         {
@@ -390,6 +439,8 @@ public partial class UserDetailViewModel : ObservableObject
     [RelayCommand]
     private void RemoveLimits()
     {
+        if (!EnsurePolicyEditable())
+            return;
         var result = MessageBox.Show(
             $"Remove all limits and schedules for {User.Username}? This will allow unrestricted access.",
             "Confirm Remove Limits", MessageBoxButton.YesNo, MessageBoxImage.Question);

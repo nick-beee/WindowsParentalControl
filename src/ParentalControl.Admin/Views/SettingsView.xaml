@@ -22,6 +22,54 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" PreviewMouseWheel="ScrollViewer_PreviewMouseWheel">
             <StackPanel Margin="16,8,16,24" MaxWidth="820" HorizontalAlignment="Left">
 
+                <!-- ═══ Policy Server (central-policy-server, design D7, D12) ═══ -->
+                <md:ColorZone Mode="PrimaryMid" Padding="10,8" CornerRadius="4" Margin="0,0,0,8">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right"
+                                Style="{StaticResource MaterialDesignIconForegroundButton}"
+                                Command="{Binding RefreshServerStatusCommand}"
+                                ToolTip="Status neu lesen" Width="28" Height="28">
+                            <md:PackIcon Kind="Refresh" Width="18" Height="18" />
+                        </Button>
+                        <TextBlock Text="🌐 Policy-Server"
+                                   FontSize="14" FontWeight="DemiBold"
+                                   Foreground="{DynamicResource MaterialDesign.Brush.Primary.Foreground}"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+                </md:ColorZone>
+
+                <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2">
+                    <StackPanel>
+                        <TextBlock Text="Empfohlen: Ein Policy-Server verwaltet die Limits dieses PCs. Sie ändern sie dann im Web-Admin des Servers, auch vom Handy. Der PC setzt die Limits weiter selbst durch, auch wenn der Server nicht erreichbar ist."
+                                   TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,16" LineHeight="20" />
+                        <Border Visibility="{Binding IsRemovedByServer, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                Background="#FEE2E2" BorderBrush="#DC2626" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,12">
+                            <TextBlock Text="{Binding ServerRemovedWarning}" Foreground="#7F1D1D" TextWrapping="Wrap" FontWeight="SemiBold" />
+                        </Border>
+                        <TextBlock Text="{Binding ServerStatusText}" TextWrapping="Wrap" FontFamily="Consolas, Segoe UI" Margin="0,0,0,16" LineHeight="20" />
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="Mit Server verbinden"
+                                    Command="{Binding ConnectServerCommand}"
+                                    Visibility="{Binding IsLocalMode, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                    Style="{StaticResource MaterialDesignRaisedButton}"
+                                    Margin="0,0,12,8" />
+                            <Button Content="Vom Server trennen"
+                                    Command="{Binding DisconnectServerCommand}"
+                                    Visibility="{Binding IsServerMode, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                    Background="#D32F2F" Foreground="White" BorderBrush="#D32F2F"
+                                    Style="{StaticResource MaterialDesignRaisedButton}"
+                                    Margin="0,0,12,8" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding ServerActionStatus}" TextWrapping="Wrap" Opacity="0.85" />
+                    </StackPanel>
+                </md:Card>
+
+                <!-- In Server Mode: the text that names the server above the read-only editors (design D12). -->
+                <Border Visibility="{Binding IsServerMode, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        Background="#E0F2FE" BorderBrush="#0284C7" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,24">
+                    <TextBlock Text="{Binding ManagedText}" Foreground="#0C4A6E" TextWrapping="Wrap" />
+                </Border>
+
                 <!-- ═══ Telegram Notification Settings ═══ -->
                 <md:ColorZone Mode="PrimaryMid" Padding="10,8" CornerRadius="4" Margin="0,0,0,8">
                     <TextBlock Text="📱 Telegram Remote Alerts &amp; Instant Approval"
@@ -71,7 +119,7 @@
 
                         <!-- Session Event Notification Toggles -->
                         <TextBlock Text="🔔 Session Notification Options:" FontWeight="SemiBold" FontSize="13" Margin="0,4,0,8" Foreground="#1e293b" />
-                        <StackPanel Margin="0,0,0,16">
+                        <StackPanel Margin="0,0,0,16" IsEnabled="{Binding IsPolicyEditable}">
                             <CheckBox Content="Notify on User Sign In (Restricted Accounts)"
                                       IsChecked="{Binding TelegramNotifySignIn}"
                                       Margin="0,0,0,6" />
@@ -101,7 +149,7 @@
                                VerticalAlignment="Center" />
                 </md:ColorZone>
 
-                <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2">
+                <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2" IsEnabled="{Binding IsPolicyEditable}">
                     <StackPanel>
                         <TextBlock Text="Minutes remaining when native, unskippable Win32 popup alerts appear inside the child's active Windows desktop session. Popups display above games and full-screen applications."
                                    TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,16" LineHeight="20" />
@@ -125,7 +173,7 @@
                                VerticalAlignment="Center" />
                 </md:ColorZone>
 
-                <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2">
+                <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2" IsEnabled="{Binding IsPolicyEditable}">
                     <StackPanel>
                         <TextBlock Text="Controls how many times a restricted child account is permitted to submit an extension request per calendar day. Set to 0 to completely disallow extra time requests."
                                    TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,16" LineHeight="20" />
@@ -149,7 +197,7 @@
                                VerticalAlignment="Center" />
                 </md:ColorZone>
 
-                <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2">
+                <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2" IsEnabled="{Binding IsPolicyEditable}">
                     <StackPanel>
                         <TextBlock Text="Customize all dialog messages shown to restricted child sessions. Placeholders like {minutes} and {curfew_end} are dynamically replaced at runtime. {minutes|Minute|Minuten} gives the word for the number: the first word for 1, the second word for each other number. A preset replaces only the texts that you did not edit."
                                    TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,14" LineHeight="20" />

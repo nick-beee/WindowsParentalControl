@@ -1910,6 +1910,9 @@ SessionProbePlatformChecks.Run();
 // central-policy-server, tasks 6.1, 6.2, 6.3, 7.1 and 13.3: Server Mode on the PC with a fake Policy Server.
 await ServerModeChecks.RunAsync();
 
+// central-policy-server, tasks 5.2, 7.2, 7.3, 8.1 and 9.1: the Pairing, the unpair, the Telegram edits and the usage upload.
+await ServerPairingChecks.RunAsync();
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);

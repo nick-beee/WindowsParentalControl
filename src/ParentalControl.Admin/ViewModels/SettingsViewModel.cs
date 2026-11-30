@@ -7,7 +7,9 @@ using ParentalControl.Core.Data;
 using ParentalControl.Core.Security;
 using ParentalControl.Core.Services;
 using ParentalControl.Core;
+using ParentalControl.Core.ServerSync;
 using ParentalControl.Domain.AdminAccess;
+using ParentalControl.Domain.PolicySync;
 using ParentalControl.Domain.DataFolder;
 
 namespace ParentalControl.Admin.ViewModels;
@@ -172,10 +174,126 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _timeZoneSaveStatus = string.Empty;
 
+    // Server Mode (central-policy-server, design D12, spec "Server status in the Admin app"). In Server Mode the policy
+    // keys of this view (warning intervals, request limit, messages, Language Preset, Telegram notices) are read-only.
+    // The bot token, the chat ID, the Control Time Zone, the TOTP setup and the data folder stay editable.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPolicyEditable))]
+    [NotifyPropertyChangedFor(nameof(IsLocalMode))]
+    private bool _isServerMode;
+
+    public bool IsPolicyEditable => !IsServerMode;
+
+    public bool IsLocalMode => !IsServerMode;
+
+    [ObservableProperty]
+    private string _serverStatusText = string.Empty;
+
+    [ObservableProperty]
+    private string _managedText = string.Empty;
+
+    [ObservableProperty]
+    private string _serverRemovedWarning = string.Empty;
+
+    [ObservableProperty]
+    private bool _isRemovedByServer;
+
+    [ObservableProperty]
+    private string _serverActionStatus = string.Empty;
+
+    [ObservableProperty]
+    private bool _isServerActionRunning;
+
     public SettingsViewModel(Action navigateBack)
     {
         _navigateBack = navigateBack;
         LoadSettings();
+    }
+
+    /// <summary>Reads <c>server_link</c> again: the service writes the status columns from its own process.</summary>
+    [RelayCommand]
+    private void RefreshServerStatus()
+    {
+        ServerLink? link;
+        try
+        {
+            link = ServerMode.Refresh();
+        }
+        catch (Exception ex)
+        {
+            ServerStatusText = "Der Status des Servers konnte nicht gelesen werden: " + ex.Message;
+            return;
+        }
+        IsServerMode = link is not null;
+        ServerStatusText = ServerLinkStatus.Describe(link, DateTime.UtcNow, TimeZoneInfo.Local);
+        ManagedText = link is null ? string.Empty : ServerModeTexts.ReadOnlyEditors(link.ServerUrl);
+        ServerRemovedWarning = ServerLinkStatus.RemovedWarning(link) ?? string.Empty;
+        IsRemovedByServer = ServerRemovedWarning.Length > 0;
+    }
+
+    /// <summary>Opens the dialog "Mit Server verbinden" (design D7).</summary>
+    [RelayCommand]
+    private void ConnectServer()
+    {
+        RefreshServerStatus();
+        if (IsServerMode)
+            return;
+        var window = new Views.ServerConnectWindow { Owner = Application.Current?.MainWindow };
+        window.ShowDialog();
+        LoadSettings();
+        if (window.AppliedRevision is { } revision)
+            ServerActionStatus = $"Verbunden. Revision {revision} ist angewendet.";
+    }
+
+    /// <summary>"Vom Server trennen" (design D12): the PC goes back to Local Mode with the last applied policy.</summary>
+    [RelayCommand]
+    private async Task DisconnectServerAsync()
+    {
+        if (ServerMode.Refresh() is not { } link)
+        {
+            RefreshServerStatus();
+            return;
+        }
+        var answer = MessageBox.Show(
+            $"Diesen PC vom Server {link.ServerUrl} trennen?\n\n" +
+            "Der PC behält die zuletzt angewendete Richtlinie und ist danach im lokalen Modus: Sie ändern die Limits wieder hier " +
+            "und im lokalen Web-Admin. Der Geräteschlüssel wird gelöscht. Für eine neue Verbindung brauchen Sie einen neuen Pairing-Code.",
+            "Vom Server trennen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        IsServerActionRunning = true;
+        ServerActionStatus = "Der PC wird vom Server getrennt ...";
+        try
+        {
+            var result = await new ServerPairing().UnpairAsync(CancellationToken.None);
+            var lines = new List<string> { "Getrennt. Der PC ist im lokalen Modus und behält die letzte Richtlinie." };
+            if (!result.ServerConfirmed)
+                lines.Add("Der Server hat das Trennen nicht bestätigt (" + result.ServerError + "). Entfernen Sie das Gerät im Web-Admin des Servers.");
+            if (result.KeyError is not null)
+                lines.Add("Der Geräteschlüssel konnte nicht gelöscht werden: " + result.KeyError);
+            lines.Add("Der lokale Web-Admin arbeitet innerhalb von 30 Sekunden wieder.");
+            ServerActionStatus = string.Join(Environment.NewLine, lines);
+        }
+        catch (Exception ex)
+        {
+            ServerActionStatus = "Das Trennen ist fehlgeschlagen: " + ex.Message;
+        }
+        finally
+        {
+            IsServerActionRunning = false;
+            LoadSettings();
+        }
+    }
+
+    /// <summary>True if the policy can change here. Else it shows the text that names the server and returns false.</summary>
+    private bool EnsurePolicyEditable()
+    {
+        if (ServerMode.Refresh() is not { } link)
+            return true;
+        MessageBox.Show(ServerModeTexts.ReadOnlyEditors(link.ServerUrl), "Vom Server verwaltet", MessageBoxButton.OK, MessageBoxImage.Information);
+        RefreshServerStatus();
+        return false;
     }
 
     /// <summary>Reads the Control Time Zone and the system time zone and shows a warning while they differ.</summary>
@@ -227,6 +345,7 @@ public partial class SettingsViewModel : ObservableObject
         MaxDailyRequests = SettingsRepository.GetMaxDailyRequests();
         RefreshSignInState();
         RefreshTimeZone();
+        RefreshServerStatus();
 
         // Load message templates
         LanguagePreset = SettingsRepository.GetLanguagePreset();
@@ -252,6 +371,8 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Applies a Language Preset. The texts that the parent edited stay; the status line names them.</summary>
     private void ApplyPreset(string preset, string name)
     {
+        if (!EnsurePolicyEditable())
+            return;
         var kept = SettingsRepository.ApplyLanguagePreset(preset);
         LoadSettings();
         TestStatus = kept.Count == 0
@@ -488,6 +609,15 @@ public partial class SettingsViewModel : ObservableObject
     {
         SettingsRepository.Set(SettingsRepository.KeyTelegramBotToken, TelegramBotToken.Trim());
         SettingsRepository.Set(SettingsRepository.KeyTelegramChatId, TelegramChatId.Trim());
+        // Server Mode (design D12): the other keys of this view are policy keys of the server. Only the local Telegram
+        // settings are saved; a revision of the server would overwrite the other keys anyway.
+        if (ServerMode.Refresh() is { } link)
+        {
+            RefreshServerStatus();
+            MessageBox.Show("Gespeichert: Telegram-Bot-Token und Chat-ID.\n\n" + ServerModeTexts.ReadOnlyEditors(link.ServerUrl),
+                "Gespeichert", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         SettingsRepository.Set(SettingsRepository.KeyTelegramNotifySignIn, TelegramNotifySignIn ? "true" : "false");
         SettingsRepository.Set(SettingsRepository.KeyTelegramNotifySignOut, TelegramNotifySignOut ? "true" : "false");
         SettingsRepository.Set(SettingsRepository.KeyTelegramNotifyAdminLogon, TelegramNotifyAdminLogon ? "true" : "false");
