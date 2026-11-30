@@ -75,6 +75,8 @@ public sealed class WebServerHost : BackgroundService
     private readonly PortSquatAlert _squatAlert = new();
     // A refused Grace Request (no valid Request Token) logs at most once in 10 minutes.
     private readonly WarningLimit _requestRefusals = new();
+    // The refused admin routes in Server Mode log at most once in 10 minutes.
+    private readonly WarningLimit _managedRefusals = new();
 
     /// <param name="startup">The start gate of the service, or null in a test (the database is ready then).</param>
     /// <param name="sessionLocker">The shared locker of the service (dependency injection), or null in a test.</param>
@@ -1838,7 +1840,10 @@ public sealed class WebServerHost : BackgroundService
         // from the copy in memory (ServerMode), so the switch needs no restart.
         if (ServerMode.Link is { } link)
         {
-            _logger.Information("Admin route {Method} {Path} refused: Server Mode", ctx.Request.Method, ctx.Request.Path.Value);
+            // A process of the child can send many requests: at most one log line in 10 minutes.
+            if (_managedRefusals.Take("server-mode", TimeSpan.FromMilliseconds(Environment.TickCount64), out var suppressedRefusals))
+                _logger.Information("Admin route {Method} {Path} refused: Server Mode ({Suppressed} same refusals left out)",
+                    ctx.Request.Method, ctx.Request.Path.Value, suppressedRefusals);
             ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
             ctx.Response.Headers.CacheControl = "no-store";
             // JSON with the German text as a value: the login form of the SPA shows "message" as text, never as HTML.

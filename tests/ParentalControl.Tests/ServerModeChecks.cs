@@ -354,6 +354,21 @@ static class ServerModeChecks
             $"6.3: the request time should be the server Date plus the monotonic time: {afterChange.Auth.UnixSeconds} vs {serverDate.AddSeconds(10).ToUnixTimeSeconds()}");
         Debug.Assert(afterChange.SignatureValid, "6.3: the request after the clock change should be signed");
 
+        // A PC that starts with a wrong system clock: the server refuses the request time (401) with its Date, and the
+        // next request uses the server time and passes (fail closed at first, then recovery).
+        var startClock = new TestClock { System = serverDate.AddHours(-1) };
+        var (startSession, startServer, _, _) = NewSession(deviceKey, link, startClock.Create());
+        startServer.Poll = request =>
+        {
+            DeviceAuthorization.TryParse(request.Headers.GetValues("Authorization").First(), out var auth);
+            return Math.Abs(auth!.UnixSeconds - serverDate.ToUnixTimeSeconds()) > 300 ? Answer(401, serverDate) : Answer(204, serverDate);
+        };
+        Debug.Assert(!await startSession.PollOnceAsync(CancellationToken.None), "6.3: a request with a wrong system clock should be refused");
+        startClock.Mono += 2_000;
+        Debug.Assert(await startSession.PollOnceAsync(CancellationToken.None), "6.3: the next request should use the server time of the refusal");
+        Debug.Assert(startServer.Requests.Last().Auth!.UnixSeconds == serverDate.AddSeconds(2).ToUnixTimeSeconds(),
+            "6.3: the request time after the refusal should be the server Date plus the monotonic time");
+
         // Bad signature, older revision, another Device ID: each keeps the applied policy and writes an event.
         using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var eventsBefore = SyncEvents();

@@ -12,8 +12,8 @@ public sealed record ServerResponse(int Status, byte[] Body, DateTimeOffset? Dat
 
 /// <summary>
 /// The HTTPS client of the device routes (central-policy-server, design D4, D5). It signs each request with the Device
-/// Key and the request time of <see cref="DeviceRequestClock"/>, and it records the <c>Date</c> of each valid answer
-/// (200, 204, 410) in the clock before the caller reads the body. The TLS check accepts a certificate that the OS trusts
+/// Key and the request time of <see cref="DeviceRequestClock"/>, and it records the <c>Date</c> of each answer below
+/// 500 in the clock before the caller reads the body. The TLS check accepts a certificate that the OS trusts
 /// for the host name, or a certificate whose SubjectPublicKeyInfo has the SHA-256 of <c>server_link.tls_pin</c>; each
 /// other certificate is a connection error (fail closed, design D9). Only outbound connections, no listener.
 /// <para>
@@ -126,8 +126,11 @@ public sealed class ServerDeviceClient : IDisposable
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, timeoutCts.Token);
             var status = (int)response.StatusCode;
             var date = response.Headers.Date;
-            // design D5, D18: the Date of a valid answer, before the caller checks a Server Command of the body.
-            if (date is { } serverDate && status is 200 or DeviceRoutes.NothingNewStatus or DeviceRoutes.RemovedStatus)
+            // design D5, D18: the Date of the server, before the caller checks a Server Command of the body. Each answer
+            // here passed the TLS check (the OS trust or the pin), so its Date comes from the server. Also a refusal (401
+            // for a request time out of range) gives the Date: a PC that starts with a wrong system clock then signs the
+            // next request with the server time and recovers. A 5xx can come from a proxy, so its Date is not used.
+            if (date is { } serverDate && status < 500)
                 Clock.RecordServerDate(serverDate);
             var bytes = await response.Content.ReadAsByteArrayAsync(timeoutCts.Token);
             return new ServerResponse(status, bytes, date);
