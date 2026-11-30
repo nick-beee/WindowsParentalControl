@@ -1,0 +1,85 @@
+# Tasks
+
+## 1. Policy document in the Domain
+
+- [ ] 1.1 Add the policy document model to `ParentalControl.Domain` (users, per-user limits, day schedules, exceptions, break rules, App Categories, App Rules, settings, Bonus Grants; design D8) with JSON serialization; verify a round-trip xUnit test in `tests/ParentalControl.Domain.Tests`.
+- [ ] 1.2 Add the settings allowlist and the revision check (signature over the received bytes, Device ID, revision higher than applied, no key outside the allowlist; design D6, D8) as pure code; verify xUnit tests for each refusal case of the `server-mode` spec ("Only a valid and newer Policy Revision applies", "Secrets are not in the policy").
+- [ ] 1.3 Add the request signature (canonical string, ECDSA P-256/SHA-256, ±5 minutes, nonce; design D5) with an abstraction for the key so the Domain needs no CNG; verify xUnit tests for a valid, an old, a replayed and a changed request.
+- [ ] 1.4 Add the fingerprint format (design D6) and the Pairing Code format (design D7); verify xUnit tests with fixed vectors.
+
+## 2. Server project and container
+
+- [ ] 2.1 Create `src/ParentalControl.Server` (`net10.0`, ASP.NET Core minimal API) with a reference to `ParentalControl.Domain`, and add it to the solution; verify `dotnet build` on the Mac.
+- [ ] 2.2 Add the server schema in `/data/server.db` with `PRAGMA user_version` (tables in design "New tables and columns"); verify a test that a fresh start creates version 1 and a second start keeps the data.
+- [ ] 2.3 Add the signing key and the self-signed TLS certificate at the first start, the `PCS_TLS_CERT`/`PCS_TLS_KEY` and `PCS_TRUSTED_PROXY` settings, and the HTTPS-only rule (design D15); verify tests: plain HTTP from a non-proxy source gets no web admin, a restart keeps the same key and certificate.
+- [ ] 2.4 Add the multi-stage `Dockerfile` (non-root user, volume `/data`) and `deploy/server/compose.yaml`; verify `docker build` and `docker run` on the Mac start the server and `docker logs` shows the Setup Token.
+
+## 3. Server admin access
+
+- [ ] 3.1 Add the Setup Token flow and the TOTP setup (design D15) and the `pcserver reset-admin` command; verify tests for the scenarios of "Admin setup with a one-time Setup Token".
+- [ ] 3.2 Add the sign-in, the throttle (10/30 in 24 h), the 12-hour sessions, the Secure cookie and the Origin check, with `Totp`, `LoginThrottle` and `AdminRoutePolicy` from the Domain; verify tests for "Admin sign-in with TOTP" and "Admin routes need an Admin Session".
+
+## 4. Server policy and revisions
+
+- [ ] 4.1 Add the admin policy routes below `/api/admin/devices/{deviceId}/` with the request and response shapes of the PC routes (schedule, schedule exception, settings, categories, App Rules with the device scope, breaks, grant; design D10, D16); verify API tests that each route changes the server tables and writes `audit_log`.
+- [ ] 4.2 Make a new signed revision for each affected device after each policy change (a global change for each device), with the open Bonus Grants; verify tests: the number grows, a global change gives each device a revision, a device-scoped rule reaches only its device.
+- [ ] 4.3 Add `GET /api/device/policy?after=` with long polling (50 s) and the device signature check; verify tests: answer at once for a newer revision, 204 after the hold, 410 for a removed device, refusal of a replayed request.
+- [ ] 4.4 Add `POST /api/device/edits` that accepts only `schedule_exception` and `schedule_day` for a user of that device (design D13); verify tests for an accepted edit (new revision) and a refused kind.
+
+## 5. Pairing
+
+- [ ] 5.1 Server: add "PC hinzufügen" (Pairing Code, 10 minutes, one use, 5 wrong tries, 20 wrong codes per hour in total) and `POST /api/pair` that saves the device, its users and its first policy (design D7, spec "The first policy comes from the PC"); verify tests for the scenarios of "One-time Pairing Codes" and that the first revision equals the sent policy.
+- [ ] 5.2 Admin app: add the Device Key (`CngKey.Create` machine key, no export, DACL SYSTEM and Administrators only; design D5) and the dialog "Mit Server verbinden" with the TLS confirmation and the fingerprint confirmation; verify on test VM 102: after a Pairing the key exists, and `icacls`-equivalent output of the key file under `C:\ProgramData\Microsoft\Crypto\Keys` lists only SYSTEM and Administrators.
+- [ ] 5.3 Check on test VM 102 as `Kid`: a PowerShell call that opens the key `ParentalControl-Device` fails with access denied (spec "Child cannot use the key"); `Kid` finds no route on port 5050 and no Agent Channel message that pairs.
+- [ ] 5.4 Check on test VM 102: "Cancel" at the fingerprint leaves no `server_link` row and no key, and the server removes the device or lists it as not confirmed.
+
+## 6. Sync worker on the PC
+
+- [ ] 6.1 Add the tables `server_link` and `bonus_grants` (design "New tables and columns"); verify a Windows test in `tests/ParentalControl.Tests` that a fresh and an upgraded database have both tables and that Local Mode needs no row.
+- [ ] 6.2 Add the apply of a revision in one transaction (design D8), then `CategoryConfigCache.Invalidate()` and the break rule path of `BreakEnforcer.ChangeRule`; verify Windows tests: usage and Category Usage survive, a Bonus Grant applies one time, local bonus and server grants add up, an exception inside the apply rolls back.
+- [ ] 6.3 Add the sync worker (long polling, back-off 5 s to 5 minutes, the TLS check with the OS store or the pin, the server time offset, fail closed with events once per hour; design D4, D5, D9); verify Windows tests with a fake server: a bad signature, an older revision, another Device ID and a 410 keep the applied policy.
+- [ ] 6.4 Check on test VM 102 with the server in Docker on the Mac: a change of the Games limit in the server web admin reaches the PC within 60 seconds; then pull the network of the VM (Proxmox: link down) for 10 minutes; expected: the limit of the last revision applies, `Kid` reaches it and the service suspends the Games process, no program closes.
+- [ ] 6.5 Check on test VM 102: stop the service with `taskkill /f` during an apply (a test switch that waits inside the transaction); expected: after the restart the PC has the complete old revision.
+
+## 7. Local editors, status and unpair
+
+- [ ] 7.1 Make the local policy routes answer 409 with the German text in Server Mode, and show the mode in `GET /api/admin/dashboard` (design D12); verify Windows tests for each policy route and that grant, lock-session, prompt and capture still work.
+- [ ] 7.2 Make the Admin app editors of the policy read-only in Server Mode and keep the Control Time Zone, Telegram, TOTP and the data folder editable; add the status (address, last contact, applied revision, last error); verify on test VM 102 in the console: the editors are read-only and the status shows the values of `server_link`.
+- [ ] 7.3 Add "Vom Server trennen" (signed `DELETE /api/device`, delete the key, delete `server_link`); verify on test VM 102: after the unpair the PC is in Local Mode with the same limits and the local web admin changes a limit again.
+- [ ] 7.4 Check on test VM 102: remove the device in the server web admin; expected: the PC keeps the policy, stays in Server Mode, and the Admin app shows "removed by the server".
+
+## 8. Telegram schedule changes
+
+- [ ] 8.1 Send the `app_exc` and `app_perm` approvals as a Device Policy Edit in Server Mode and answer the German error text when the server is not reachable (design D13); verify Windows tests with a fake server for both cases.
+- [ ] 8.2 Check on test VM 102 with a test bot: a schedule-change request from `Kid`, approved in Telegram, reaches the PC as a new revision; with the server stopped, the bot answers that the change did not apply and the schedule on the PC stays.
+
+## 9. Usage upload
+
+- [ ] 9.1 Add the day summaries and `POST /api/device/usage` with `usage_confirmed_through` (design D14); verify Windows tests: two offline days upload after the reconnect, and no document contains capture data.
+- [ ] 9.2 Server: save the summaries (replace per device, SID and date) and show them in the web admin as text only; verify a server test with an exe name that contains HTML markup.
+
+## 10. Web admin for both hosts
+
+- [ ] 10.1 Add the `pc-admin-host` meta tag, the device picker, the device list and the server API base in `web/admin` (design D16); hide the live cards on the server host; verify `npm run lint`, `npm run typecheck` and Vitest tests for both hosts.
+- [ ] 10.2 Show the policy cards read-only with the German server text on the PC host in Server Mode; verify a Vitest test and add all new texts to `web/admin/src/i18n/de.ts`.
+
+## 11. Docs
+
+- [ ] 11.1 Update ADR 0015 (`docs/adr/0015-central-policy-server.md`, written with the proposal) to the built result and set its status to Accepted; verify that each decision in it matches the code.
+- [ ] 11.2 Check the GLOSSARY terms of this change (Policy Server, Local Mode, Server Mode, Device, Device ID, Device Key, Pairing, Pairing Code, Server Signing Key, Policy Revision, Bonus Grant, Device Policy Edit, Setup Token; written with the proposal) against the built result; verify that the code, the specs and the UI texts use them.
+- [ ] 11.3 Write the install of the server (Docker, LXC on pve2, Tailscale serve, the backup of `/data`, reset-admin) in `docs/server.md` and link it from the README; split stage 4 in `docs/ROADMAP.md` into this change and the three follow-ups and park #41 there; verify that a fresh install by the doc steps works on the Mac with Docker.
+
+## 12. Release of the image
+
+- [ ] 12.1 Add a CI job that builds the server and runs its tests on each PR, and a workflow that builds and pushes `ghcr.io/nick-beee/parental-control-server` on a `server-v*` tag; verify a CI run on the PR and a test tag in a fork branch.
+
+## 13. Integration checks
+
+- [ ] 13.1 Run the full flow on test VM 103 (Windows 11) with the server in an LXC on pve2: Pairing, a limit change, a Bonus Grant, a break rule change during a break (the break continues), an offline hour, the usage summary, unpair; expected: each spec scenario of `server-mode` that the run covers passes, and no program of `Kid` closes.
+- [ ] 13.2 Run `scripts/vm-test.sh`; expected: `ALL ASSERTIONS PASSED`. Run `dotnet test tests/ParentalControl.Domain.Tests`; expected: all tests pass.
+
+## Workflow follow-up
+
+- `/opsx:verify` against the specs, then `/opsx:archive`.
+- The child's PC: pair only after the shadow week, after the user decides to switch from Time Boss, and after a release with this change.
+- Follow-up changes: `server-live-actions`, `server-telegram`, `server-app-classification`.

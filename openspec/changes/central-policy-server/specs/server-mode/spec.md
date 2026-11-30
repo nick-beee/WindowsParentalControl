@@ -1,0 +1,157 @@
+# Spec Delta
+
+## Purpose
+
+Lets the Windows service take its policy from a paired Policy Server and keep enforcing it on the PC, also when the server is down, while a PC that never paired keeps working as before.
+
+## ADDED Requirements
+
+### Requirement: Local Mode is the default
+A PC that never paired, or that unpaired, SHALL be in Local Mode. In Local Mode the service SHALL behave as without this change: it SHALL make no connection to a Policy Server, and the Admin app and the local web admin SHALL edit the policy as before.
+
+#### Scenario: Upgrade without a Pairing
+- **WHEN** the service starts after an upgrade on a PC that never paired
+- **THEN** the PC is in Local Mode, the policy and the usage stay as they were, and the service sends no request to a Policy Server
+
+#### Scenario: Local edit in Local Mode
+- **WHEN** the parent changes a Category Limit in the local web admin in Local Mode
+- **THEN** the service saves the change as before
+
+### Requirement: Pairing only in the elevated Admin app
+The system SHALL start a Pairing only in the Parental Control Admin app, which runs with administrator rights. The parent SHALL enter the server address and a Pairing Code. The app SHALL show the fingerprint of the Server Signing Key and SHALL save the Pairing only after the parent confirms that it is equal to the fingerprint in the server web admin.
+
+#### Scenario: Successful Pairing
+- **WHEN** the parent enters a valid address and a valid Pairing Code and confirms the fingerprint
+- **THEN** the PC is in Server Mode and the server web admin lists the PC
+
+#### Scenario: Fingerprint not confirmed
+- **WHEN** the parent selects "Cancel" at the fingerprint
+- **THEN** the PC stays in Local Mode and saves no server data
+
+#### Scenario: No Pairing from the child
+- **WHEN** a process of a Restricted User sends a request to a route of the service or to the Agent Channel to start a Pairing
+- **THEN** no route and no message of the Agent Channel starts a Pairing, and the PC mode does not change
+
+### Requirement: The Device Key stays on the PC
+The Device Key SHALL be a key pair that the Pairing makes on the PC. The private key SHALL not be exportable, and only SYSTEM and the Administrators group SHALL be able to use it. The PC SHALL sign each request to the Policy Server with it. A Restricted User SHALL not be able to read or use the key.
+
+#### Scenario: Child cannot use the key
+- **WHEN** a process of a Restricted User tries to open the Device Key
+- **THEN** Windows refuses the access
+
+### Requirement: Only outbound connections
+In Server Mode the service SHALL open only outbound HTTPS connections to the Policy Server. It SHALL open no new inbound port and SHALL add no firewall rule for the server.
+
+#### Scenario: No new listener
+- **WHEN** the PC is in Server Mode
+- **THEN** the service listens on the same ports as in Local Mode and on no other port
+
+### Requirement: Only a valid and newer Policy Revision applies
+The service SHALL apply a Policy Revision only if its signature is valid for the Server Signing Key saved at the Pairing, it names the Device ID of this PC, and its revision number is higher than the applied one. It SHALL apply all policy data of the revision in one transaction, or none. It SHALL ignore the clock of the PC for the order.
+
+#### Scenario: Valid newer revision
+- **WHEN** the server sends revision 8 with a valid signature for this PC and the PC applied revision 7
+- **THEN** the PC enforces the policy of revision 8 within 60 seconds of the server change while the server is reachable
+
+#### Scenario: Replay of an older revision
+- **WHEN** a host on the network sends the PC a valid signed revision 5 and the PC applied revision 7
+- **THEN** the PC refuses it, keeps revision 7 and writes an event
+
+#### Scenario: Bad signature
+- **WHEN** a revision has a signature that is not valid for the saved Server Signing Key
+- **THEN** the PC refuses it, keeps the applied policy and writes an event
+
+#### Scenario: Revision for another PC
+- **WHEN** a valid signed revision names the Device ID of another PC
+- **THEN** the PC refuses it and keeps the applied policy
+
+#### Scenario: Interrupted apply
+- **WHEN** the service stops in the middle of an apply
+- **THEN** after the restart the PC enforces either the complete old or the complete new revision
+
+### Requirement: The sync writes only policy data
+An apply SHALL change only the policy: users and their restricted flag, the daily limits and windows, the day schedules, the schedule exceptions, the break rules, the App Categories, the App Rules for all PCs and for this PC, and the policy keys of the settings. It SHALL never change usage, Category Usage, events, captures, the runtime state of the enforcement, the TOTP data, the Admin Sessions, the Telegram token, the Control Time Zone or the data folder settings.
+
+#### Scenario: Usage survives an apply
+- **WHEN** the child used 50 minutes of Games today and a new revision applies
+- **THEN** the Category Usage of Games today is still 50 minutes
+
+#### Scenario: Secrets are not in the policy
+- **WHEN** a revision contains a key for the TOTP secret or the Telegram token
+- **THEN** the PC refuses the revision and keeps the applied policy
+
+### Requirement: A Bonus Grant applies one time
+The service SHALL add the minutes of a Bonus Grant from the server to the Bonus Minutes of the user and day of the grant one time only, by the server id of the grant. Bonus Minutes that the parent grants on the PC SHALL stay and SHALL add to the grants of the server.
+
+#### Scenario: Same grant in two revisions
+- **WHEN** revision 9 and revision 10 both contain the Bonus Grant with id G1 of 30 minutes
+- **THEN** the Bonus Minutes of that day grow by 30 minutes, not by 60
+
+#### Scenario: Local and server bonus
+- **WHEN** the parent grants 15 minutes in the local web admin and the server grants 30 minutes for the same day
+- **THEN** the Bonus Minutes of that day are 45
+
+### Requirement: Fail closed when the server is not available
+In Server Mode the service SHALL enforce the last applied policy while the server is not reachable, the TLS check fails, the server refuses the device, or a revision is not valid. It SHALL never use a policy with fewer limits, and never Local Mode, because of such a failure. It SHALL try the connection again at least every 5 minutes.
+
+#### Scenario: Child disconnects the network
+- **WHEN** the child pulls the network cable for one day
+- **THEN** the PC enforces the last applied limits, schedules and breaks for that day
+
+#### Scenario: Server removes the PC
+- **WHEN** the parent removes the PC in the server web admin
+- **THEN** the PC keeps the last applied policy, stays in Server Mode, and the Admin app shows that the server removed the PC
+
+### Requirement: Local editors are read-only in Server Mode
+In Server Mode the Admin app and the local web admin SHALL show the policy but SHALL not change it. The Control Time Zone, the Telegram settings and the TOTP setup stay local settings of the PC. A route of the local web admin that changes the policy SHALL refuse the request with status 409, with no change of data, and with a German text that names the server address. Live actions on the PC (lock, sign-out, capture, prompt, Bonus Minutes, the end of a break) SHALL work as in Local Mode.
+
+#### Scenario: Local policy change refused
+- **WHEN** the parent sends a change of a Category Limit to the local web admin in Server Mode
+- **THEN** the service answers 409 with the German text and the limit does not change
+
+#### Scenario: Live action still works
+- **WHEN** the parent locks the session of the child in the local web admin in Server Mode
+- **THEN** the service locks the session as in Local Mode
+
+### Requirement: Telegram schedule changes go through the server
+In Server Mode a Telegram approval of a schedule change (a schedule exception or a permanent day schedule) SHALL go to the Policy Server as a Device Policy Edit. The PC SHALL apply the change only from the next Policy Revision. If the server is not reachable, the bot SHALL answer with a German text that the change did not apply, and SHALL change no data.
+
+#### Scenario: Approval with the server reachable
+- **WHEN** the parent approves a schedule-change request in Telegram and the server is reachable
+- **THEN** the server adds the change to a new revision and the PC enforces it after the apply
+
+#### Scenario: Approval with the server down
+- **WHEN** the parent approves a schedule-change request in Telegram and the server is not reachable
+- **THEN** the bot answers that the change did not apply and the schedule on the PC does not change
+
+### Requirement: Usage summaries go to the server
+In Server Mode the service SHALL upload a summary of each day for each Restricted User: the daily minutes, the Bonus Minutes, the Category Usage, the App Activity per hour, the Blocked Starts and the Grace Requests. It SHALL upload each day again until the server confirms it, also after a time offline. It SHALL never upload screen captures.
+
+#### Scenario: Upload after a time offline
+- **WHEN** the PC was offline for two days and the server is reachable again
+- **THEN** the server shows the summaries of both days within 5 minutes
+
+#### Scenario: No captures
+- **WHEN** the PC has screen captures of today
+- **THEN** no upload contains a capture or its file
+
+### Requirement: Unpair only in the elevated Admin app
+The system SHALL unpair only in the Admin app. After an unpair the PC SHALL be in Local Mode, SHALL keep the last applied policy as its local policy, and SHALL delete the Device Key and the saved server data.
+
+#### Scenario: Unpair
+- **WHEN** the parent selects "Disconnect from server" in the Admin app
+- **THEN** the PC is in Local Mode with the same limits as before, and the local editors work again
+
+### Requirement: Server Mode keeps the enforcement rules
+In Server Mode the service SHALL enforce on the PC with the same rules as in Local Mode. A limit, a break or a schedule end SHALL never close or kill a program of the child. A limit SHALL never depend on data that the Session Agent sends without authentication. Data from the server SHALL change the policy only through a valid Policy Revision.
+
+#### Scenario: Limit reached in Server Mode
+- **WHEN** the child reaches the Games limit that a Policy Revision set
+- **THEN** the service suspends the Games processes or locks the session as in Local Mode, and closes no program
+
+### Requirement: Server status in the Admin app
+In Server Mode the Admin app SHALL show the server address, the time of the last successful contact, the applied revision number, and the last error of the connection.
+
+#### Scenario: Server down
+- **WHEN** the server was not reachable for 2 hours
+- **THEN** the Admin app shows the time of the last contact, which is 2 hours ago, and the error
