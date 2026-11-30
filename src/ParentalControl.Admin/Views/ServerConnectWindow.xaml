@@ -11,7 +11,7 @@
     <StackPanel Margin="24">
         <TextBlock Text="Mit Policy-Server verbinden" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" />
         <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,16" LineHeight="20"
-                   Text="Wählen Sie im Web-Admin des Servers „PC hinzufügen“. Geben Sie hier die Adresse des Servers und den Pairing-Code ein. Danach verwaltet der Server die Limits dieses PCs. Die Richtlinie dieses PCs wird die erste Richtlinie auf dem Server." />
+                   Text="Wählen Sie in der Web-Verwaltung des Servers „PC hinzufügen“. Geben Sie hier die Adresse des Servers und den Pairing-Code ein. Danach verwaltet der Server die Limits dieses PCs. Die Richtlinie dieses PCs wird die erste Richtlinie auf dem Server." />
 
         <TextBox x:Name="AddressBox"
                  md:HintAssist.Hint="Adresse des Servers (zum Beispiel https://pcs.example.ts.net)"

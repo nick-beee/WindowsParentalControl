@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using ParentalControl.Domain.AdminAccess;
+using ParentalControl.Server.Hosting;
 
 namespace ParentalControl.Server.Admin;
 
@@ -41,21 +43,30 @@ public interface ISetupTokenSink
     void Publish(string token, DateTimeOffset expiresUtc);
 }
 
-/// <summary>Writes the Setup Token to stdout, outside the log levels, so it is always in the container log.</summary>
-public sealed class ConsoleSetupTokenSink : ISetupTokenSink
+/// <summary>
+/// Writes the Setup Token to stdout, outside the log levels, so it is always in the container log (or in the output of
+/// <c>pcserver reset-admin</c>).
+/// </summary>
+public sealed class ConsoleSetupTokenSink(ServerOptions options) : ISetupTokenSink
 {
     public void Publish(string token, DateTimeOffset expiresUtc)
     {
-        var text = new StringBuilder()
-            .AppendLine()
-            .AppendLine("==================== Parental Control Server: Setup Token ====================")
-            .AppendLine(SetupToken.Display(token))
-            .AppendLine("Open https://<server>/admin and enter this token to set up the sign-in.")
-            .AppendLine($"The token is valid one time, until {expiresUtc:yyyy-MM-dd HH:mm} UTC.")
-            .AppendLine("A new token: restart the server, or run 'pcserver reset-admin' in the container.")
-            .AppendLine("===============================================================================")
-            .ToString();
-        Console.Out.Write(text);
+        Console.Out.Write(Text(token, expiresUtc, options.HttpsPort));
         Console.Out.Flush();
     }
+
+    /// <summary>
+    /// The block with the token. It names the address with the HTTPS port of the server and the address behind a TLS
+    /// proxy, because the parent uses one of the two.
+    /// </summary>
+    public static string Text(string token, DateTimeOffset expiresUtc, int httpsPort) => new StringBuilder()
+        .AppendLine()
+        .AppendLine("==================== Parental Control Server: Setup Token ====================")
+        .AppendLine(SetupToken.Display(token))
+        .AppendLine(string.Create(CultureInfo.InvariantCulture, $"Open https://<server>:{httpsPort}/admin (or https://<proxy address>/admin behind a TLS proxy)"))
+        .AppendLine("and enter this token to set up the sign-in.")
+        .AppendLine(string.Create(CultureInfo.InvariantCulture, $"The token is valid one time, until {expiresUtc.UtcDateTime:yyyy-MM-dd HH:mm} UTC."))
+        .AppendLine("A new token: restart the server, or run 'pcserver reset-admin' in the container.")
+        .AppendLine("===============================================================================")
+        .ToString();
 }

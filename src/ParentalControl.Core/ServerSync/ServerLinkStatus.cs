@@ -16,7 +16,7 @@ public static class ServerLinkStatus
     public static string Describe(ServerLink? link, DateTime nowUtc, TimeZoneInfo zone)
     {
         if (link is null)
-            return "Modus: lokal. Die Richtlinie dieses PCs ändern Sie hier und im lokalen Web-Admin.";
+            return "Modus: lokal. Die Richtlinie dieses PCs ändern Sie hier und in der lokalen Web-Verwaltung.";
 
         var lines = new List<string>
         {

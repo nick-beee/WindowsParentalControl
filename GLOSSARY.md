@@ -174,43 +174,43 @@ A Probe Lock applies only if the parent switched the probe locks on. Else the se
 The state of the service while the probe locks are off: the setting `probe_locks_enforced` is not "1". A new install and the update to the release of the Session Probe start in Shadow Mode. At each decision for a Probe Lock, the service does not lock. It writes the event `PROBE_WOULD_LOCK` with the reason and alerts the parent, at most one time for each Restricted User, day and reason (for a program that is never suspended, for each exe and day). The budget and the strike advance as if the service had locked. The counting from the Session Probe and the suspensions work as in normal operation. Only the parent switches the probe locks on, in the web admin.
 
 ## Policy Server
-An optional server (one Docker container, on the LAN or on a remote host) that holds the policy of one or more paired PCs, serves the web admin over HTTPS, and signs each Policy Revision. It never enforces: the service on the PC enforces.
+An optional server (one Docker container, on the LAN or on a remote host) that holds the policy of one or more paired PCs, serves the web admin over HTTPS, and signs each Policy Revision and each Server Command. It keeps all its data in the volume `/data`. It has its own TOTP sign-in, which the parent sets up with a Setup Token. It never enforces: the service on the PC enforces. `docs/server.md` describes the install.
 
 ## Local Mode
-The mode of a PC that never paired or that unpaired. The service holds the policy in the local database and serves the web admin itself, with the same Admin API as the Policy Server, but only to this PC (and to the LAN only if the parent opens it). This is the behaviour without a Policy Server.
+The mode of a PC that never paired or that unpaired. The service holds the policy in the local database and serves the web admin itself, with the same Admin API as the Policy Server, but only to this PC (and to the LAN only if the parent opens it). This is the behaviour without a Policy Server. The mode is Local Mode while the table `server_link` has no row.
 
 ## Server Mode
-The mode of a PC after a Pairing. The service takes its policy from the Policy Revisions of the server, keeps it in the local database, and enforces the last applied revision also when the server is not available. The local web admin is off, and the Admin app is read-only for the policy. This is the preferred mode.
+The mode of a PC after a Pairing: the table `server_link` has its one row. The service takes its policy from the Policy Revisions of the server, keeps it in the local database, and enforces the last applied revision also when the server is not available. The local web admin is off: each `/api/admin/*` route and the login answer 403, and `/admin` shows only "Dieser PC wird vom Server <Adresse> verwaltet.". The request page of the child and the Agent Channel stay. The Admin app is read-only for the policy; Bonus Minutes, the Control Time Zone, Telegram, the TOTP setup and the data folder stay editable. This is the preferred mode.
 
 ## Device
-A PC that a Pairing connected to a Policy Server. The server knows it by its Device ID. A user on the server is a Device and a Windows SID.
+A PC that a Pairing connected to a Policy Server. The server knows it by its Device ID. A user on the server is a Device and a Windows SID. The German UI says "Gerät" or "PC".
 
 ## Device ID
-The id that the Policy Server gives a Device at the Pairing. Each Policy Revision names one Device ID.
+The id that the Policy Server gives a Device at the Pairing: 16 random bytes in Base64url (22 characters). Each Policy Revision and each Server Command names one Device ID. A removed Device keeps its Device ID; a new Pairing gives a new one.
 
 ## Device Key
-The key pair that the Pairing makes on the PC: an ECDSA P-256 CNG machine key that is not exportable and that only SYSTEM and the Administrators group can use. The PC signs each request to the Policy Server with it.
+The key pair that the Pairing makes on the PC: the ECDSA P-256 CNG machine key `ParentalControl-Device`. It is not exportable, and only SYSTEM and the Administrators group can use it. The PC signs each request to the Policy Server with it, with a time and a nonce. The unpair deletes it. The German UI says "Geräteschlüssel".
 
 ## Pairing
-The step in the elevated Admin app that connects a PC to a Policy Server with a Pairing Code. The parent confirms the fingerprint of the Server Signing Key. Only the Admin app pairs and unpairs.
+The step in the elevated Admin app ("Mit Server verbinden") that connects a PC to a Policy Server with a Pairing Code. The current policy of the PC becomes the first Policy Revision. The parent confirms the fingerprint of the Server Signing Key always, and the fingerprint of the TLS certificate only if Windows does not trust the certificate. A fingerprint is the first 20 bytes of SHA-256 of the public key, in 4 groups of 8 base32 characters. Only the Admin app pairs and unpairs ("Vom Server trennen").
 
 ## Pairing Code
-A one-time code that the server web admin makes for one Pairing. It is valid for 10 minutes.
+A one-time code that the server web admin makes for one Pairing ("PC hinzufügen"): 10 characters of Crockford base32, shown as `ABCDE-FGHJK`. It is valid one time and for 10 minutes. The server refuses it after 5 wrong tries, and it accepts at most 20 wrong codes in one hour from all sources. The German UI says "Pairing-Code".
 
 ## Server Signing Key
-The key of the Policy Server that signs each Policy Revision. The PC saves its public key at the Pairing and accepts only revisions with a valid signature of it.
+The ECDSA P-256 key of the Policy Server (`/data/keys/signing.pem`) that signs each Policy Revision and each Server Command. The PC saves its public key at the Pairing and accepts only revisions and commands with a valid signature of it. A backup of `/data` contains it, so the backup needs protection. The German UI says "Server-Signaturschlüssel".
 
 ## Policy Revision
-A signed document with the complete policy of one Device and a number that only grows. The PC applies a revision only if the number is higher than the applied one; it never uses a time for the order.
+A signed document with the complete policy of one Device, the open Bonus Grants and a number that only grows. The PC applies a revision only if the number is higher than the applied one; it never uses a time for the order. The PC applies it in one transaction, or it keeps the applied revision. The server keeps the newest 20 revisions of each Device.
 
 ## Bonus Grant
-Bonus Minutes that the Policy Server gives, with a server id. The PC adds each Bonus Grant one time only. Bonus Minutes that the parent gives on the PC add to them.
+Bonus Minutes that the Policy Server gives, with a server id of 128 random bits. A Policy Revision contains the Bonus Grants of today and of the day before, in the Control Time Zone of the PC. The PC adds each Bonus Grant one time only. Bonus Minutes that the parent gives on the PC add to them.
 
 ## Server Command
-An action that the parent sends from the web admin of the Policy Server to one Device: lock the session of a user, sign out a user, or end a running Break. It is signed, runs one time only, and expires 2 minutes after the send. The PC runs it with the rules of the same action in the local web admin.
+An action that the parent sends from the web admin of the Policy Server to one Device: `lock` (lock the session of a user, with a countdown of 5 to 60 seconds, 15 by default), `sign_out` (sign out a user) or `end_break` (end a running Break). It is signed, runs one time only, and expires 2 minutes after the send in server time. The PC refuses a command whose expiry is more than 10 minutes after the server time, and each command before its first server time. The PC runs it with the rules of the same action in the local web admin. The web admin shows it as waiting, delivered, done, failed or expired.
 
 ## Device Policy Edit
-A change of the policy that a Device sends to the Policy Server, signed with its Device Key. The server accepts only a schedule exception and a permanent day schedule from an approved request.
+A change of the policy that a Device sends to the Policy Server, signed with its Device Key. The server accepts only a schedule exception and a permanent day schedule for a user of that Device, from a request that the parent approved in Telegram. It answers `accepted: false` for each other edit. If the server refuses the edit or is not reachable, the policy does not change and the Grace Request stays open.
 
 ## Setup Token
-A one-time token that the Policy Server writes to its container log at the first start, or after a reset of the admin. The web admin of the server sets up the TOTP secret only with it.
+A one-time token of 160 bits that sets up the TOTP sign-in of the Policy Server. The log shows it in 4 groups of 8 base32 characters. The server writes a new token to its container log at each start without a TOTP secret, and `pcserver reset-admin` writes one to its own output. Only the newest token is valid, one time and for 24 hours.

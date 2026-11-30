@@ -18,8 +18,8 @@ public static class ServerTexts
     public const string InvalidBody = "Die Anfrage ist nicht gültig.";
 
     // Pairing (design D7).
-    public const string PairingCodeRefused = "Der Kopplungscode ist falsch, abgelaufen oder schon benutzt. Erzeuge in der Web-Verwaltung des Servers einen neuen Code.";
-    public const string PairingTooManyTries = "Zu viele falsche Kopplungscodes. Versuche es in einer Stunde noch einmal.";
+    public const string PairingCodeRefused = "Der Pairing-Code ist falsch, abgelaufen oder schon benutzt. Erzeuge in der Web-Verwaltung des Servers einen neuen Pairing-Code.";
+    public const string PairingTooManyTries = "Zu viele falsche Pairing-Codes. Versuche es in einer Stunde noch einmal.";
     public const string PairingInvalidPolicy = "Die Richtlinie dieses PCs ist nicht gültig: ";
     public const string PairingOtherDevice = "Diese Kopplung gehört zu einem anderen PC.";
 

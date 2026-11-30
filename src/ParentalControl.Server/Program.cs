@@ -8,9 +8,10 @@ using ParentalControl.Server.Hosting;
 if (args.Length > 0 && args[0] == "reset-admin")
 {
     var configuration = new ConfigurationBuilder().AddEnvironmentVariables().Build();
-    var database = new ServerDatabase(ServerOptions.From(configuration));
+    var options = ServerOptions.From(configuration);
+    var database = new ServerDatabase(options);
     database.Initialize();
-    ServerAdminAccess.ResetAdmin(database, TimeProvider.System, new ConsoleSetupTokenSink());
+    ServerAdminAccess.ResetAdmin(database, TimeProvider.System, new ConsoleSetupTokenSink(options));
     Console.WriteLine("The sign-in is reset. All Admin Sessions ended.");
     return 0;
 }

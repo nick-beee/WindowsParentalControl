@@ -121,7 +121,7 @@ public sealed class ServerSyncSession
                 return outcome;
 
             default:
-                _reporter.Report("http", $"The server answered HTTP {response.Status}.");
+                _reporter.Report("http", DeviceRefusal.Describe(response.Status, response.Body));
                 return ServerPollOutcome.Failed;
         }
     }
