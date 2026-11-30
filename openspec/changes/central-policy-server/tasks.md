@@ -25,6 +25,7 @@
 - [ ] 4.2 Make a new signed revision for each affected device after each policy change (a global change for each device), with the open Bonus Grants; verify tests: the number grows, a global change gives each device a revision, a device-scoped rule reaches only its device.
 - [ ] 4.3 Add `GET /api/device/policy?after=` with long polling (50 s) and the device signature check; verify tests: answer at once for a newer revision, 204 after the hold, 410 for a removed device, refusal of a replayed request.
 - [ ] 4.4 Add `POST /api/device/edits` that accepts only `schedule_exception` and `schedule_day` for a user of that device (design D13); verify tests for an accepted edit (new revision) and a refused kind.
+- [ ] 4.5 Compute the dates of Bonus Grants, schedule exceptions and usage summaries in the Control Time Zone that the device sent last (design D8); verify a server test with a grant at 00:30 local time in a UTC container.
 
 ## 5. Pairing
 
@@ -37,7 +38,7 @@
 
 - [ ] 6.1 Add the tables `server_link` and `bonus_grants` (design "New tables and columns"); verify a Windows test in `tests/ParentalControl.Tests` that a fresh and an upgraded database have both tables and that Local Mode needs no row.
 - [ ] 6.2 Add the apply of a revision in one transaction (design D8), then `CategoryConfigCache.Invalidate()` and the break rule path of `BreakEnforcer.ChangeRule`; verify Windows tests: usage and Category Usage survive, a Bonus Grant applies one time, local bonus and server grants add up, an exception inside the apply rolls back.
-- [ ] 6.3 Add the sync worker (long polling, back-off 5 s to 5 minutes, the TLS check with the OS store or the pin, the server time offset, fail closed with events once per hour; design D4, D5, D9); verify Windows tests with a fake server: a bad signature, an older revision, another Device ID and a 410 keep the applied policy.
+- [ ] 6.3 Add the sync worker (start and stop from a read of `server_link` every 30 seconds, long polling, back-off 5 s to 5 minutes, the TLS check with the OS store or the pin, the request time from the last server `Date` plus `Environment.TickCount64`, fail closed with events once per hour; design D1, D4, D5, D9); verify Windows tests with a fake server: a bad signature, an older revision, another Device ID and a 410 keep the applied policy, and a change of the system clock after the first answer does not change the request time.
 - [ ] 6.4 Check on test VM 102 with the server in Docker on the Mac: a change of the Games limit in the server web admin reaches the PC within 60 seconds; then pull the network of the VM (Proxmox: link down) for 10 minutes; expected: the limit of the last revision applies, `Kid` reaches it and the service suspends the Games process, no program closes.
 - [ ] 6.5 Check on test VM 102: stop the service with `taskkill /f` during an apply (a test switch that waits inside the transaction); expected: after the restart the PC has the complete old revision.
 
@@ -55,7 +56,7 @@
 
 ## 9. Usage upload
 
-- [ ] 9.1 Add the day summaries and `POST /api/device/usage` with `usage_confirmed_through` (design D14); verify Windows tests: two offline days upload after the reconnect, and no document contains capture data.
+- [ ] 9.1 Add the day summaries and `POST /api/device/usage` with the Control Time Zone and `usage_confirmed_through` (design D14); verify Windows tests: two offline days upload after the reconnect, and no document contains capture data.
 - [ ] 9.2 Server: save the summaries (replace per device, SID and date) and show them in the web admin as text only; verify a server test with an exe name that contains HTML markup.
 
 ## 10. Web admin for both hosts

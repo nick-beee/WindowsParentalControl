@@ -88,6 +88,13 @@ The server SHALL accept from a paired device only these Device Policy Edits: a s
 - **WHEN** a device sends an edit that removes a Category Limit
 - **THEN** the server refuses it and the policy does not change
 
+### Requirement: Dates in the time zone of the PC
+The server SHALL compute the day of a Bonus Grant, of a schedule exception and of a usage summary in the Control Time Zone of the PC that the PC sent last, not in the time zone of the server. Without a value from the PC, it SHALL use UTC and the web admin SHALL show a warning.
+
+#### Scenario: Grant after midnight
+- **WHEN** the Control Time Zone of the PC is "W. Europe Standard Time", the server runs in UTC, and the parent grants 30 minutes at 00:30 local time on 2 December
+- **THEN** the Bonus Grant is for 2 December
+
 ### Requirement: Usage summaries are shown as text
 The server SHALL save the day summaries of each device and show them in the web admin. It SHALL replace the summary of a day when the device sends that day again. It SHALL show exe names, window titles and paths only as text, never as HTML.
 

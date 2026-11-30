@@ -31,7 +31,7 @@ Decisions marked "decided by the orchestrator" were taken under the user's deleg
 
 ### D1. Two modes; Server Mode is opt-in per PC
 
-A PC is in Local Mode until a Pairing. The mode is the presence of the one row of the new table `server_link`. Local Mode runs no new code path except one read of `server_link` at start and after the Admin app writes it.
+A PC is in Local Mode until a Pairing. The mode is the presence of the one row of the new table `server_link`. Local Mode runs no new code path except a read of `server_link`. The service has no channel from the Admin app, so it reads the row at start and then every 30 seconds; a new row starts the sync worker, a deleted row stops it. The Admin app does not restart the service.
 
 *Alternative rejected:* the server as the only mode (the PC needs the server). That breaks the PCs without a server and makes the server a single point of failure for the limits.
 
@@ -67,7 +67,7 @@ The Admin app makes the Device Key at the Pairing: an ECDSA P-256 CNG machine ke
 
 Each device request carries the header `Authorization: PC-Device id=<deviceId>, ts=<unix seconds>, nonce=<16 random bytes, base64url>, sig=<base64url>`. The signature is ECDSA P-256 with SHA-256 over `METHOD \n path-and-query \n ts \n nonce \n base64(SHA-256(body))`. The server checks the key of the device, the time (±5 minutes of the server clock) and that it did not see the nonce in the last 10 minutes (table `seen_nonces`).
 
-The time comes from the trusted time of the service, not the system clock that the child can change: the PC keeps the offset to the `Date` header of the last valid server answer. Before the first answer it uses the system clock; a wrong clock then gives a refused request, which is a connection error (fail closed).
+The time does not come from the system clock, because the child can change it between two requests. The PC keeps the `Date` header of the last valid server answer and the value of `Environment.TickCount64` (a monotonic clock that the child cannot set) at that answer. The request time is that server time plus the elapsed ticks. Before the first answer after a start it uses the system clock; a wrong clock then gives a refused request, which is a connection error (fail closed).
 
 *Alternatives rejected:* mutual TLS (breaks behind Tailscale serve and most TLS proxies); a bearer token in a file (the child cannot read the data folder, but a token is copyable and a machine key is not exportable).
 
@@ -97,6 +97,8 @@ The policy part of a revision contains:
 - `app_categories`; the App Rules for all PCs and for this PC (D10).
 - `settings`: only the keys of an allowlist in code: `alert_intervals`, `max_daily_requests`, `language_preset`, the `msg_*` keys of `MessageCatalog`, `prompt_response_presets`, `notify_blocked_telegram`, `telegram_notify_sign_in`, `telegram_notify_sign_out`, `telegram_notify_admin_logon`, `telegram_notify_break`, `probe_locks_enforced`.
 - `bonus_grants`: the server grants of today and of the day before (id, SID, date, minutes).
+
+The server computes "today" (the date of a Bonus Grant, the first day of `schedule_exceptions`, the default date in the web admin) in the Control Time Zone of the PC, not in the time zone of the container (often UTC). The Control Time Zone stays a local setting of the PC; the PC sends its value at the Pairing and with each usage upload (D14), and the server keeps the last value per device. Without a value the server uses UTC and the web admin shows a warning.
 
 A revision with a settings key outside the allowlist is invalid as a whole (spec: secrets are not in the policy).
 
@@ -136,7 +138,7 @@ The bot stays on the PC in this change; the server runs no bot, so `getUpdates` 
 
 ### D14. Usage upload
 
-Day summaries, idempotent: `POST /api/device/usage` with one document per (SID, date): `minutes_used`, `bonus_minutes`, Category Usage per category, App Activity per exe and hour, Blocked Starts, Grace Requests (status, kind, time). The server replaces the stored summary of that key. The PC sends today every 5 minutes and each earlier day from `server_link.usage_confirmed_through` until the server confirms it. No `screen_captures` row and no file of `captures/` is ever sent. The exe names and window titles are untrusted text; the web admin shows them as text only (no raw HTML, as ESLint and `AdminSpaSourceTests` already enforce).
+Day summaries, idempotent: `POST /api/device/usage` with the Control Time Zone of the PC (D8) and one document per (SID, date): `minutes_used`, `bonus_minutes`, Category Usage per category, App Activity per exe and hour, Blocked Starts, Grace Requests (status, kind, time). The server replaces the stored summary of that key. The PC sends today every 5 minutes and each earlier day from `server_link.usage_confirmed_through` until the server confirms it. No `screen_captures` row and no file of `captures/` is ever sent. The exe names and window titles are untrusted text; the web admin shows them as text only (no raw HTML, as ESLint and `AdminSpaSourceTests` already enforce).
 
 ### D15. Server admin access
 
@@ -157,10 +159,10 @@ The SPA stays one build. The host writes the meta tag `pc-admin-host` (`pc` or `
 
 On the PC (`data.db`, created with `CREATE TABLE IF NOT EXISTS` as the other tables):
 
-- `server_link` (at most one row): `id INTEGER PRIMARY KEY CHECK (id = 1)`, `server_url TEXT`, `device_id TEXT`, `server_key BLOB` (SubjectPublicKeyInfo), `tls_pin BLOB NULL` (SHA-256 of the SPKI, only for a certificate that the OS does not trust), `applied_revision INTEGER`, `applied_at_utc TEXT`, `last_contact_utc TEXT`, `last_error TEXT`, `usage_confirmed_through TEXT`, `server_time_offset_s INTEGER`, `removed_by_server INTEGER DEFAULT 0`, `paired_at_utc TEXT`.
+- `server_link` (at most one row): `id INTEGER PRIMARY KEY CHECK (id = 1)`, `server_url TEXT`, `device_id TEXT`, `server_key BLOB` (SubjectPublicKeyInfo), `tls_pin BLOB NULL` (SHA-256 of the SPKI, only for a certificate that the OS does not trust), `applied_revision INTEGER`, `applied_at_utc TEXT`, `last_contact_utc TEXT`, `last_error TEXT`, `usage_confirmed_through TEXT`, `removed_by_server INTEGER DEFAULT 0`, `paired_at_utc TEXT`.
 - `bonus_grants`: `grant_id TEXT PRIMARY KEY`, `user_id INTEGER`, `date TEXT`, `minutes INTEGER`, `applied_at_utc TEXT`.
 
-On the server (`/data/server.db`): `devices`, `device_users`, `policy_users`, `limits`, `schedule_days`, `schedule_exceptions`, `break_rules`, `app_categories`, `app_rules` (with `device_scope`), `settings`, `bonus_grants`, `revisions` (device, number, document, signature), `pairing_codes`, `seen_nonces`, `usage_days`, `admin` (TOTP data), `admin_login_failures`, `audit_log`. The exact columns follow the PC tables; the server has a schema version (`PRAGMA user_version`) from the start.
+On the server (`/data/server.db`): `devices` (with `control_time_zone`), `device_users`, `policy_users`, `limits`, `schedule_days`, `schedule_exceptions`, `break_rules`, `app_categories`, `app_rules` (with `device_scope`), `settings`, `bonus_grants`, `revisions` (device, number, document, signature), `pairing_codes`, `seen_nonces`, `usage_days`, `admin` (TOTP data), `admin_login_failures`, `audit_log`. The exact columns follow the PC tables; the server has a schema version (`PRAGMA user_version`) from the start.
 
 ## WinAPI calls
 

@@ -36,7 +36,13 @@ Also out of scope: one time budget for a child across several PCs (each PC keeps
 
 ### Modified Capabilities
 
-None. Local Mode keeps each existing requirement. The new behaviour applies only in Server Mode and is in `server-mode`.
+Each change below only adds the Server Mode case; Local Mode keeps the requirement as it is.
+
+- `app-categories`: "Parent edits categories and rules in the web admin": in Server Mode the server web admin edits, the local one refuses.
+- `blocked-programs`: "Parent manages blocks through the admin API": the same.
+- `usage-breaks`: "Admin API for Breaks" and "Admin page for Breaks": in Server Mode the local change of the Break Rule answers 409 and the page is read-only; the end of a running Break stays local.
+
+The other editors of the policy (the daily limits and schedules, the settings and texts, the restricted flag in the Admin app, and the Telegram schedule-change buttons) have no requirement in `openspec/specs/` yet; `server-mode` covers them.
 
 ## Impact
 
