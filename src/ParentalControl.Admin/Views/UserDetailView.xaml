@@ -3,6 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes">
 
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+    </UserControl.Resources>
+
     <DockPanel>
         <!-- Back button bar -->
         <Border DockPanel.Dock="Top" Padding="8,4">
@@ -125,6 +129,12 @@
                     </DockPanel>
                 </md:Card>
 
+                <!-- In Server Mode the policy editors below are read-only (central-policy-server, design D12). -->
+                <Border Visibility="{Binding IsServerMode, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        Background="#E0F2FE" BorderBrush="#0284C7" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,24">
+                    <TextBlock Text="{Binding ManagedText}" Foreground="#0C4A6E" TextWrapping="Wrap" />
+                </Border>
+
                 <!-- ═══ User Limits ═══ -->
                 <md:ColorZone Mode="PrimaryMid" Padding="8,6" CornerRadius="4" Margin="0,0,0,8">
                     <TextBlock Text="User Limits"
@@ -133,7 +143,7 @@
                                VerticalAlignment="Center" />
                 </md:ColorZone>
 
-                <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2">
+                <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2" IsEnabled="{Binding IsPolicyEditable}">
                     <StackPanel>
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -186,7 +196,7 @@
                                VerticalAlignment="Center" />
                 </md:ColorZone>
 
-                <md:Card Padding="16" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2">
+                <md:Card Padding="16" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2" IsEnabled="{Binding IsPolicyEditable}">
                     <StackPanel>
                         <TextBlock Text="Atur menit penggunaan dan jam malam khusus untuk hari tertentu. Hari yang tidak dicentang otomatis mengikuti Aturan Standar (User Limits di atas)."
                                    Opacity="0.75" Margin="0,0,0,12" TextWrapping="Wrap" />
@@ -239,7 +249,7 @@
                     </DockPanel>
                 </md:ColorZone>
 
-                <md:Card Padding="16" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2">
+                <md:Card Padding="16" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2" IsEnabled="{Binding IsPolicyEditable}">
                     <StackPanel>
                         <TextBlock Text="Pengecualian khusus untuk tanggal tertentu (misalnya hari libur atau acara keluarga). Mengesampingkan jadwal mingguan dan batas standar hanya pada tanggal yang ditentukan."
                                    Opacity="0.75" Margin="0,0,0,12" TextWrapping="Wrap" />

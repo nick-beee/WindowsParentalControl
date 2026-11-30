@@ -5,7 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using ParentalControl.Core.Data;
 using ParentalControl.Domain.PolicySync;
 
-namespace ParentalControl.Service.ServerSync;
+namespace ParentalControl.Core.ServerSync;
 
 /// <summary>An answer of the Policy Server: the status, the body and the <c>Date</c> header.</summary>
 public sealed record ServerResponse(int Status, byte[] Body, DateTimeOffset? Date);
@@ -18,7 +18,8 @@ public sealed record ServerResponse(int Status, byte[] Body, DateTimeOffset? Dat
 /// other certificate is a connection error (fail closed, design D9). Only outbound connections, no listener.
 /// <para>
 /// The sync worker owns one client per connection. The usage upload (task 9.1) and the Device Policy Edits of the
-/// Telegram bot (task 8.1) use the same client through <see cref="ServerSyncWorker.CurrentClient"/>.
+/// Telegram bot (task 8.1) use the same client through <c>ServerSyncWorker.CurrentClient</c> of the service. The Admin app
+/// uses it for the signed cancel of a Pairing and for the unpair (design D7, D12).
 /// </para>
 /// </summary>
 public sealed class ServerDeviceClient : IDisposable

@@ -6,6 +6,7 @@ using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
 using ParentalControl.Domain.Breaks;
 using ParentalControl.Domain.Messages;
+using ParentalControl.Domain.PolicySync;
 
 namespace ParentalControl.Core.Services;
 
@@ -384,88 +385,81 @@ public sealed class TelegramBotService
             await EditMessageTextAsync(botToken, configuredChatId, messageId,
                 $"✅ *Screen Time Request #{requestId} APPROVED* (+{bonusMins} mins)\nResolved at {DateTime.Now:HH:mm:ss}");
         }
-        else if (action == "app_exc")
+        else if (action == "app_exc" || action == "app_perm")
         {
-            var targetDate = req.TargetDate ?? req.Date;
-            var start = req.RequestedStart ?? new TimeOnly(8, 0);
-            var end = req.RequestedEnd ?? new TimeOnly(21, 0);
-            var mins = req.RequestedMinutes > 0 ? req.RequestedMinutes : 120;
-
-            ScheduleExceptionRepository.Upsert(new ScheduleException
+            // central-policy-server D13: in Server Mode the approval goes to the Policy Server as a Device Policy Edit and
+            // the PC writes no schedule table. The Grace Request is resolved only after a local write or an accepted edit.
+            var permanent = action == "app_perm";
+            var change = await ScheduleChangeApproval.ApproveAsync(req, permanent, CancellationToken.None);
+            if (!change.IsApproved)
             {
-                UserId = req.UserId,
-                ExceptionDate = targetDate,
-                DailyMinutes = mins,
-                ScheduleStart = start,
-                ScheduleEnd = end,
-                CreatedAt = DateTime.Now
-            });
+                var failure = change.Outcome switch
+                {
+                    ScheduleChangeOutcome.RefusedByServer => ServerModeTexts.PolicyEditRefused,
+                    ScheduleChangeOutcome.UnknownUser => "Der Benutzer der Anfrage ist nicht bekannt. Die Änderung gilt nicht.",
+                    _ => ServerModeTexts.PolicyEditUnreachable,
+                };
+                _logger.Warning("Schedule change {RequestId} not applied: {Outcome}", requestId, change.Outcome);
+                await AnswerCallbackQueryAsync(botToken, callbackId, failure);
+                await SendTextMessageAsync(configuredChatId, $"⚠️ *Schedule Change #{requestId}*\n{failure}");
+                return;
+            }
 
-            GraceRequestRepository.Resolve(requestId, "APPROVED");
+            var targetDate = change.TargetDate;
+            var targetDayOfWeek = change.DayOfWeek;
+            var start = change.Start;
+            var end = change.End;
+            var mins = change.Minutes;
+            var serverLine = change.Outcome == ScheduleChangeOutcome.AcceptedByServer
+                ? "\n" + ServerModeTexts.PolicyEditAccepted(change.Revision)
+                : string.Empty;
 
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
             if (user != null)
             {
-                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Schedule exception approved for {targetDate:yyyy-MM-dd}: {mins}m ({start:HH:mm}-{end:HH:mm}) (Request #{requestId})");
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, permanent
+                    ? $"Permanent schedule approved for {targetDayOfWeek}: {mins}m ({start:HH:mm}-{end:HH:mm}) (Request #{requestId}){(serverLine.Length > 0 ? " via the Policy Server" : "")}"
+                    : $"Schedule exception approved for {targetDate:yyyy-MM-dd}: {mins}m ({start:HH:mm}-{end:HH:mm}) (Request #{requestId}){(serverLine.Length > 0 ? " via the Policy Server" : "")}");
                 var activeSessions = SessionManager.GetActiveSessions();
                 var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
                     var texts = ChildTexts();
-                    NotificationManager.SendMessage(userSession.SessionId, texts["exception_title"],
-                        texts.Format("exception_body",
-                            ("date", SessionTexts.FormatDate(texts, targetDate)),
-                            ("minutes", mins),
-                            ("start", start.ToString("HH:mm")),
-                            ("end", end.ToString("HH:mm"))),
-                        isWarning: false, timeoutSeconds: 20);
+                    if (permanent)
+                    {
+                        NotificationManager.SendMessage(userSession.SessionId, texts["weekly_title"],
+                            texts.Format("weekly_body",
+                                ("day", SessionTexts.DayName(texts, targetDayOfWeek)),
+                                ("minutes", mins),
+                                ("start", start.ToString("HH:mm")),
+                                ("end", end.ToString("HH:mm"))),
+                            isWarning: false, timeoutSeconds: 20);
+                    }
+                    else
+                    {
+                        NotificationManager.SendMessage(userSession.SessionId, texts["exception_title"],
+                            texts.Format("exception_body",
+                                ("date", SessionTexts.FormatDate(texts, targetDate)),
+                                ("minutes", mins),
+                                ("start", start.ToString("HH:mm")),
+                                ("end", end.ToString("HH:mm"))),
+                            isWarning: false, timeoutSeconds: 20);
+                    }
                 }
             }
 
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Pengecualian Disetujui!");
-            await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                $"✅ *Schedule Change #{requestId} APPROVED (1 Hari Saja)*\nTanggal: `{targetDate:yyyy-MM-dd}`\nKuota: {mins} menit ({start:HH:mm} – {end:HH:mm})\nResolved at {DateTime.Now:HH:mm:ss}");
-        }
-        else if (action == "app_perm")
-        {
-            var targetDate = req.TargetDate ?? req.Date;
-            var targetDayOfWeek = targetDate.ToDateTime(TimeOnly.MinValue).DayOfWeek;
-            var start = req.RequestedStart ?? new TimeOnly(8, 0);
-            var end = req.RequestedEnd ?? new TimeOnly(21, 0);
-            var mins = req.RequestedMinutes > 0 ? req.RequestedMinutes : 120;
-
-            ScheduleRepository.SaveDaySchedule(new DaySchedule
+            if (permanent)
             {
-                UserId = req.UserId,
-                DayOfWeek = targetDayOfWeek,
-                DailyMinutes = mins,
-                ScheduleStart = start,
-                ScheduleEnd = end
-            });
-            GraceRequestRepository.Resolve(requestId, "APPROVED");
-
-            var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
-            if (user != null)
-            {
-                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Permanent schedule approved for {targetDayOfWeek}: {mins}m ({start:HH:mm}-{end:HH:mm}) (Request #{requestId})");
-                var activeSessions = SessionManager.GetActiveSessions();
-                var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
-                if (userSession.Sid != null)
-                {
-                    var texts = ChildTexts();
-                    NotificationManager.SendMessage(userSession.SessionId, texts["weekly_title"],
-                        texts.Format("weekly_body",
-                            ("day", SessionTexts.DayName(texts, targetDayOfWeek)),
-                            ("minutes", mins),
-                            ("start", start.ToString("HH:mm")),
-                            ("end", end.ToString("HH:mm"))),
-                        isWarning: false, timeoutSeconds: 20);
-                }
+                await AnswerCallbackQueryAsync(botToken, callbackId, "Jadwal Permanen Disetujui!");
+                await EditMessageTextAsync(botToken, configuredChatId, messageId,
+                    $"🌟 *Schedule Change #{requestId} APPROVED (Jadwal Permanen)*\nHari: `{GetIndonesianDay(targetDayOfWeek)}`\nKuota: {mins} menit ({start:HH:mm} – {end:HH:mm})\nResolved at {DateTime.Now:HH:mm:ss}{serverLine}");
             }
-
-            await AnswerCallbackQueryAsync(botToken, callbackId, "Jadwal Permanen Disetujui!");
-            await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                $"🌟 *Schedule Change #{requestId} APPROVED (Jadwal Permanen)*\nHari: `{GetIndonesianDay(targetDayOfWeek)}`\nKuota: {mins} menit ({start:HH:mm} – {end:HH:mm})\nResolved at {DateTime.Now:HH:mm:ss}");
+            else
+            {
+                await AnswerCallbackQueryAsync(botToken, callbackId, "Pengecualian Disetujui!");
+                await EditMessageTextAsync(botToken, configuredChatId, messageId,
+                    $"✅ *Schedule Change #{requestId} APPROVED (1 Hari Saja)*\nTanggal: `{targetDate:yyyy-MM-dd}`\nKuota: {mins} menit ({start:HH:mm} – {end:HH:mm})\nResolved at {DateTime.Now:HH:mm:ss}{serverLine}");
+            }
         }
         else if (action == "dec_menu")
         {

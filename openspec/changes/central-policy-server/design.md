@@ -200,6 +200,18 @@ The PC side of tasks 6.1–6.3, 7.1 and 13.3 fixed these points. The orchestrato
 - **Refused revisions and commands (D4, D18).** The PC runs the commands of a poll answer also if it refuses the revision of the answer. While the server sends a revision that the PC refuses, the wait before the next poll is at most 30 seconds (`ServerSyncRetry`). So a command with its expiry of 2 minutes still arrives. A connection failure keeps the wait of 5 seconds to 5 minutes.
 - **Follow-up.** A Bonus Grant of the server does not show the child message `msg_bonus_granted`, which the local grant of the web admin shows.
 
+### Notes from the build (Pairing, unpair, Telegram, usage)
+
+The PC side of tasks 5.2, 7.2, 7.3, 8.1 and 9.1 fixed these points.
+
+- **Shared code (D5, D7, D12).** `ServerDeviceClient` and `DeviceKeyStore` are in `ParentalControl.Core` (namespace `ParentalControl.Core.ServerSync`), so the Admin app signs the cancel and the unpair with the same client as the service. The Admin app does not reference the service. `ServerPairing` holds the steps of the Pairing and the unpair; the dialog holds only the UI state.
+- **Device Key (D5).** The DACL `D:P(A;;GA;;;SY)(A;;GA;;;BA)` is a creation parameter (`Security Descr` with `DACL_SECURITY_INFORMATION`), so the key file never has the default DACL. A leftover key of a Pairing that did not end is deleted before a new Pairing, but only in Local Mode.
+- **TLS confirmation (D7, step 2).** The probe is a TLS handshake only; the Pairing Code goes only over a connection that passed the OS trust or the confirmed pin. The Admin app shows the fingerprint of the certificate in the format of `KeyFingerprint` (first 20 bytes of SHA-256 of the SPKI, 4 groups of 8 base32 characters). The server web admin must show the fingerprint of its TLS certificate in the same format. `tls_pin` stays the full SHA-256 of the SPKI.
+- **The first policy (D7, step 3).** `PolicyContentReader` maps the local tables to `PolicyContent` (the inverse of the apply): all users, the exceptions from today on, one entry for each App Category, the allowlisted keys that have a row, no Bonus Grants. The Admin app checks it with `PolicyContentValidator` before the send, because the server sends it back as the first revision.
+- **Confirmation (D7, step 4).** `PolicyRevisionCheck` (applied revision 0) runs first, then `ServerLinkRepository.Save`, then `PolicyRevisionStore.Apply`, which needs the row. If the apply fails, the row goes, the signed cancel goes to the server and the key goes. If the sync worker applied the same revision first, the Pairing is complete.
+- **Telegram (D13).** A 200 answer with `accepted = false` and a 4xx other than 401, 408, 410 and 429 are a refusal ("Der Server hat die Änderung abgelehnt. Die Änderung gilt nicht."). No connection, a network error, the timeout of 10 seconds and the other statuses give "Der Server ist nicht erreichbar. Die Änderung gilt nicht.". In both cases the Grace Request stays open, so the parent can approve again.
+- **Usage upload (D14).** Each upload sends today; the PC saves the confirmed day as at most yesterday, so the day before goes one more time after midnight with all its minutes. The range never starts before the retention of the usage rows, and a request has at most 10 days. "Today" comes from the server time in the Control Time Zone when the PC has it.
+
 ## New tables and columns
 
 On the PC (`data.db`, created with `CREATE TABLE IF NOT EXISTS` as the other tables):

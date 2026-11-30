@@ -53,7 +53,7 @@ builder.Services.AddHostedService<TelegramWorker>();
 builder.Services.AddSingleton<ParentActions>();
 builder.Services.AddSingleton<ParentalControl.Service.ServerSync.ServerPolicySync>();
 builder.Services.AddSingleton<ParentalControl.Service.ServerSync.IServerCommandRunner, ParentalControl.Service.ServerSync.ServerCommandRunner>();
-builder.Services.AddSingleton<ParentalControl.Service.ServerSync.IServerUsageUploader, ParentalControl.Service.ServerSync.NoServerUsageUploader>();
+builder.Services.AddSingleton<ParentalControl.Service.ServerSync.IServerUsageUploader, ParentalControl.Service.ServerSync.ServerUsageUploader>();
 builder.Services.AddSingleton(sp => new ParentalControl.Service.ServerSync.ServerSyncWorker(
     sp.GetRequiredService<ParentalControl.Service.ServerSync.ServerPolicySync>(),
     sp.GetRequiredService<ParentalControl.Service.ServerSync.IServerCommandRunner>(),

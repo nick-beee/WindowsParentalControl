@@ -1,0 +1,39 @@
+<Window x:Class="ParentalControl.Admin.Views.ServerConnectWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+        Icon="pack://application:,,,/icon.ico"
+        Title="Mit Server verbinden"
+        Width="560" SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Style="{StaticResource MaterialDesignWindow}">
+    <StackPanel Margin="24">
+        <TextBlock Text="Mit Policy-Server verbinden" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" />
+        <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,16" LineHeight="20"
+                   Text="Wählen Sie im Web-Admin des Servers „PC hinzufügen“. Geben Sie hier die Adresse des Servers und den Pairing-Code ein. Danach verwaltet der Server die Limits dieses PCs. Die Richtlinie dieses PCs wird die erste Richtlinie auf dem Server." />
+
+        <TextBox x:Name="AddressBox"
+                 md:HintAssist.Hint="Adresse des Servers (zum Beispiel https://pcs.example.ts.net)"
+                 md:HintAssist.IsFloating="True"
+                 Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                 Margin="0,0,0,12" />
+        <TextBox x:Name="CodeBox"
+                 md:HintAssist.Hint="Pairing-Code (zum Beispiel ABCDE-FGHJK)"
+                 md:HintAssist.IsFloating="True"
+                 CharacterCasing="Upper"
+                 FontFamily="Consolas"
+                 Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                 Margin="0,0,0,12" />
+
+        <TextBlock x:Name="StatusText" TextWrapping="Wrap" Margin="0,0,0,16" MinHeight="20" />
+        <ProgressBar x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,16" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="CloseButton" Content="Schließen" Click="Close_Click"
+                    Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,12,0" />
+            <Button x:Name="ConnectButton" Content="Verbinden" Click="Connect_Click" IsDefault="True"
+                    Style="{StaticResource MaterialDesignRaisedButton}" />
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -22,6 +22,7 @@ using ParentalControl.Domain.Messages;
 using ParentalControl.Domain.AdminAccess;
 using ParentalControl.Domain.Breaks;
 using ParentalControl.Domain.Time;
+using ParentalControl.Domain.PolicySync;
 using Microsoft.AspNetCore.Routing;
 
 namespace ParentalControl.Service.Web;
@@ -1944,11 +1945,4 @@ public sealed class WebServerHost : BackgroundService
             AgentRequests.CaptureReceived -= Handler;
         }
     }
-}
-
-/// <summary>The German texts of Server Mode (central-policy-server, design D12).</summary>
-public static class ServerModeTexts
-{
-    /// <summary>The text of the local web admin in Server Mode, with the server address.</summary>
-    public static string Managed(string serverUrl) => $"Dieser PC wird vom Server {serverUrl} verwaltet.";
 }
