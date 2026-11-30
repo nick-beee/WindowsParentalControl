@@ -1,7 +1,7 @@
 # 15. A Central Policy Server; the Enforcement Stays on the PC
 
 ## Status
-Proposed (change `central-policy-server`). The user asked for the server on 2026-11-29. The orchestrator decided the details and merged the proposal (PR #87) under the user's delegation. The code is built in PRs #88 to #93 and #95 (the web admin of the server host). This ADR describes the built result. It becomes Accepted after the integration run on the test VMs (task 14.1). The install and the operation are in [`docs/server.md`](../server.md).
+Accepted (change `central-policy-server`, 2026-11-30). The user asked for the server on 2026-11-29. The orchestrator decided the details and merged the proposal (PR #87) under the user's delegation. The code is built in PRs #88 to #95 and #98; the console checks on VM 102 are in PR #97. The integration run on test VM 103 (Windows 11) with the server image `ghcr.io/nick-beee/parental-control-server:0.1.0` in an LXC on the Proxmox host passed (task 14.1, record `docs/test-runs/2026-11-30-central-policy-server-vm103.md`). This ADR describes the built result. The install and the operation are in [`docs/server.md`](../server.md).
 
 ## Context
 The policy lives only in `data.db` on the child's PC. The parent changes it at that PC, or in the web admin on port 5050, which other devices reach only on the LAN over plain HTTP (#41). The parent wants one place for the settings and the web admin that runs in Docker on the home server or on a remote host, and that the phone reaches at any time. The PC must keep the hard rule and keep its limits when that server is down. The child can pull the network cable, change the clock of the PC and run programs on the LAN.
@@ -47,3 +47,5 @@ The policy lives only in `data.db` on the child's PC. The parent changes it at t
 - A Bonus Grant of the server does not show the child message `msg_bonus_granted`.
 - Behind a TLS proxy, "PC hinzufügen" shows the fingerprint of the certificate of the server itself, but the PC sees the certificate of the proxy. Windows usually trusts that one, so the Admin app asks for no TLS fingerprint then.
 - The server uses UTC for the dates of a device until the device sends a known Control Time Zone, and the device list shows a warning.
+- The policy carries the request limit, the warning intervals and the Language Preset, but in Server Mode no editor changes them: the Admin app is read-only, and the server web admin has no field for them (#100).
+- `tailscale serve` in front of the server is not verified on an LXC. The integration run used direct HTTPS on the LAN.
