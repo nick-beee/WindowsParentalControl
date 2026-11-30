@@ -87,3 +87,27 @@ jobs:
       - name: Domain tests
         shell: pwsh
         run: dotnet test tests/ParentalControl.Domain.Tests -c Debug
+
+  # The Policy Server (central-policy-server) runs on Linux in a container, so its build and its tests run on Linux.
+  # The tests use a fake web admin build, so this job needs no Node.js.
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build the server
+        run: dotnet build src/ParentalControl.Server/ParentalControl.Server.csproj -c Release
+
+      - name: Server tests
+        run: dotnet test tests/ParentalControl.Server.Tests -c Release

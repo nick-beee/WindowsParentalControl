@@ -1,0 +1,75 @@
+name: Server image
+
+# The image of the Policy Server (central-policy-server, design D3). A tag server-v<version> builds it and pushes it
+# to ghcr.io/nick-beee/parental-control-server. A pull request that changes the server builds the image without a
+# push, so a broken Dockerfile shows before the tag.
+on:
+  push:
+    tags: ["server-v*"]
+  pull_request:
+    paths:
+      - deploy/server/**
+      - src/ParentalControl.Server/**
+      - src/ParentalControl.Domain/**
+      - web/admin/**
+      - .github/workflows/server-image.yml
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: server-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/nick-beee/parental-control-server
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # The version is the tag without "server-v"; a pull request builds 0.0.0-pr.
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/server-v* ]]; then
+            echo "value=${GITHUB_REF#refs/tags/server-v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=0.0.0-pr" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=match,pattern=server-v(.*),group=1
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/server-v') }}
+            type=ref,event=pr
+
+      - name: Log in to GHCR
+        if: startsWith(github.ref, 'refs/tags/server-v')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/server/Dockerfile
+          build-args: SERVER_VERSION=${{ steps.version.outputs.value }}
+          push: ${{ startsWith(github.ref, 'refs/tags/server-v') }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

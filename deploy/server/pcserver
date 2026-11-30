@@ -1,0 +1,5 @@
+#!/bin/sh
+# The command line of the Policy Server in the container, for example:
+#   docker exec <container> pcserver reset-admin
+# It writes a new Setup Token, deletes the TOTP secret and ends all Admin Sessions.
+exec dotnet /app/ParentalControl.Server.dll "$@"

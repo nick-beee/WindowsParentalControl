@@ -22,6 +22,8 @@ public static class ServerApp
             o.TimestampFormat = "yyyy-MM-dd HH:mm:ss ";
             o.UseUtcTimestamp = true;
         });
+        // One line per request is too much for the container log; the server logs its own decisions.
+        builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 
         // The settings are read when a service first needs them, so a test can change them in configure.
         builder.Services.AddSingleton(sp => ServerOptions.From(sp.GetRequiredService<IConfiguration>()));
