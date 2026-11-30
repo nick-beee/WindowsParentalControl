@@ -124,18 +124,26 @@ public partial class DashboardViewModel : ObservableObject
         {
             var systemUsers = UserDiscovery.GetAllLocalUsers();
 
-            foreach (var (sid, username, isAdmin) in systemUsers)
+            // central-policy-server D12: in Server Mode the users table is policy of the server (the Policy Revisions
+            // write it), so the Admin app only reads it.
+            ServerLink? serverLink;
+            try { serverLink = ServerMode.Refresh(); }
+            catch { serverLink = ServerMode.Link; }
+            if (serverLink is null)
             {
-                if (isAdmin) continue;
-                var existing = UserRepository.GetBySid(sid);
-                UserRepository.Upsert(sid, username, existing?.IsRestricted ?? false);
-            }
+                foreach (var (sid, username, isAdmin) in systemUsers)
+                {
+                    if (isAdmin) continue;
+                    var existing = UserRepository.GetBySid(sid);
+                    UserRepository.Upsert(sid, username, existing?.IsRestricted ?? false);
+                }
 
-            // Remove users who have been promoted to admin from the DB
-            foreach (var (sid, username, isAdmin) in systemUsers)
-            {
-                if (!isAdmin) continue;
-                UserRepository.DeleteBySid(sid);
+                // Remove users who have been promoted to admin from the DB
+                foreach (var (sid, username, isAdmin) in systemUsers)
+                {
+                    if (!isAdmin) continue;
+                    UserRepository.DeleteBySid(sid);
+                }
             }
 
             var dbUsers = UserRepository.GetAll();

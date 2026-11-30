@@ -221,6 +221,7 @@ static class ServerPairingChecks
         public string Code = "ABCDE-FGHJK";
         public string DeviceId = "dev-pair-1";
         public bool SignWithOtherKey;
+        public bool ChangeLimit;
         public PairRequest? LastPair;
         public byte[]? LastPairBody;
         public readonly List<(string Method, string Target, bool Valid)> Deletes = [];
@@ -239,7 +240,18 @@ static class ServerPairingChecks
                 LastPair = request;
                 if (!PairingCode.TryNormalize(request.PairingCode, out var sent) || !PairingCode.TryNormalize(Code, out var expected) || sent != expected)
                     return Results.StatusCode(404);
-                var document = PolicyJson.Serialize(new PolicyRevisionDocument(DeviceId, 1, DateTimeOffset.UtcNow, request.Policy));
+                var policy = request.Policy;
+                if (ChangeLimit)
+                {
+                    // A server error: one daily limit differs from the policy that the PC sent.
+                    policy = policy with
+                    {
+                        Users = policy.Users.Select(u => u.Sid == KidSid && u.Limit is { } limit
+                            ? u with { Limit = limit with { DailyMinutes = limit.DailyMinutes + 30 } }
+                            : u).ToList(),
+                    };
+                }
+                var document = PolicyJson.Serialize(new PolicyRevisionDocument(DeviceId, 1, DateTimeOffset.UtcNow, policy));
                 using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
                 var signature = P256Signature.Sign(SignWithOtherKey ? other : SigningKey, document);
                 var body = PolicyJson.Serialize(new PairResponse(DeviceId, SigningSpki, new SignedDocument(document, signature)));
@@ -381,6 +393,45 @@ static class ServerPairingChecks
             "5.2: a bad first revision should cancel and leave no row and no key");
         server.SignWithOtherKey = false;
 
+        // A first revision that changes one limit: the Pairing stops, sends the cancel and keeps the policy of the PC.
+        server.DeviceId = "dev-pair-4";
+        server.ChangeLimit = true;
+        using (var pending = await pairing.StartAsync(url, server.Code, probe.SpkiPin, CancellationToken.None))
+        {
+            var changed = await PairingError(() => pairing.ConfirmAsync(pending, CancellationToken.None));
+            Debug.Assert(changed is not null && changed.Message.Contains("weicht") && changed.Message.Contains("daily limit"),
+                "5.2: a first revision with another limit should stop the Pairing: " + changed?.Message);
+        }
+        Debug.Assert(NothingSaved() && server.Deletes.Last() is { Target: "/api/pair/dev-pair-4", Valid: true }
+                     && LimitRepository.GetByUserId(kid.Id) is { DailyMinutes: 95 },
+            "5.2: a changed first revision should cancel, leave no row and no key, and keep the limit");
+        server.ChangeLimit = false;
+
+        // A failure inside the apply (the transaction rolls back): the row of the Pairing goes, the cancel goes, the key goes.
+        server.DeviceId = "dev-pair-5";
+        using (var pending = await pairing.StartAsync(url, server.Code, probe.SpkiPin, CancellationToken.None))
+        {
+            PolicyRevisionStore.InsideTransactionForTest = () => throw new InvalidOperationException("test failure inside the apply");
+            PairingException? applyFailed;
+            try { applyFailed = await PairingError(() => pairing.ConfirmAsync(pending, CancellationToken.None)); }
+            finally { PolicyRevisionStore.InsideTransactionForTest = null; }
+            Debug.Assert(applyFailed is not null && applyFailed.Message.Contains("test failure inside the apply"),
+                "5.2: a failed apply should fail the Pairing: " + applyFailed?.Message);
+        }
+        Debug.Assert(NothingSaved() && !ServerMode.IsServerMode && server.Deletes.Last() is { Target: "/api/pair/dev-pair-5", Valid: true }
+                     && ReadPolicyBytes().AsSpan().SequenceEqual(policyBefore),
+            "5.2: a failed apply should leave no row and no key, send the cancel and keep the policy");
+
+        // A server error after the request (5xx): the message tells the parent to remove the PC on the server.
+        var failing = new ServerPairing
+        {
+            KeyName = TestKeyName,
+            CreateHandler = _ => new StatusHandler(HttpStatusCode.InternalServerError),
+        };
+        var serverError = await PairingError(() => failing.StartAsync("https://pcs.invalid", server.Code, null, CancellationToken.None));
+        Debug.Assert(serverError is not null && serverError.Message.Contains("Web-Admin des Servers") && NothingSaved(),
+            "5.2: a 5xx should name the removal in the server web admin: " + serverError?.Message);
+
         await app.StopAsync();
     }
 
@@ -463,6 +514,12 @@ static class ServerPairingChecks
         }
     }
 
+    private sealed class StatusHandler(HttpStatusCode status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(status) { Content = new ByteArrayContent([]) });
+    }
+
     // ── 8.1 Telegram schedule changes in Server Mode ──
 
     /// <summary>A fake server in memory for the signed device routes: it records each request and gives the set answer.</summary>
@@ -520,6 +577,17 @@ static class ServerPairingChecks
 
         try
         {
+            // The row exists, but the copy in memory is of an older read (Local Mode), as right after a Pairing in the
+            // Admin app: the approval reads the row and goes to the server.
+            ServerLinkRepository.Delete();
+            Sql("INSERT INTO server_link (id, server_url, device_id, server_key) VALUES (1, @u, @d, @k)",
+                ("@u", link.ServerUrl), ("@d", link.DeviceId), ("@k", link.ServerKey));
+            server.Answer = (_, _) => JsonAnswer(new DevicePolicyEditResult(true, 6));
+            var fresh = NewRequest();
+            var freshResult = await ScheduleChangeApproval.ApproveAsync(fresh, permanent: false, CancellationToken.None);
+            Debug.Assert(freshResult.Outcome == ScheduleChangeOutcome.AcceptedByServer && NoLocalWrite(),
+                "8.1: an approval right after a Pairing should read the row and go to the server: " + freshResult.Outcome);
+
             // Accepted (one day): a signed Device Policy Edit, no local write, the request is resolved.
             server.Answer = (_, _) => JsonAnswer(new DevicePolicyEditResult(true, 7));
             var request = NewRequest();

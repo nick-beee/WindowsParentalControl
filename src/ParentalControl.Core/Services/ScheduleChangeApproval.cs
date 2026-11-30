@@ -68,7 +68,12 @@ public static class ScheduleChangeApproval
         ScheduleChangeResult Result(ScheduleChangeOutcome outcome, long? revision = null) =>
             new(outcome, targetDate, dayOfWeek, minutes, start, end, revision);
 
-        if (ServerMode.Link is null)
+        // Read the row now, not the copy of the last 30-second read: an approval right after a Pairing must go to the
+        // server, else the next revision would remove the local change.
+        ServerLink? link;
+        try { link = ServerMode.Refresh(); }
+        catch (Exception) { link = ServerMode.Link; }
+        if (link is null)
         {
             if (permanent)
             {

@@ -26,9 +26,11 @@ public sealed class PairingException(string message, Exception? inner = null) : 
 /// </summary>
 public sealed class PendingPairing : IDisposable
 {
-    internal PendingPairing(string serverUrl, byte[]? tlsPin, PairResponse response, DeviceKeyHandle key, DeviceRequestClock clock)
+    internal PendingPairing(string serverUrl, byte[]? tlsPin, PairResponse response, DeviceKeyHandle key, DeviceRequestClock clock,
+        PolicyContent sentPolicy)
     {
         ServerUrl = serverUrl;
+        SentPolicy = sentPolicy;
         TlsPin = tlsPin;
         Response = response;
         Key = key;
@@ -43,6 +45,9 @@ public sealed class PendingPairing : IDisposable
     public PairResponse Response { get; }
 
     public string DeviceId => Response.DeviceId;
+
+    /// <summary>The policy that the PC sent in <c>POST /api/pair</c>. The first revision must have the same policy.</summary>
+    public PolicyContent SentPolicy { get; }
 
     /// <summary>The fingerprint of the Server Signing Key that the parent compares with the server web admin.</summary>
     public string ServerKeyFingerprint { get; }
@@ -230,7 +235,7 @@ public sealed class ServerPairing
             var request = new PairRequest(code, key.Key.PublicKey, MachineName(), ControlTimeZone(), users, policy);
             var (status, body) = await PostPairAsync(url, tlsPin, PolicyJson.Serialize(request), clock, cancellationToken);
             if (status != 200)
-                throw new PairingException(PairStatusText(status));
+                throw new PairingException(PairStatusText(status) + (status >= 500 ? MaybeAcceptedHint : string.Empty));
 
             PairResponse response;
             try
@@ -239,12 +244,12 @@ public sealed class ServerPairing
             }
             catch (JsonException ex)
             {
-                throw new PairingException("Die Antwort des Servers ist nicht gültig: " + ex.Message, ex);
+                throw new PairingException("Die Antwort des Servers ist nicht gültig: " + ex.Message + MaybeAcceptedHint, ex);
             }
             if (!DeviceIds.IsValid(response.DeviceId) || !P256Signature.IsValidPublicKey(response.ServerSigningKey)
                 || response.FirstRevision is null)
-                throw new PairingException("Die Antwort des Servers ist nicht gültig (Geräte-ID, Signaturschlüssel oder erste Revision).");
-            return new PendingPairing(url, tlsPin, response, key, clock);
+                throw new PairingException("Die Antwort des Servers ist nicht gültig (Geräte-ID, Signaturschlüssel oder erste Revision)." + MaybeAcceptedHint);
+            return new PendingPairing(url, tlsPin, response, key, clock, policy);
         }
         catch
         {
@@ -273,34 +278,56 @@ public sealed class ServerPairing
             throw new PairingException($"Die erste Revision des Servers ist nicht gültig ({check.Refusal}): {check.Detail}");
         }
 
-        if (ServerMode.Refresh() is not null)
+        // A server error must never change the enforcement at the Pairing: the first revision has the policy that the PC
+        // sent (spec "The first policy comes from the PC").
+        var revision = check.Document!;
+        if (PolicyContentComparer.FirstDifference(pending.SentPolicy, revision.Policy) is { } difference)
         {
             await CancelAsync(pending, cancellationToken);
-            throw new PairingException("Dieser PC ist inzwischen mit einem Server verbunden. Das Pairing wurde abgebrochen.");
+            throw new PairingException("Die erste Revision des Servers weicht von der Richtlinie dieses PCs ab (" + difference + "). " +
+                                       "Das Pairing wurde abgebrochen. Der PC bleibt im lokalen Modus mit seiner Richtlinie.");
         }
 
-        var now = DateTime.UtcNow;
-        ServerLinkRepository.Save(new ServerLink(pending.ServerUrl, response.DeviceId, response.ServerSigningKey, pending.TlsPin,
-            AppliedRevision: 0, LastContactUtc: now, PairedAtUtc: now));
+        // The read of the mode, the save of the row and the apply have one cleanup: after a failure no row of this
+        // Pairing stays, the server gets the signed cancel, and the key goes.
+        var saved = false;
         try
         {
-            PolicyRevisionStore.Apply(check.Document!);
+            if (ServerMode.Refresh() is not null)
+                throw new PairingException("Dieser PC ist inzwischen mit einem Server verbunden. Das Pairing wurde abgebrochen.");
+
+            var now = DateTime.UtcNow;
+            ServerLinkRepository.Save(new ServerLink(pending.ServerUrl, response.DeviceId, response.ServerSigningKey, pending.TlsPin,
+                AppliedRevision: 0, LastContactUtc: now, PairedAtUtc: now));
+            saved = true;
+            try
+            {
+                PolicyRevisionStore.Apply(revision);
+            }
+            catch (PolicyApplyException ex) when (ex.Refusal == PolicyApplyRefusal.NotNewer)
+            {
+                // The sync worker of the service can have read the new row and applied the same revision first. Then the
+                // Pairing is complete; else the refusal is a failure.
+                if (ServerLinkRepository.Get() is not { } link || link.DeviceId != revision.DeviceId || link.AppliedRevision < revision.Revision)
+                    throw;
+            }
         }
-        catch (PolicyApplyException ex) when (ex.Refusal == PolicyApplyRefusal.NotNewer
-                                              && ServerLinkRepository.Get()?.AppliedRevision >= check.Document!.Revision)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            // The sync worker of the service read the new row and applied the same revision first.
-        }
-        catch (Exception ex)
-        {
-            ServerLinkRepository.Delete();
-            await CancelAsync(pending, cancellationToken);
+            if (saved)
+            {
+                try { ServerLinkRepository.Delete(); }
+                catch (Exception) { /* the parent sees the error; the status card shows a row that stayed */ }
+            }
+            await CancelAsync(pending, CancellationToken.None);
+            if (ex is PairingException)
+                throw;
             throw new PairingException("Die erste Revision konnte nicht angewendet werden. Der PC bleibt im lokalen Modus: " + ex.Message, ex);
         }
 
         pending.Ended = true;
         pending.Dispose();
-        return check.Document!.Revision;
+        return revision.Revision;
     }
 
     /// <summary>
@@ -411,13 +438,21 @@ public sealed class ServerPairing
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new PairingException("Der Server antwortet nicht.");
+            // The request can have reached the server before the timeout.
+            throw new PairingException("Der Server antwortet nicht." + MaybeAcceptedHint);
         }
         catch (HttpRequestException ex)
         {
-            throw new PairingException("Der Server ist nicht erreichbar oder sein Zertifikat ist nicht bestätigt: " + ex.Message, ex);
+            throw new PairingException("Der Server ist nicht erreichbar oder sein Zertifikat ist nicht bestätigt: " + ex.Message + MaybeAcceptedHint, ex);
         }
     }
+
+    /// <summary>
+    /// The hint after a failure where the server can have accepted the Pairing (a timeout, a broken connection, a 5xx or
+    /// an answer that is not valid): the PC saved nothing, but the server can list the device.
+    /// </summary>
+    internal const string MaybeAcceptedHint =
+        " Dieser PC hat nichts gespeichert. Falls der Server den PC trotzdem angenommen hat, entfernen Sie ihn im Web-Admin des Servers.";
 
     private static string PairStatusText(int status) => status switch
     {
