@@ -36,6 +36,7 @@ public sealed class WebServerHost : BackgroundService
     private readonly BreakEnforcer _breakEnforcer;
     private readonly SessionLocker _sessionLocker;
     private readonly AdminAccessService _adminAccess;
+    private readonly ParentActions _parentActions;
     // The Session Probe host writes the live activity (session-probe-and-agent-channel D5); no agent route does.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string ProcessName, string WindowTitle, DateTime LastSeen)> _liveActivities = LiveActivities.Shared;
     // The capture commands of the parent; the status answer of the Agent Channel reads them (AgentRequests).
@@ -74,14 +75,18 @@ public sealed class WebServerHost : BackgroundService
     private readonly PortSquatAlert _squatAlert = new();
     // A refused Grace Request (no valid Request Token) logs at most once in 10 minutes.
     private readonly WarningLimit _requestRefusals = new();
+    // The refused admin routes in Server Mode log at most once in 10 minutes.
+    private readonly WarningLimit _managedRefusals = new();
 
     /// <param name="startup">The start gate of the service, or null in a test (the database is ready then).</param>
     /// <param name="sessionLocker">The shared locker of the service (dependency injection), or null in a test.</param>
     public WebServerHost(SessionTracker sessionTracker, TelegramBotService telegramBotService, Serilog.ILogger logger,
         ForegroundHistory foregroundHistory, CategoryEnforcer categoryEnforcer, BreakEnforcer breakEnforcer,
-        ServiceStartup? startup = null, SessionLocker? sessionLocker = null, AgentRequests? agentRequests = null)
+        ServiceStartup? startup = null, SessionLocker? sessionLocker = null, AgentRequests? agentRequests = null,
+        ParentActions? parentActions = null)
     {
         _sessionLocker = sessionLocker ?? new SessionLocker(logger);
+        _parentActions = parentActions ?? new ParentActions(sessionTracker, _sessionLocker, categoryEnforcer, breakEnforcer, logger);
         // Without the AgentRequests of the service (a test) the store has no running agent, so it refuses each Request
         // Token (request-identity-from-launch, design D4: fail closed).
         _agentRequests = agentRequests ?? new AgentRequests(sessionTracker, categoryEnforcer, breakEnforcer, _sessionLocker, telegramBotService, logger,
@@ -677,6 +682,9 @@ public sealed class WebServerHost : BackgroundService
         // before the setup, the refused text for a process of a Restricted User, else the login form or the dashboard.
         app.MapGet("/admin", (HttpContext ctx) =>
         {
+            // Server Mode (central-policy-server, design D12): only the server text, no login form of the PC.
+            if (ServerMode.IsServerMode)
+                return AdminSpa.Page(ctx, AdminSpa.ViewManaged);
             if (!_adminAccess.IsSetUp)
                 return AdminSpa.Page(ctx, AdminSpa.ViewSetup);
             if (_adminAccess.CheckClient(ctx.Connection) != LocalClientDecision.Allow)
@@ -888,27 +896,13 @@ public sealed class WebServerHost : BackgroundService
             return Results.Ok(new { success = true });
         });
 
-        // Web Admin Force Logoff API
+        // Web Admin Force Logoff API. The Server Command sign_out runs the same code (ParentActions).
         app.MapPost("/api/admin/force-logoff", async (HttpContext ctx) =>
         {
             using var reader = new StreamReader(ctx.Request.Body);
             var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
             var sessionId = doc.RootElement.GetProperty("sessionId").GetInt32();
-
-            NotificationManager.SendMessage(sessionId, "Parental Control", SessionTexts.For(SettingsRepository.GetLanguagePreset())["session_ended"], true, 5);
-
-            // A Suspended App cannot answer the end-session query: resume it first (trusted hold, no rate limit).
-            var logoffUser = _sessionTracker.ActiveSessions.TryGetValue(sessionId, out var logoffSession)
-                ? UserRepository.GetBySid(logoffSession.UserSid) : null;
-            if (logoffUser is { IsRestricted: true })
-            {
-                _sessionLocker.OnSessionEnding(sessionId, logoffUser.Id, logoffUser.Username, trusted: true, "forced logoff");
-                _categoryEnforcer.ResumeSessionForEnd(sessionId, logoffUser, trusted: true, "forced logoff");
-            }
-
-            SessionManager.ForceLogoff(sessionId);
-            _sessionTracker.RemoveSession(sessionId);
-
+            _parentActions.ForceLogoff(sessionId);
             return Results.Ok(new { success = true });
         });
 
@@ -926,37 +920,8 @@ public sealed class WebServerHost : BackgroundService
                 if (seconds < 5) seconds = 5;
                 if (seconds > 60) seconds = 60;
 
-                if (string.IsNullOrWhiteSpace(message))
-                {
-                    message = SettingsRepository.GetMessage(SettingsRepository.KeyMsgRemoteLock);
-                }
-
-                var sessionUser = _sessionTracker.ActiveSessions.TryGetValue(sessionId, out var s) ? s.Username : $"Session {sessionId}";
-
-                _logger.Information("Lock requested for session {SessionId} ({Username}) with {Seconds}s countdown: {Message}",
-                    sessionId, sessionUser, seconds, message);
-
-                // 1. Send unskippable native Win32 popup into session with countdown duration
-                var lockTexts = SessionTexts.For(SettingsRepository.GetLanguagePreset());
-                var popupText = $"{message}\n\n{lockTexts.Format("lock_countdown", ("seconds", seconds))}";
-                NotificationManager.SendMessage(sessionId, lockTexts["lock_title"], popupText, isWarning: true, timeoutSeconds: seconds);
-
-                // 2. Schedule lock after countdown so user has 10-15s to view/save. The child can start a sign-out during
-                // the countdown; a Lock Deferral then delays the lock until Windows asked each program (issue #50).
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await Task.Delay(TimeSpan.FromSeconds(seconds));
-                        if (await _sessionLocker.LockForParentAsync(sessionId, "lock of the parent",
-                                () => _sessionTracker.ActiveSessions.ContainsKey(sessionId)))
-                            _sessionTracker.OnSessionLock(sessionId, $"Remote lock from Web Admin ({seconds}s delay): {message}");
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.Error(ex, "Delayed lock of the parent for session {SessionId} failed", sessionId);
-                    }
-                });
+                // The Server Command lock runs the same code (ParentActions).
+                var sessionUser = _parentActions.LockWithCountdown(sessionId, message, seconds, "Web Admin");
 
                 return Results.Ok(new { success = true, message = $"Peringatan dikirim ke {sessionUser}. Layar akan dikunci dalam {seconds} detik." });
             }
@@ -1738,8 +1703,9 @@ public sealed class WebServerHost : BackgroundService
             if (user is null || !user.IsRestricted)
                 return Results.NotFound(new { error = "No Restricted User with this id." });
 
-            // The session stays locked: the child unlocks it (hard rule, no program closes).
-            return _breakEnforcer.EndByParent(user) == ParentEndOutcome.Ended
+            // The session stays locked: the child unlocks it (hard rule, no program closes). The Server Command
+            // end_break runs the same code (ParentActions).
+            return _parentActions.EndBreak(user) == ParentEndOutcome.Ended
                 ? Results.Ok(new { ended = true })
                 : Results.Conflict(new { error = "No Break of this user runs." });
         });
@@ -1869,6 +1835,22 @@ public sealed class WebServerHost : BackgroundService
             return;
         }
 
+        // Server Mode (central-policy-server, design D12): each admin route, also the login and the logout, answers 403
+        // before any handler runs. No handler runs, so no data changes and no Admin Session is issued. The mode comes
+        // from the copy in memory (ServerMode), so the switch needs no restart.
+        if (ServerMode.Link is { } link)
+        {
+            // A process of the child can send many requests: at most one log line in 10 minutes.
+            if (_managedRefusals.Take("server-mode", TimeSpan.FromMilliseconds(Environment.TickCount64), out var suppressedRefusals))
+                _logger.Information("Admin route {Method} {Path} refused: Server Mode ({Suppressed} same refusals left out)",
+                    ctx.Request.Method, ctx.Request.Path.Value, suppressedRefusals);
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            ctx.Response.Headers.CacheControl = "no-store";
+            // JSON with the German text as a value: the login form of the SPA shows "message" as text, never as HTML.
+            await ctx.Response.WriteAsJsonAsync(new { error = "managed", message = ServerModeTexts.Managed(link.ServerUrl) });
+            return;
+        }
+
         var sessionValid = routeClass == AdminRouteClass.Admin && _adminAccess.IsSessionValid(ctx);
         var result = AdminRoutePolicy.Decide(routeClass, ctx.Request.Method, ctx.Request.Headers.Origin.ToString(), ctx.Request.Host.Value, sessionValid);
         switch (result)
@@ -1962,4 +1944,11 @@ public sealed class WebServerHost : BackgroundService
             AgentRequests.CaptureReceived -= Handler;
         }
     }
+}
+
+/// <summary>The German texts of Server Mode (central-policy-server, design D12).</summary>
+public static class ServerModeTexts
+{
+    /// <summary>The text of the local web admin in Server Mode, with the server address.</summary>
+    public static string Managed(string serverUrl) => $"Dieser PC wird vom Server {serverUrl} verwaltet.";
 }

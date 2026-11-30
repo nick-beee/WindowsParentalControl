@@ -1907,6 +1907,9 @@ ClockAndStorageChecks.Run(user);
 // session-probe-and-agent-channel, tasks 3.1 and 3.3: runs as SYSTEM through a scheduled task.
 SessionProbePlatformChecks.Run();
 
+// central-policy-server, tasks 6.1, 6.2, 6.3, 7.1 and 13.3: Server Mode on the PC with a fake Policy Server.
+await ServerModeChecks.RunAsync();
+
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
 ScheduleRepository.DeleteForUser(user.Id);

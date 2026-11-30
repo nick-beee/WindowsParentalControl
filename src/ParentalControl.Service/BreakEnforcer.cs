@@ -27,6 +27,10 @@ public sealed class BreakEnforcer
     // failed write never loses Continuous Use and never ends a running Break. In memory only.
     private readonly Dictionary<int, BreakState> _unsaved = new();
 
+    // The Break Rule of each user at the last step of this process. RecheckStoredRules compares it with the stored rule,
+    // to find a rule that another process changed (the first Policy Revision that the Admin app applies at a Pairing).
+    private readonly Dictionary<int, BreakRule> _seenRules = new();
+
     public BreakEnforcer(Serilog.ILogger logger) : this(null, new SessionLocker(logger), logger) { }
 
     public BreakEnforcer(TelegramBotService? telegram, SessionLocker locker, Serilog.ILogger logger)
@@ -83,8 +87,50 @@ public sealed class BreakEnforcer
             BreakRepository.SetRule(user.Id, newRule);
             return BreakPlanner.ChangeRule(oldRule, newRule, state, now);
         });
+        lock (_gate)
+            _seenRules[user.Id] = newRule;
         Run(user, result);
         _logger.Information("Break Rule of {Username} changed to {Rule}", user.Username, newRule);
+    }
+
+    /// <summary>
+    /// The break rule path for a rule that the apply of a Policy Revision already stored (central-policy-server, design
+    /// D8): the same step as <see cref="ChangeRule"/> without the write of the rule. The stored rule is the new rule;
+    /// <paramref name="oldRule"/> is the rule before the apply. A running Break continues, as with a local change.
+    /// </summary>
+    public void ApplyStoredRuleChange(User user, BreakRule oldRule)
+    {
+        BreakRule? stored = null;
+        var result = Apply(user.Id, (newRule, state, now) =>
+        {
+            stored = newRule;
+            return BreakPlanner.ChangeRule(oldRule, newRule, state, now);
+        });
+        Run(user, result);
+        _logger.Information("Break Rule of {Username} changed by a Policy Revision from {Old} to {Rule}", user.Username, oldRule, stored);
+    }
+
+    /// <summary>
+    /// The break rule path for the rules that another process stored (central-policy-server: the Admin app applies the
+    /// first Policy Revision of a Pairing in its own process). For each Restricted User whose stored rule differs from the
+    /// rule of the last step of this process, it runs <see cref="ApplyStoredRuleChange"/> with that rule as the old rule.
+    /// A user without an earlier step has no known old rule; its next step reads the stored rule. Returns the number of
+    /// users with a changed rule.
+    /// </summary>
+    public int RecheckStoredRules()
+    {
+        var changed = 0;
+        foreach (var user in UserRepository.GetAll().Where(u => u.IsRestricted))
+        {
+            BreakRule? seen;
+            lock (_gate)
+                seen = _seenRules.TryGetValue(user.Id, out var rule) ? rule : null;
+            if (seen is null || seen == BreakRepository.GetRule(user.Id))
+                continue;
+            ApplyStoredRuleChange(user, seen);
+            changed++;
+        }
+        return changed;
     }
 
     // --- Count and Rest (called by SessionTracker) ---
@@ -308,6 +354,7 @@ public sealed class BreakEnforcer
         lock (_gate)
         {
             var rule = BreakRepository.GetRule(userId);
+            _seenRules[userId] = rule;
             var state = ReadState(userId);
             var (result, extra) = step(rule, state, DateTime.UtcNow);
             if (result.State != state || _unsaved.ContainsKey(userId))

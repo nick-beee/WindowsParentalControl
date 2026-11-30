@@ -22,6 +22,13 @@ public static class AdminSpa
     public const string ViewRefused = "refused";
     public const string ViewApp = "app";
 
+    /// <summary>
+    /// Server Mode (central-policy-server, design D12): the PC takes its policy from a Policy Server, and the local web
+    /// admin is off. The page shows only the server text. Until the SPA has this view (task 10.2), it shows the login
+    /// form, and the login answers 403 with the server text.
+    /// </summary>
+    public const string ViewManaged = "managed";
+
     /// <summary>The policy of issue #25: no inline script or style, no frames, no other origin.</summary>
     public const string ContentSecurityPolicy =
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; " +
@@ -38,7 +45,7 @@ public static class AdminSpa
     /// <param name="statusCode">For example 403 for the refused view of require-admin-sign-in (#21).</param>
     public static IResult Page(HttpContext ctx, string view, int statusCode = StatusCodes.Status200OK)
     {
-        if (view is not (ViewSetup or ViewLogin or ViewRefused or ViewApp))
+        if (view is not (ViewSetup or ViewLogin or ViewRefused or ViewApp or ViewManaged))
             throw new ArgumentOutOfRangeException(nameof(view), view, "Unknown view of the admin page.");
         if (!Files.Value.TryGetValue("index.html", out var template))
             return Results.Text("The web admin is not part of this build (web/admin/dist is missing).", "text/plain; charset=utf-8",
