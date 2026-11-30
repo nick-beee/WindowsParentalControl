@@ -10,7 +10,11 @@ type Tab = 'ext' | 'sched'
 type Feedback = { kind: 'success' | 'error'; text: string }
 
 /** The child request page (/request): remaining time, week, status of the last request and the two request forms. */
-export function RequestApp({ data }: { data: RequestPageData }) {
+export function RequestApp({ data: initial }: { data: RequestPageData }) {
+  // The number of requests that the service accepted while the page is open. Each one counts toward the limit of
+  // today and is PENDING, so the page blocks the forms as the service does (issue #102).
+  const [sent, setSent] = useState(0)
+  const data = sent === 0 ? initial : { ...initial, requestsToday: initial.requestsToday + sent, hasPending: true, latestStatus: 'PENDING' }
   const t = translator(data.texts)
   const limit = requestLimit(data, t)
   // null after a request was sent: both forms are hidden; a tab shows its form again, as on the old page.
@@ -29,6 +33,8 @@ export function RequestApp({ data }: { data: RequestPageData }) {
     if (result.kind === 'sent') {
       setFeedback({ kind: 'success', text: result.message })
       setVisible(null)
+      // The new key of the forms starts them again: default values and a button that does not say "sending".
+      setSent((n) => n + 1)
       return false
     }
     const text = result.kind === 'refused' ? (result.error ?? t(failedKey)) : t('connect_failed')
@@ -104,8 +110,8 @@ export function RequestApp({ data }: { data: RequestPageData }) {
         </button>
       </div>
 
-      <ExtensionForm data={data} t={t} hidden={visible !== 'ext'} disabled={limit.disabled} submit={submit} />
-      <ScheduleForm data={data} t={t} hidden={visible !== 'sched'} disabled={limit.disabled} submit={submit} />
+      <ExtensionForm key={`ext-${sent}`} data={data} t={t} hidden={visible !== 'ext'} disabled={limit.disabled} submit={submit} />
+      <ScheduleForm key={`sched-${sent}`} data={data} t={t} hidden={visible !== 'sched'} disabled={limit.disabled} submit={submit} />
     </div>
   )
 }
@@ -139,6 +145,7 @@ function ExtensionForm({ data, t, hidden, disabled, submit }: FormProps) {
     e.preventDefault()
     setSending(true)
     const retry = await submit({ requestType: 'extension', minutes, reason }, 'ext_failed')
+    // After a success the page starts the form again with a new key (RequestApp), so only a retry needs this.
     if (retry) setSending(false)
   }
 

@@ -241,7 +241,10 @@
         "msgProgramBlocked": "text",
         "notifyBlockedTelegram": false,
         "probeLocksEnforced": false,
-        "probeWouldLockEvents": 0
+        "probeWouldLockEvents": 0,
+        "maxDailyRequests": 0,
+        "alertIntervals": "text",
+        "languagePreset": "text"
       }
     },
     {
@@ -261,7 +264,10 @@
         "msgBreakRunning": "",
         "msgProgramBlocked": "",
         "notifyBlockedTelegram": false,
-        "probeLocksEnforced": false
+        "probeLocksEnforced": false,
+        "maxDailyRequests": 3,
+        "alertIntervals": " 10, 5 ,1,",
+        "languagePreset": "en"
       },
       "status": 200,
       "response": {
@@ -276,12 +282,117 @@
       "capture": {
         "warn": "msgCategoryWarn",
         "signOut": "telegramNotifySignOut",
-        "notifyBreak": "telegramNotifyBreak"
+        "notifyBreak": "telegramNotifyBreak",
+        "maxRequests": "maxDailyRequests",
+        "alerts": "alertIntervals",
+        "language": "languagePreset"
       },
       "expect": {
         "warn": "Noch {minutes} Minuten für {name} ({run}).",
         "signOut": "false",
-        "notifyBreak": "true"
+        "notifyBreak": "true",
+        "maxRequests": "3",
+        "alerts": "10,5,1",
+        "language": "en"
+      }
+    },
+    {
+      "name": "settings: a request limit out of range",
+      "method": "POST",
+      "path": "/settings",
+      "body": {
+        "maxDailyRequests": -1,
+        "telegramNotifySignOut": true
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "settings: a request limit that is not a whole number",
+      "method": "POST",
+      "path": "/settings",
+      "body": {
+        "maxDailyRequests": 1.5
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "settings: bad warning intervals",
+      "method": "POST",
+      "path": "/settings",
+      "body": {
+        "alertIntervals": "15,abc"
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "settings: the removed Language Preset id",
+      "method": "POST",
+      "path": "/settings",
+      "body": {
+        "languagePreset": "id"
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "settings: a refused save changes nothing",
+      "method": "GET",
+      "path": "/settings",
+      "status": 200,
+      "capture": {
+        "maxRequests": "maxDailyRequests",
+        "alerts": "alertIntervals",
+        "language": "languagePreset",
+        "signOut": "telegramNotifySignOut"
+      },
+      "expect": {
+        "maxRequests": "3",
+        "alerts": "10,5,1",
+        "language": "en",
+        "signOut": "false"
+      }
+    },
+    {
+      "name": "settings: back to German and the default values",
+      "method": "POST",
+      "path": "/settings",
+      "body": {
+        "maxDailyRequests": 1,
+        "alertIntervals": "15,5,1",
+        "languagePreset": "de"
+      },
+      "status": 200,
+      "response": {
+        "success": true
+      }
+    },
+    {
+      "name": "settings: the default values again",
+      "method": "GET",
+      "path": "/settings",
+      "status": 200,
+      "capture": {
+        "maxRequests": "maxDailyRequests",
+        "alerts": "alertIntervals",
+        "language": "languagePreset",
+        "warn": "msgCategoryWarn"
+      },
+      "expect": {
+        "maxRequests": "1",
+        "alerts": "15,5,1",
+        "language": "de",
+        "warn": "Noch {minutes} Minuten für {name} ({run})."
       }
     },
     {

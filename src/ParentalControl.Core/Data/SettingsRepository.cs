@@ -61,6 +61,16 @@ public static class SettingsRepository
         return result?.ToString() ?? defaultValue;
     }
 
+    /// <summary>The stored value of a key, or null if the key has no row.</summary>
+    public static string? GetOrNull(string key)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT value FROM app_settings WHERE key = @key";
+        cmd.Parameters.AddWithValue("@key", key);
+        return cmd.ExecuteScalar() as string;
+    }
+
     public static int GetMaxDailyRequests()
     {
         var val = Get(KeyMaxDailyRequests, "1");

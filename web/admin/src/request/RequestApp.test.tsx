@@ -96,10 +96,14 @@ describe('RequestApp', () => {
     expect(extForm()).not.toBeVisible()
     expect(schedForm()).not.toBeVisible()
 
-    // As on the old page, a tab shows its form again, but the sent form stays blocked.
+    // As on the old page, a tab shows its form again. The form starts again (#102), and the new request is pending,
+    // so the page blocks a second request as the service does.
     await userEvent.click(screen.getByRole('tab', { name: 'T:tab_extension' }))
     expect(extForm()).toBeVisible()
-    expect(screen.getByRole('button', { name: 'T:ext_sending' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'T:ext_sending' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'T:ext_submit' })).toBeDisabled()
+    expect(screen.getByLabelText('T:ext_reason_label')).toHaveValue('')
+    expect(screen.getByText(/T:request_pending/)).toHaveClass('banner')
   })
 
   it('does not send without a reason', async () => {
@@ -161,6 +165,28 @@ describe('RequestApp', () => {
       requestedEnd: '21:00',
       reason: 'Holiday',
     })
+  })
+
+  it('starts the schedule form again after a sent plan (#102)', async () => {
+    mockFetch({ 'POST /api/request': { success: true, message: 'Plan sent.' } })
+    render(<RequestApp data={requestData()} />)
+    await userEvent.click(screen.getByRole('tab', { name: 'T:tab_schedule' }))
+    await userEvent.selectOptions(screen.getByLabelText('T:sched_minutes'), '180 min')
+    await userEvent.type(screen.getByLabelText('T:sched_reason_label'), 'Holiday')
+    await userEvent.click(screen.getByRole('button', { name: 'T:sched_submit' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('✅ Plan sent.')
+    expect(schedForm()).not.toBeVisible()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'T:tab_schedule' }))
+    expect(schedForm()).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'T:sched_sending' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'T:sched_submit' })).toBeDisabled()
+    expect(screen.getByLabelText('T:sched_minutes')).toHaveValue('120')
+    expect(screen.getByLabelText('T:sched_reason_label')).toHaveValue('')
+    expect(screen.getByLabelText('T:sched_date')).toHaveValue('2026-11-27')
+    // The success text stays, and the banner says that the request waits for the parent.
+    expect(screen.getByRole('status')).toHaveTextContent('✅ Plan sent.')
+    expect(screen.getByText(/T:request_pending/)).toHaveTextContent('T:request_pending')
   })
 
   it('keeps the typed reason after a tab switch', async () => {

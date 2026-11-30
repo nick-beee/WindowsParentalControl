@@ -473,7 +473,14 @@ export const de = {
 
   // ── Settings dialog ──
   settingsTitle: 'Einstellungen',
-  settingsText: 'Telegram-Nachrichten bei Anmeldungen und Pausen, und Texte für das Kind.',
+  settingsText: 'Telegram-Nachrichten bei Anmeldungen und Pausen, Anfragen und Warnungen, und Texte für das Kind.',
+  maxDailyRequestsLabel: 'Anfragen pro Tag, die das Kind senden darf (0 = keine Anfragen)',
+  maxDailyRequestsInvalid: 'Die Zahl der Anfragen pro Tag muss eine ganze Zahl von 0 bis 100 sein.',
+  alertIntervalsLabel:
+    'Warnungen an das Kind vor dem Ende der Bildschirmzeit oder des Zeitfensters, in Minuten mit Komma getrennt (zum Beispiel 15,5,1; leer = keine Warnung)',
+  languagePresetLabel: 'Sprache der Texte für das Kind',
+  languagePresetNames: { de: 'Deutsch', en: 'Englisch' },
+  languagePresetHint: 'Ein Wechsel der Sprache ersetzt nur die Texte, die du nicht geändert hast.',
   telegramMissing:
     'Bot-Token oder Chat-ID von Telegram sind noch nicht eingerichtet. Richte sie in Parental Control Admin auf diesem PC ein.',
   notifySignIn: 'Nachricht bei Anmeldung eines Kinderkontos',

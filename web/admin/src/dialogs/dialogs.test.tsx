@@ -5,7 +5,7 @@ import { setUnauthorizedHandler } from '../api/client'
 import type { UpdateCheck } from '../api/types'
 import { NoticeProvider } from '../components/notices'
 import { t } from '../i18n'
-import { mockFetch, type Call } from '../test/fetchMock'
+import { json, mockFetch, type Call } from '../test/fetchMock'
 import { categories, rules, schedule, XSS } from '../test/fixtures'
 import { CategoriesPanel } from '../views/CategoriesPanel'
 import { LOCK_DELAYS } from './LockDialog'
@@ -305,6 +305,9 @@ describe('SettingsDialog', () => {
         notifyBlockedTelegram: true,
         probeLocksEnforced: false,
         probeWouldLockEvents: 4,
+        maxDailyRequests: 1,
+        alertIntervals: '15,5,1',
+        languagePreset: 'de',
       },
       'POST /api/admin/settings': { success: true },
     })
@@ -327,6 +330,17 @@ describe('SettingsDialog', () => {
     const blockedText = within(dialog).getByLabelText(t.msgProgramBlockedLabel)
     await userEvent.clear(blockedText)
     await userEvent.type(blockedText, '{{name} ist hier gesperrt.')
+    // server-settings-editor (#100): the request limit, the warning intervals and the Language Preset.
+    const maxRequests = within(dialog).getByLabelText(t.maxDailyRequestsLabel)
+    expect(maxRequests).toHaveValue(1)
+    await userEvent.clear(maxRequests)
+    await userEvent.type(maxRequests, '3')
+    const alerts = within(dialog).getByLabelText(t.alertIntervalsLabel)
+    await userEvent.clear(alerts)
+    await userEvent.type(alerts, '10,2')
+    const language = within(dialog).getByLabelText(t.languagePresetLabel)
+    expect(within(language).getAllByRole('option').map((o) => o.textContent)).toEqual(['Deutsch', 'Englisch'])
+    await userEvent.selectOptions(language, 'en')
     await userEvent.click(within(dialog).getByRole('button', { name: /Speichern/ }))
     expect(last(calls, 'POST /api/admin/settings')?.body).toEqual({
       telegramNotifySignIn: true,
@@ -342,8 +356,68 @@ describe('SettingsDialog', () => {
       msgProgramBlocked: '{name} ist hier gesperrt.',
       notifyBlockedTelegram: false,
       probeLocksEnforced: true,
+      maxDailyRequests: 3,
+      alertIntervals: '10,2',
+      languagePreset: 'en',
     })
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('uses the values of the service for a host that does not send the three values', async () => {
+    const calls = mockFetch({
+      'GET /api/admin/settings': { telegramConfigured: true, telegramNotifySignIn: true, telegramNotifySignOut: true, telegramNotifyAdminLogon: true },
+      'POST /api/admin/settings': { success: true },
+    })
+    render(
+      <NoticeProvider>
+        <SettingsDialog onClose={vi.fn()} />
+      </NoticeProvider>,
+    )
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByLabelText(t.maxDailyRequestsLabel)).toHaveValue(1)
+    expect(within(dialog).getByLabelText(t.alertIntervalsLabel)).toHaveValue('15,5,1')
+    expect(within(dialog).getByLabelText(t.languagePresetLabel)).toHaveValue('de')
+    await userEvent.click(within(dialog).getByRole('button', { name: /Speichern/ }))
+    expect(last(calls, 'POST /api/admin/settings')?.body).toMatchObject({ maxDailyRequests: 1, alertIntervals: '15,5,1', languagePreset: 'de' })
+  })
+
+  it.each([['-1'], ['101'], ['']])('does not send the request limit %s', async (typed) => {
+    const calls = mockFetch({
+      'GET /api/admin/settings': { telegramConfigured: true, maxDailyRequests: 2, alertIntervals: '', languagePreset: 'en' },
+      'POST /api/admin/settings': { success: true },
+    })
+    const onClose = vi.fn()
+    render(
+      <NoticeProvider>
+        <SettingsDialog onClose={onClose} />
+      </NoticeProvider>,
+    )
+    const dialog = await screen.findByRole('dialog')
+    const maxRequests = await within(dialog).findByLabelText(t.maxDailyRequestsLabel)
+    await userEvent.clear(maxRequests)
+    if (typed) await userEvent.type(maxRequests, typed)
+    await userEvent.click(within(dialog).getByRole('button', { name: /Speichern/ }))
+    expect(await screen.findByText(t.maxDailyRequestsInvalid)).toBeInTheDocument()
+    expect(last(calls, 'POST /api/admin/settings')).toBeUndefined()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('shows the error of the host for bad warning intervals', async () => {
+    mockFetch({
+      'GET /api/admin/settings': { telegramConfigured: true, maxDailyRequests: 1, alertIntervals: '15,5,1', languagePreset: 'de' },
+      'POST /api/admin/settings': () => json({ error: 'Die Warnzeiten sind nicht gültig.' }, 400),
+    })
+    render(
+      <NoticeProvider>
+        <SettingsDialog onClose={vi.fn()} />
+      </NoticeProvider>,
+    )
+    const dialog = await screen.findByRole('dialog')
+    const alerts = await within(dialog).findByLabelText(t.alertIntervalsLabel)
+    await userEvent.clear(alerts)
+    await userEvent.type(alerts, 'abc')
+    await userEvent.click(within(dialog).getByRole('button', { name: /Speichern/ }))
+    expect(await screen.findByText(/Die Warnzeiten sind nicht gültig/)).toBeInTheDocument()
   })
 })
 

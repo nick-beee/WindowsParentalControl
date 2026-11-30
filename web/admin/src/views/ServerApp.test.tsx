@@ -449,8 +449,11 @@ describe('ServerApp (Policy Server host)', () => {
       notifyBlockedTelegram: true,
       probeLocksEnforced: false,
       probeWouldLockEvents: 0,
+      maxDailyRequests: 1,
+      alertIntervals: '15,5,1',
+      languagePreset: 'de',
     }
-    const calls = mockFetch(routes({ [`GET ${DEV}/settings`]: settings }))
+    const calls = mockFetch(routes({ [`GET ${DEV}/settings`]: settings, [`POST ${DEV}/settings`]: { success: true } }))
     render(<ServerApp version="" />)
     await userEvent.click(await screen.findByRole('button', { name: named(t.settings) }))
     const dialog = await screen.findByRole('dialog')
@@ -458,6 +461,14 @@ describe('ServerApp (Policy Server host)', () => {
     expect(within(dialog).queryByText(new RegExp(t.telegramMissing))).toBeNull()
     expect(within(dialog).queryByText(t.probeWouldLockEvents(0))).toBeNull()
     expect(last(calls, `GET ${DEV}/settings`)).toBeDefined()
+
+    // #100: the server host edits the request limit, the warning intervals and the Language Preset.
+    const maxRequests = within(dialog).getByLabelText(t.maxDailyRequestsLabel)
+    await userEvent.clear(maxRequests)
+    await userEvent.type(maxRequests, '2')
+    await userEvent.selectOptions(within(dialog).getByLabelText(t.languagePresetLabel), 'en')
+    await userEvent.click(within(dialog).getByRole('button', { name: /Speichern/ }))
+    expect(last(calls, `POST ${DEV}/settings`)?.body).toMatchObject({ maxDailyRequests: 2, alertIntervals: '15,5,1', languagePreset: 'en' })
   })
 
   it('serves the app view of the server host through App', async () => {

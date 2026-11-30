@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows.Media.Imaging;
 using System.Windows;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ParentalControl.Core.Data;
@@ -204,11 +205,29 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _isServerActionRunning;
 
+    // True while ServerActionStatus shows the result of a Pairing. Only that line follows the applied revision; the
+    // result of an unpair stays as it is (issue #103).
+    private bool _actionShowsPairing;
+
+    // Reads server_link again while the view is visible, because the service applies new revisions in its own process.
+    private readonly DispatcherTimer _serverStatusTimer = new() { Interval = TimeSpan.FromSeconds(10) };
+
     public SettingsViewModel(Action navigateBack)
     {
         _navigateBack = navigateBack;
+        _serverStatusTimer.Tick += (_, _) =>
+        {
+            if (!IsServerActionRunning)
+                RefreshServerStatus();
+        };
         LoadSettings();
     }
+
+    /// <summary>Starts the periodic read of the server status. The view calls it when it is loaded.</summary>
+    public void StartServerStatusPolling() => _serverStatusTimer.Start();
+
+    /// <summary>Stops the periodic read. The view calls it when it is unloaded.</summary>
+    public void StopServerStatusPolling() => _serverStatusTimer.Stop();
 
     /// <summary>Reads <c>server_link</c> again: the service writes the status columns from its own process.</summary>
     [RelayCommand]
@@ -229,6 +248,19 @@ public partial class SettingsViewModel : ObservableObject
         ManagedText = link is null ? string.Empty : ServerModeTexts.ReadOnlyEditors(link.ServerUrl);
         ServerRemovedWarning = ServerLinkStatus.RemovedWarning(link) ?? string.Empty;
         IsRemovedByServer = ServerRemovedWarning.Length > 0;
+        if (_actionShowsPairing)
+        {
+            // The line under the button follows the applied revision of the status block, or goes after an unpair.
+            ServerActionStatus = link is null ? string.Empty : ServerLinkStatus.Connected(link.AppliedRevision);
+            _actionShowsPairing = link is not null;
+        }
+    }
+
+    /// <summary>Sets the line under the buttons. A Pairing line follows the applied revision at each refresh.</summary>
+    private void SetServerActionStatus(string text, bool pairing = false)
+    {
+        ServerActionStatus = text;
+        _actionShowsPairing = pairing;
     }
 
     /// <summary>Opens the dialog "Mit Server verbinden" (design D7).</summary>
@@ -242,7 +274,7 @@ public partial class SettingsViewModel : ObservableObject
         window.ShowDialog();
         LoadSettings();
         if (window.AppliedRevision is { } revision)
-            ServerActionStatus = $"Verbunden. Revision {revision} ist angewendet.";
+            SetServerActionStatus(ServerLinkStatus.Connected(revision), pairing: true);
     }
 
     /// <summary>"Vom Server trennen" (design D12): the PC goes back to Local Mode with the last applied policy.</summary>
@@ -263,7 +295,7 @@ public partial class SettingsViewModel : ObservableObject
             return;
 
         IsServerActionRunning = true;
-        ServerActionStatus = "Der PC wird vom Server getrennt ...";
+        SetServerActionStatus("Der PC wird vom Server getrennt ...");
         try
         {
             var result = await new ServerPairing().UnpairAsync(CancellationToken.None);

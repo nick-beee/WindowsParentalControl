@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using ParentalControl.Domain.Messages;
 using ParentalControl.Domain.PolicySync;
 
 namespace ParentalControl.Server.Tests;
@@ -275,6 +276,78 @@ public class AdminPolicyTests
         Assert.True(after.GetProperty("probeLocksEnforced").GetBoolean());
         Assert.Equal("Gleich ist Pause.", after.GetProperty("msgBreakWarn").GetString());
         Assert.Equal(1, AdminSide.AuditCount(server, "settings"));
+    }
+
+    [Fact]
+    public async Task The_request_limit_the_warning_intervals_and_the_Language_Preset_reach_each_device()
+    {
+        // Issue #100 (server-settings-editor): the server web admin edits the three values, and a new revision carries them.
+        await using var server = await ServerFixture.StartAsync();
+        using var admin = await AdminSide.SignInAsync(server);
+        using var first = await AdminSide.PairAsync(server, admin, "PC-1");
+        using var second = await AdminSide.PairAsync(server, admin, "PC-2");
+
+        var before = await AdminSide.GetJsonAsync(admin, AdminSide.DevicePath(first, "/settings"));
+        Assert.Equal(1, before.GetProperty("maxDailyRequests").GetInt32()); // no row: the value of the service
+        Assert.Equal("15,5", before.GetProperty("alertIntervals").GetString());
+        Assert.Equal("de", before.GetProperty("languagePreset").GetString());
+        var germanBreakStart = before.GetProperty("msgBreakStart").GetString();
+        Assert.Equal(MessageCatalog.Defaults("de")[ChildMessageKeys.BreakStart], germanBreakStart);
+
+        // The dialog sends each text back: an edited one and the German default of another.
+        var save = await admin.PostAsync(AdminSide.DevicePath(first, "/settings"), ServerFixture.Json(new
+        {
+            maxDailyRequests = 4, alertIntervals = " 10, 2 ,", languagePreset = "en",
+            msgBreakWarn = "Gleich ist Pause.", msgBreakStart = germanBreakStart,
+        }));
+        Assert.Equal(HttpStatusCode.OK, save.StatusCode);
+
+        var settings = AdminSide.NewestDocument(server, second).Policy.Settings;
+        Assert.Equal("4", settings["max_daily_requests"]);
+        Assert.Equal("10,2", settings["alert_intervals"]);
+        Assert.Equal("en", settings["language_preset"]);
+        // The preset switch keeps the edited text and gives each unedited text the English default.
+        Assert.Equal("Gleich ist Pause.", settings[ChildMessageKeys.BreakWarn]);
+        Assert.Equal(MessageCatalog.Defaults("en")[ChildMessageKeys.BreakStart], settings[ChildMessageKeys.BreakStart]);
+        Assert.Equal(MessageCatalog.Defaults("en")[ChildMessageKeys.LimitReached], settings[ChildMessageKeys.LimitReached]);
+        Assert.All(settings.Keys, k => Assert.True(PolicySettings.IsAllowed(k)));
+
+        var after = await AdminSide.GetJsonAsync(admin, AdminSide.DevicePath(second, "/settings"));
+        Assert.Equal(4, after.GetProperty("maxDailyRequests").GetInt32());
+        Assert.Equal("10,2", after.GetProperty("alertIntervals").GetString());
+        Assert.Equal("en", after.GetProperty("languagePreset").GetString());
+        Assert.Equal(MessageCatalog.Defaults("en")[ChildMessageKeys.BreakStart], after.GetProperty("msgBreakStart").GetString());
+
+        // The same preset again changes no text and makes no revision.
+        var revision = AdminSide.NewestRevision(server, first);
+        var same = await admin.PostAsync(AdminSide.DevicePath(first, "/settings"), ServerFixture.Json(new { languagePreset = "en" }));
+        Assert.Equal(HttpStatusCode.OK, same.StatusCode);
+        Assert.Equal(revision, AdminSide.NewestRevision(server, first));
+    }
+
+    [Theory]
+    [InlineData("""{"maxDailyRequests":-1,"telegramNotifySignIn":false}""", PolicySettingValues.MaxDailyRequestsError)]
+    [InlineData("""{"maxDailyRequests":101}""", PolicySettingValues.MaxDailyRequestsError)]
+    [InlineData("""{"maxDailyRequests":1.5}""", PolicySettingValues.MaxDailyRequestsError)]
+    [InlineData("""{"maxDailyRequests":"3"}""", PolicySettingValues.MaxDailyRequestsError)]
+    [InlineData("""{"alertIntervals":"15,abc"}""", PolicySettingValues.AlertIntervalsError)]
+    [InlineData("""{"alertIntervals":"0"}""", PolicySettingValues.AlertIntervalsError)]
+    [InlineData("""{"alertIntervals":15}""", PolicySettingValues.AlertIntervalsError)]
+    [InlineData("""{"languagePreset":"id"}""", PolicySettingValues.LanguagePresetError)]
+    [InlineData("""{"languagePreset":null}""", PolicySettingValues.LanguagePresetError)]
+    public async Task A_bad_value_of_the_three_settings_is_refused_and_changes_nothing(string body, string error)
+    {
+        await using var server = await ServerFixture.StartAsync();
+        using var admin = await AdminSide.SignInAsync(server);
+        using var pc = await AdminSide.PairAsync(server, admin);
+
+        var response = await admin.PostAsync(AdminSide.DevicePath(pc, "/settings"),
+            new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(error, (await ServerFixture.ReadJsonAsync(response)).GetProperty("error").GetString());
+        Assert.Equal(1, AdminSide.NewestRevision(server, pc));
+        Assert.Equal(0, AdminSide.AuditCount(server, "settings"));
     }
 
     [Fact]

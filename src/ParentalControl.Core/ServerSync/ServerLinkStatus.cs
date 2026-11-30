@@ -36,6 +36,12 @@ public static class ServerLinkStatus
         return string.Join(Environment.NewLine, lines);
     }
 
+    /// <summary>The line under the button "Vom Server trennen" after a Pairing, with the applied revision.</summary>
+    public static string Connected(long appliedRevision) =>
+        appliedRevision > 0
+            ? $"Verbunden. Revision {appliedRevision.ToString(CultureInfo.InvariantCulture)} ist angewendet."
+            : "Verbunden. Noch keine Revision ist angewendet.";
+
     /// <summary>The warning after the server removed the PC (HTTP 410, design D9), or null.</summary>
     public static string? RemovedWarning(ServerLink? link) =>
         link is { RemovedByServer: true }

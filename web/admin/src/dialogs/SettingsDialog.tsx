@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useApi, useHost } from '../api/context'
-import type { Settings } from '../api/types'
+import type { LanguagePresetName, Settings } from '../api/types'
 import { Modal } from '../components/Modal'
 import { errorMessage, useNotify } from '../components/notices'
 import { t } from '../i18n'
 
-/** Telegram notifications, prompt answer presets and the texts of the category, break and block messages. */
+/**
+ * Telegram notifications, the request limit, the warning intervals, the Language Preset, the prompt answer presets and
+ * the texts of the category, break and block messages.
+ */
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const api = useApi()
   const host = useHost()
@@ -13,6 +16,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  // The field keeps the typed text, so the parent can clear it before a new number.
+  const [maxRequestsText, setMaxRequestsText] = useState('')
 
   useEffect(() => {
     let active = true
@@ -35,7 +40,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           // Off while the key does not exist (shadow mode, session-probe-and-agent-channel D12).
           probeLocksEnforced: s.probeLocksEnforced ?? false,
           probeWouldLockEvents: s.probeWouldLockEvents ?? 0,
+          // An older host does not send them: the values that the service uses without a stored value.
+          maxDailyRequests: s.maxDailyRequests ?? 1,
+          alertIntervals: s.alertIntervals ?? '15,5,1',
+          languagePreset: s.languagePreset === 'en' ? 'en' : 'de',
         })
+        setMaxRequestsText(String(s.maxDailyRequests ?? 1))
       })
       .catch((e: unknown) => active && setLoadError(errorMessage(e)))
     return () => {
@@ -49,6 +59,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
   async function save() {
     if (!settings) return
+    // The same check as both hosts (PolicySettingValues): a whole number from 0 to 100.
+    const maxDailyRequests = /^\d{1,3}$/.test(maxRequestsText.trim()) ? Number(maxRequestsText.trim()) : NaN
+    if (!(maxDailyRequests >= 0 && maxDailyRequests <= 100)) {
+      notify.error(t.maxDailyRequestsInvalid)
+      return
+    }
     setSaving(true)
     try {
       await api.saveSettings({
@@ -65,6 +81,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         msgProgramBlocked: settings.msgProgramBlocked,
         notifyBlockedTelegram: settings.notifyBlockedTelegram,
         probeLocksEnforced: settings.probeLocksEnforced,
+        maxDailyRequests,
+        alertIntervals: settings.alertIntervals,
+        languagePreset: settings.languagePreset,
       })
       notify.ok(t.settingsSaved)
       onClose()
@@ -126,6 +145,44 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <span>{t.probeLocksEnforced}</span>
           </label>
           {host === 'pc' && <p className="muted">{t.probeWouldLockEvents(settings.probeWouldLockEvents)}</p>}
+          <div>
+            <label className="field" htmlFor="cfg-max-requests">
+              {t.maxDailyRequestsLabel}
+            </label>
+            <input
+              id="cfg-max-requests"
+              type="number"
+              min={0}
+              max={100}
+              step={1}
+              inputMode="numeric"
+              value={maxRequestsText}
+              onChange={(e) => setMaxRequestsText(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="field" htmlFor="cfg-alerts">
+              {t.alertIntervalsLabel}
+            </label>
+            <input id="cfg-alerts" type="text" className="full" value={settings.alertIntervals} onChange={(e) => update('alertIntervals', e.target.value)} />
+          </div>
+          <div>
+            <label className="field" htmlFor="cfg-language">
+              {t.languagePresetLabel}
+            </label>
+            <select
+              id="cfg-language"
+              value={settings.languagePreset}
+              onChange={(e) => update('languagePreset', e.target.value as LanguagePresetName)}
+            >
+              {(['de', 'en'] as const).map((preset) => (
+                <option key={preset} value={preset}>
+                  {t.languagePresetNames[preset]}
+                </option>
+              ))}
+            </select>
+            <p className="muted">{t.languagePresetHint}</p>
+          </div>
           <div>
             <label className="field" htmlFor="cfg-presets">
               {t.promptPresetsLabel}
