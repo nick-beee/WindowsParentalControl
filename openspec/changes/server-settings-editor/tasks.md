@@ -19,5 +19,6 @@
 
 - [x] 4.1 Extend the shared API cases (`tests/shared/AdminApiParity`): the three values in the read and the save, three refusals, a refused save that changes nothing, and the switch back to the defaults.
 - [x] 4.2 On the Mac: `dotnet build -p:EnableWindowsTargeting=true`, the Domain and server tests, and `npm run lint`, `npm run typecheck`, `npm test` in `web/admin` pass. `openspec validate server-settings-editor --strict` passes.
-- [ ] 4.3 `scripts/vm-test.sh` on test VM 102 prints `ALL ASSERTIONS PASSED` (the PC run of the shared API cases).
+- [x] 4.3 `scripts/vm-test.sh` on test VM 102 prints `ALL ASSERTIONS PASSED` (the PC run of the shared API cases).
+  - Done 2026-11-30: "The same Admin API on the PC Passed", and the Domain tests (1981) pass on the VM.
 - [ ] 4.4 On test VM 103 in Server Mode: raise the request limit in the server web admin, and the child can send a second request on the same day.
