@@ -21,4 +21,5 @@
 - [x] 4.2 On the Mac: `dotnet build -p:EnableWindowsTargeting=true`, the Domain and server tests, and `npm run lint`, `npm run typecheck`, `npm test` in `web/admin` pass. `openspec validate server-settings-editor --strict` passes.
 - [x] 4.3 `scripts/vm-test.sh` on test VM 102 prints `ALL ASSERTIONS PASSED` (the PC run of the shared API cases).
   - Done 2026-11-30: "The same Admin API on the PC Passed", and the Domain tests (1981) pass on the VM.
-- [ ] 4.4 On test VM 103 in Server Mode: raise the request limit in the server web admin, and the child can send a second request on the same day.
+- [x] 4.4 On test VM 103 in Server Mode: raise the request limit in the server web admin, and the child can send a second request on the same day.
+  - Done 2026-11-30 (`docs/test-runs/2026-11-30-server-settings-editor-vm103.md`): the request limit 1 → 3 on the server (revision 2) let `Kid` send a second request on the same day. The PC applied the warning intervals (revision 3) and the Language Preset en → de (revisions 4 and 5). A bad value gave a German 400 and changed nothing.

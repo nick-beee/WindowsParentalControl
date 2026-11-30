@@ -26,5 +26,6 @@
   - Done: a planted comment "Jadwal berhasil disimpan." in `LanguagePreset.cs` failed the test with the file, the line and both words.
 - [x] 3.2 Update the Windows console tests (`tests/ParentalControl.Tests/Program.cs`): the preset switch to "de" and the start with a stored "id".
 - [x] 3.3 On the Mac: `dotnet build -p:EnableWindowsTargeting=true`, `dotnet test tests/ParentalControl.Domain.Tests`, `dotnet test tests/ParentalControl.Server.Tests`, and in `web/admin` `npm run lint`, `npm run typecheck` and `npm test` pass. `openspec validate remove-indonesian-texts --strict` passes.
-- [ ] 3.4 CI `build-and-test` on `windows-latest` prints `ALL ASSERTIONS PASSED`.
+- [x] 3.4 CI `build-and-test` on `windows-latest` prints `ALL ASSERTIONS PASSED`.
+  - Done 2026-11-30: the `build-and-test` job of PR #99 (run 46441741827, head 561668a) printed `ALL ASSERTIONS PASSED`, and the Domain tests passed 1928 of 1928.
 - [ ] 3.5 On the child's PC after the next release: the bot answers `/help` in German, and the stored preset "id" (if any) is "de".
