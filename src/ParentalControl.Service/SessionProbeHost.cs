@@ -824,8 +824,8 @@ public sealed class SessionProbeHost : BackgroundService
         _logger.Warning("Session Probe of session {SessionId}: {Detail}", run.SessionId, detail);
         _health.TryWrite(() => EventRepository.LogEvent(run.UserSid, EventType.PROBE_GAP, detail), "probe gap event", _logger);
         if (_daily.Take($"gap:{run.UserId}", today))
-            Alert($"Parental Control: the Session Probe of {run.Username} on {Environment.MachineName} " +
-                                      $"had a long gap between two samples ({detail}). The time counts under the gap rule; no lock.");
+            Alert($"Parental Control: Die Session Probe von {run.Username} auf {Environment.MachineName} " +
+                                      $"hatte eine lange Lücke zwischen zwei Messungen ({detail}). Die Zeit zählt nach der Lückenregel; keine Sperre.");
     }
 
     // ------------------------------------------------------------------ the tick
@@ -914,8 +914,8 @@ public sealed class SessionProbeHost : BackgroundService
             _health.TryWrite(() => EventRepository.LogEvent(user.Sid, EventType.PROBE_OUTAGE, "No Session Probe sample for 5 minutes"),
                 "probe outage event", _logger);
         if (outage.Alert)
-            Alert($"Parental Control: the Session Probe of {name} on {Environment.MachineName} gave no sample " +
-                                      "for 5 minutes. No category time counts during the outage; the daily time still counts.");
+            Alert($"Parental Control: Die Session Probe von {name} auf {Environment.MachineName} hat 5 Minuten lang " +
+                                      "keine Messung geliefert. In dieser Zeit zählt keine Kategorie-Zeit; die Bildschirmzeit des Tages zählt weiter.");
     }
 
     private void ReportUnexpectedEnd(UnexpectedProbeEnd end, DateOnly today)
@@ -937,8 +937,8 @@ public sealed class SessionProbeHost : BackgroundService
             _health.TryWrite(() => EventRepository.LogEvent(user.Sid, EventType.PROBE_RESTART, $"Unexpected end of the Session Probe in session {end.SessionId}"),
                 "probe restart event", _logger);
         if (end.Alert)
-            Alert($"Parental Control: the Session Probe of {name} on {Environment.MachineName} ended " +
-                                      $"{ProbeOutageMonitor.RestartAlertAt} times within one hour. The service starts it again each time.");
+            Alert($"Parental Control: Die Session Probe von {name} auf {Environment.MachineName} ist innerhalb einer Stunde " +
+                                      $"{ProbeOutageMonitor.RestartAlertAt}-mal beendet worden. Der Dienst startet sie jedes Mal neu.");
     }
 
     // ------------------------------------------------------------------ probe locks
@@ -972,8 +972,8 @@ public sealed class SessionProbeHost : BackgroundService
         _logger.Warning("Probe lock of session {SessionId} ({Username}): {Reason}", sessionId, username, reason);
         _health.TryWrite(() => EventRepository.LogEvent(userSid, EventType.PROBE_BLIND, $"Session locked: {reason}"), "probe blind event", _logger);
         if (_daily.Take($"blind:{userId}", today))
-            Alert($"Parental Control: the session of {username} on {Environment.MachineName} is locked: {reason}. " +
-                                      "The service could not see which program was in front. No program was closed.");
+            Alert($"Parental Control: Die Sitzung von {username} auf {Environment.MachineName} ist gesperrt: {GermanReason(kind, null)}. " +
+                                      "Der Dienst konnte nicht sehen, welches Programm im Vordergrund war. Kein Programm wurde geschlossen.");
     }
 
     private void ApplyOtherProbeLock(int sessionId, int userId, string userSid, string username, ProbeLockKind kind, string? exe,
@@ -998,7 +998,7 @@ public sealed class SessionProbeHost : BackgroundService
         _logger.Warning("Probe lock of session {SessionId} ({Username}): {Reason}", sessionId, username, reason);
         _health.TryWrite(() => EventRepository.LogEvent(userSid, EventType.SECURITY_ALERT, $"Session locked: {reason}"), "probe lock event", _logger);
         if (_daily.Take($"lock:{userId}:{kind}:{exe}", today))
-            Alert($"Parental Control: the session of {username} on {Environment.MachineName} is locked: {reason}. No program was closed.");
+            Alert($"Parental Control: Die Sitzung von {username} auf {Environment.MachineName} ist gesperrt: {GermanReason(kind, exe)}. Kein Programm wurde geschlossen.");
     }
 
     private void ReportWouldLock(int userId, string userSid, string username, ProbeLockKind kind, string? exe, string reason, DateOnly today)
@@ -1012,9 +1012,20 @@ public sealed class SessionProbeHost : BackgroundService
                 $"Would lock ({kind}): {reason}; decisions: {report.Decisions}"), "probe would-lock event", _logger);
         }
         if (report.Alert)
-            Alert($"Parental Control (probe locks off): the service would lock the session of {username} on " +
-                                      $"{Environment.MachineName}: {reason}." + (exe is null ? "" : $"\nPath: {exe}"));
+            Alert($"Parental Control (Probe-Sperren aus): Der Dienst würde die Sitzung von {username} auf " +
+                                      $"{Environment.MachineName} sperren: {GermanReason(kind, exe)}." + (exe is null ? "" : $"\nPfad: {exe}"));
     }
+
+    /// <summary>The German reason of a probe lock for the alert to the parent. The event log keeps the English reason.</summary>
+    private static string GermanReason(ProbeLockKind kind, string? exe) => kind switch
+    {
+        ProbeLockKind.Strike => "ein blinder Messwert nach der ersten Probe-Sperre des Tages",
+        ProbeLockKind.Budget => $"{BlindSampleBudget.LockAtItems} blinde Messwerte oder Budget-Einträge in 10 Minuten",
+        ProbeLockKind.NeverSuspended =>
+            $"ein Programm, das nie pausiert wird ({exe}), hat in einer Kategorie ohne Restzeit mehr als {NeverSuspendedAllowance.AllowedSeconds} s gezählt",
+        ProbeLockKind.FullSet => "die Liste der Programme im Vordergrund ist für heute voll",
+        _ => kind.ToString(),
+    };
 
     private enum LockOutcome
     {

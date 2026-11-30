@@ -97,7 +97,7 @@ The service SHALL send the Language Preset in the status answer of the Agent Cha
 - **THEN** the widget shows "TIME LEFT TODAY" after the next status poll
 
 ### Requirement: Telegram texts for the parent
-Each Telegram text for the parent SHALL be German, independent of the Language Preset. This includes each message, button, callback answer and caption of the bot, the `/help` text, the sign-in, sign-out and administrator sign-in notifications, the prompt answer notification, the `/status` answer and the Break texts. The command names `/ask`, `/capture`, `/status`, `/break`, `/help` and `/start` SHALL stay. A text that the child or the parent typed SHALL stay as it is. A text that the child sees, for example a decline reason, SHALL follow the Language Preset.
+Each Telegram text for the parent SHALL be German, independent of the Language Preset. This includes each message, button, callback answer and caption of the bot, the `/help` text, the sign-in, sign-out and administrator sign-in notifications, the prompt answer notification, the `/status` answer, the Break texts, the alerts of the service (for example the Resume Lock, a sign-out that did not complete, the Session Probe, the Control Time Zone and the clock-change alert) and the test message of the Admin app. The Storage Lockdown alert SHALL stay English in this change, because the spec `storage-failure` sets its English words; a later change makes it German. A technical detail in an alert, for example an exception text, a path or a time zone id, SHALL stay as it is. The command names `/ask`, `/capture`, `/status`, `/break`, `/help` and `/start` SHALL stay. A text that the child or the parent typed SHALL stay as it is. A text that the child sees, for example a decline reason, SHALL follow the Language Preset.
 
 #### Scenario: German preset
 - **WHEN** the preset is "de" and the child signs in
@@ -114,7 +114,14 @@ Each Telegram text for the parent SHALL be German, independent of the Language P
 ## ADDED Requirements
 
 ### Requirement: No Indonesian text in the product
-The product SHALL NOT show an Indonesian text to a user. The texts for the parent outside Telegram SHALL be German in the service (API errors and success messages of the PC web server, the clock-change alert, the update service, the day names of the schedule API) and English in the WPF Admin app. A source test SHALL fail if a typical Indonesian word is in a `.cs`, `.xaml`, `.ts`, `.tsx` or `.iss` file below `src/`, `web/admin/src/` or `installer/`.
+The product SHALL NOT show an Indonesian text to a user. A source test SHALL fail if a typical Indonesian word is in a `.cs`, `.xaml`, `.ts`, `.tsx` or `.iss` file below `src/`, `web/admin/src/` or `installer/`.
+
+#### Scenario: A new Indonesian word
+- **WHEN** a developer adds the text "Jadwal berhasil disimpan." to a file below `src/`
+- **THEN** the source test fails and names the file, the line and the word
+
+### Requirement: Parent texts outside Telegram
+The fixed texts for the parent outside Telegram SHALL be German in the service: the API errors and success messages of the PC web server, the texts of the update service and the day names of the schedule API. Where the PC and the Policy Server serve the same route, the PC SHALL use the words of the server. The former Indonesian texts of the WPF Admin app SHALL be English, as the rest of the Admin app.
 
 #### Scenario: Weekly schedule in the Admin app
 - **WHEN** the parent opens the 7-day schedule of a user in the WPF Admin
@@ -124,6 +131,6 @@ The product SHALL NOT show an Indonesian text to a user. The texts for the paren
 - **WHEN** the web admin sends a daily limit of 2000 minutes for a schedule exception
 - **THEN** the error is "Die Minuten pro Tag müssen zwischen 1 und 1440 liegen."
 
-#### Scenario: A new Indonesian word
-- **WHEN** a developer adds the text "Jadwal berhasil disimpan." to a file below `src/`
-- **THEN** the source test fails and names the file, the line and the word
+#### Scenario: Day names of the schedule API
+- **WHEN** the web admin reads the schedule of a user from the PC or from the Policy Server
+- **THEN** the day with `dayOfWeek` 1 has the `dayName` "Montag"

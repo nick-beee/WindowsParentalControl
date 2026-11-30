@@ -65,8 +65,8 @@ public sealed class DebugPrivilegeMonitor : BackgroundService
             }
             _logger.Error("SeDebugPrivilege cannot be enabled ({Error}). A program whose DACL denies SYSTEM is not read", error);
             if (_dailyAlert.TryTake(ControlTime.Current.Today))
-                _alerts.Post($"Parental Control on {Environment.MachineName}: the service cannot enable SeDebugPrivilege ({error}). " +
-                             "A program of the child that denies access to the service may not be counted or suspended.");
+                _alerts.Post($"Parental Control auf {Environment.MachineName}: Der Dienst kann SeDebugPrivilege nicht einschalten ({error}). " +
+                             "Ein Programm des Kindes, das dem Dienst den Zugriff verweigert, zählt dann eventuell nicht und pausiert nicht.");
         }
         catch (Exception ex)
         {

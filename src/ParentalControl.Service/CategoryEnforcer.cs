@@ -377,8 +377,8 @@ public sealed class CategoryEnforcer : IDisposable
                 _health.TryWrite(() => EventRepository.LogEvent(sid, EventType.SECURITY_ALERT,
                     $"Paused programs resumed again and again ({exes}): session locked (Resume Lock)"), "security alert event", _logger);
             if (_sentToday.Add($"resumelock:{start.UserId}"))
-                SendParentAlert($"Parental Control: {username} on {Environment.MachineName} resumed paused programs again and again ({exes}). " +
-                                "The session is locked for the rest of the day. Bonus Minutes end the lock.");
+                SendParentAlert($"Parental Control: {username} auf {Environment.MachineName} hat pausierte Programme immer wieder fortgesetzt ({exes}). " +
+                                "Die Sitzung bleibt für den Rest des Tages gesperrt. Bonusminuten beenden die Sperre.");
         }
 
         foreach (var (sessionId, userId) in restrictedSessions)
@@ -548,8 +548,8 @@ public sealed class CategoryEnforcer : IDisposable
             "Repeated sign-out that did not complete: the paused programs ran for about one minute again"),
             "security alert event", _logger);
         if (_sentToday.Add($"guard:{user.Id}"))
-            SendParentAlert($"Parental Control: {user.Username} on {Environment.MachineName} started a sign-out again and again " +
-                            "without completing it. Each time the paused programs run for about one minute, and then they are paused again.");
+            SendParentAlert($"Parental Control: {user.Username} auf {Environment.MachineName} hat immer wieder eine Abmeldung gestartet " +
+                            "und nicht beendet. Jedes Mal laufen die pausierten Programme etwa eine Minute, dann pausieren sie wieder.");
     }
 
     private void OnSessionEnded(int sessionId)
@@ -581,8 +581,8 @@ public sealed class CategoryEnforcer : IDisposable
                 "A sign-out did not complete: the paused programs ran for the end of the session and are paused again"),
                 "security alert event", _logger);
         if (hold.Alert)
-            SendParentAlert($"Parental Control: a sign-out of {username} on {Environment.MachineName} did not complete. " +
-                            "The paused programs ran for about one minute and are paused again.");
+            SendParentAlert($"Parental Control: Eine Abmeldung von {username} auf {Environment.MachineName} ist nicht fertig geworden. " +
+                            "Die pausierten Programme liefen etwa eine Minute und sind wieder pausiert.");
     }
 
     /// <summary>Publishes the Pending Suspensions for the status route and sets the follow-up timer. Call it with the lock.</summary>
@@ -767,8 +767,8 @@ public sealed class CategoryEnforcer : IDisposable
             if (user is not null)
                 _health.TryWrite(() => EventRepository.LogEvent(user.Sid, EventType.SECURITY_ALERT, $"Cannot pause {WindowsPath.GetFileName(action.ExePath)} ({action.Category}): session locked"),
                     "security alert event", _logger);
-            SendParentAlert($"Parental Control: cannot pause {WindowsPath.GetFileName(action.ExePath)} ({action.Category}) " +
-                            $"of {username} on {Environment.MachineName}. The session is locked.\nPath: {action.ExePath}\nReason: {reason}");
+            SendParentAlert($"Parental Control: {WindowsPath.GetFileName(action.ExePath)} ({CategoryNames.For(action.Category, LanguagePreset.De)}) " +
+                            $"von {username} auf {Environment.MachineName} lässt sich nicht pausieren. Die Sitzung ist gesperrt.\nPfad: {action.ExePath}\nGrund: {reason}");
         }
     }
 

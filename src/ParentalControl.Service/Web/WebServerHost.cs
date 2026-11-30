@@ -929,7 +929,7 @@ public sealed class WebServerHost : BackgroundService
             catch (Exception ex)
             {
                 _logger.Error(ex, "Failed to execute lock session request");
-                return Results.BadRequest(new { error = "Invalid lock request payload." });
+                return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." });
             }
         });
 
@@ -1193,13 +1193,13 @@ public sealed class WebServerHost : BackgroundService
             var userIdStr = ctx.Request.Query["userId"].ToString();
             if (!int.TryParse(userIdStr, out var userId))
             {
-                return Results.BadRequest(new { error = "Invalid userId" });
+                return Results.BadRequest(new { error = "Die Benutzer-ID ist nicht gültig." });
             }
 
             var user = UserRepository.GetById(userId);
             if (user == null)
             {
-                return Results.NotFound(new { error = "User not found" });
+                return Results.NotFound(new { error = "Diesen Benutzer gibt es nicht." });
             }
 
             var baseLimit = LimitRepository.GetByUserId(userId);
@@ -1502,7 +1502,7 @@ public sealed class WebServerHost : BackgroundService
             }
             catch
             {
-                return Results.BadRequest(new { error = "Invalid payload" });
+                return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." });
             }
         });
 
@@ -1536,13 +1536,13 @@ public sealed class WebServerHost : BackgroundService
         {
             JsonElement root;
             try { root = (await JsonDocument.ParseAsync(ctx.Request.Body)).RootElement.Clone(); }
-            catch (JsonException) { return Results.BadRequest(new { error = "Invalid JSON." }); }
+            catch (JsonException) { return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." }); }
 
             if (!root.TryGetProperty("category", out var catProp) || catProp.ValueKind != JsonValueKind.String ||
                 !AppCategories.TryParse(catProp.GetString(), out var category))
-                return Results.BadRequest(new { error = "Unknown category." });
+                return Results.BadRequest(new { error = "Diese Kategorie gibt es nicht." });
             if (!TryReadMinutes(root, "weekdayMinutes", out var weekday) || !TryReadMinutes(root, "weekendMinutes", out var weekend))
-                return Results.BadRequest(new { error = $"A limit must be a whole number from 0 to {DailyLimit.MaxMinutes}, or empty for no limit." });
+                return Results.BadRequest(new { error = $"Ein Limit muss eine ganze Zahl von 0 bis {DailyLimit.MaxMinutes} sein, oder leer für kein Limit." });
 
             try
             {
@@ -1593,7 +1593,7 @@ public sealed class WebServerHost : BackgroundService
                 date = ControlTime.Current.Today;
             else if (!DateOnly.TryParseExact(dateText, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
                          System.Globalization.DateTimeStyles.None, out date))
-                return Results.BadRequest(new { error = "date must be yyyy-MM-dd." });
+                return Results.BadRequest(new { error = "Das Datum ist nicht gültig (Format JJJJ-MM-TT)." });
 
             var names = new Dictionary<int, string>();
             string NameOf(int userId)
@@ -1643,7 +1643,7 @@ public sealed class WebServerHost : BackgroundService
             {
                 // A missing "blocked" keeps the stored block, so an old client does not remove a block.
                 if (!AppRuleRepository.Update(id, rule.Value.MatchType, rule.Value.Pattern, rule.Value.Category, rule.Value.AppLimit, rule.Value.Blocked))
-                    return Results.NotFound(new { error = "Rule not found." });
+                    return Results.NotFound(new { error = "Diese Regel gibt es nicht." });
                 _logger.Information("Web Admin changed App Rule {Id}: {Type} {Pattern} -> {Category}, blocked {Blocked}",
                     id, rule.Value.MatchType, rule.Value.Pattern, rule.Value.Category, rule.Value.Blocked?.ToString() ?? "unchanged");
                 return Results.Ok(new { success = true });
@@ -1655,7 +1655,7 @@ public sealed class WebServerHost : BackgroundService
         app.MapDelete("/api/admin/app-rules/{id:long}", (HttpContext ctx, long id) =>
         {
             if (!AppRuleRepository.Delete(id))
-                return Results.NotFound(new { error = "Rule not found." });
+                return Results.NotFound(new { error = "Diese Regel gibt es nicht." });
             _logger.Information("Web Admin deleted App Rule {Id}", id);
             return Results.Ok(new { success = true });
         });
@@ -1671,25 +1671,25 @@ public sealed class WebServerHost : BackgroundService
         {
             var user = UserRepository.GetById(userId);
             if (user is null || !user.IsRestricted)
-                return Results.NotFound(new { error = "No Restricted User with this id." });
+                return Results.NotFound(new { error = "Diesen eingeschränkten Benutzer gibt es nicht." });
 
             JsonElement root;
             try { root = (await JsonDocument.ParseAsync(ctx.Request.Body)).RootElement.Clone(); }
-            catch (JsonException) { return Results.BadRequest(new { error = "Invalid JSON." }); }
+            catch (JsonException) { return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." }); }
 
             if (root.ValueKind != JsonValueKind.Object
                 || !root.TryGetProperty("enabled", out var enabledProp)
                 || enabledProp.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
                 || !TryReadWholeNumber(root, "useMinutes", out var useMinutes)
                 || !TryReadWholeNumber(root, "breakMinutes", out var breakMinutes))
-                return Results.BadRequest(new { error = "The fields enabled (true or false), useMinutes and breakMinutes (whole numbers) are required." });
+                return Results.BadRequest(new { error = "Die Felder enabled (true oder false), useMinutes und breakMinutes (ganze Zahlen) sind nötig." });
 
             var rule = new BreakRule(enabledProp.GetBoolean(), useMinutes, breakMinutes);
             if (!rule.IsValid)
                 return Results.BadRequest(new
                 {
-                    error = $"useMinutes must be from {BreakRule.MinUseMinutes} to {BreakRule.MaxUseMinutes}, " +
-                            $"breakMinutes from {BreakRule.MinBreakMinutes} to {BreakRule.MaxBreakMinutes}."
+                    error = $"Die Nutzungszeit muss {BreakRule.MinUseMinutes} bis {BreakRule.MaxUseMinutes} Minuten haben, " +
+                            $"die Pause {BreakRule.MinBreakMinutes} bis {BreakRule.MaxBreakMinutes} Minuten."
                 });
 
             _breakEnforcer.ChangeRule(user, rule);
@@ -1702,13 +1702,13 @@ public sealed class WebServerHost : BackgroundService
         {
             var user = UserRepository.GetById(userId);
             if (user is null || !user.IsRestricted)
-                return Results.NotFound(new { error = "No Restricted User with this id." });
+                return Results.NotFound(new { error = "Diesen eingeschränkten Benutzer gibt es nicht." });
 
             // The session stays locked: the child unlocks it (hard rule, no program closes). The Server Command
             // end_break runs the same code (ParentActions).
             return _parentActions.EndBreak(user) == ParentEndOutcome.Ended
                 ? Results.Ok(new { ended = true })
-                : Results.Conflict(new { error = "No Break of this user runs." });
+                : Results.Conflict(new { error = "Bei diesem Benutzer läuft keine Pause." });
         });
 
     }

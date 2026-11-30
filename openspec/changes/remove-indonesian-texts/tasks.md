@@ -15,6 +15,7 @@
 - [x] 2.1 `SettingsRepository.SeedChildMessages` uses `PresetSwitch.PlanStart`.
 - [x] 2.2 `TelegramBotService`: each text for the parent is German (design D3). Remove `/tanya` and `!mendesak`.
 - [x] 2.3 `WebServerHost`, `UsageMonitorWorker`, `UpdateService`: German texts. `AgentRequests` and the prompt events: English event texts.
+- [x] 2.3a The English Telegram alerts of the service (`CategoryEnforcer`, `SessionProbeHost`, `ControlTimeService`, `DebugPrivilegeMonitor`) and the test message of the Admin app: German. The English fixed API errors of the PC web server: German, with the words of `ServerTexts`. The Storage Lockdown alert stays English.
 - [x] 2.4 The schedule API of the PC and of the Policy Server sends German day names (design D5).
 - [x] 2.5 Admin app: the Indonesian texts of `UserDetailView.xaml`, `UserDetailViewModel.cs`, `SettingsView.xaml` and `SettingsViewModel.cs` become English. Remove the Indonesian preset button (design D4).
 - [x] 2.6 Update `GLOSSARY.md` (Language Preset) and the comments that name the preset "id".

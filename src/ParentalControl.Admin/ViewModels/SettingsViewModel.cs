@@ -532,7 +532,7 @@ public partial class SettingsViewModel : ObservableObject
             var payload = new
             {
                 chat_id = TelegramChatId.Trim(),
-                text = "🔔 *Parental Control Test Message*\nTelegram alerts are working properly on " + Environment.MachineName,
+                text = "🔔 *Parental Control: Testnachricht*\nDie Telegram-Nachrichten funktionieren auf " + Environment.MachineName + ".",
                 parse_mode = "Markdown"
             };
             var json = System.Text.Json.JsonSerializer.Serialize(payload);

@@ -98,11 +98,11 @@ describe('BreaksCard', () => {
   it('shows the error text of the server if the PUT fails', async () => {
     mockFetch({
       'GET /api/admin/breaks': [item()],
-      'PUT /api/admin/breaks/7': () => json({ error: 'useMinutes must be from 10 to 240' }, 400),
+      'PUT /api/admin/breaks/7': () => json({ error: 'Die Nutzungszeit muss 10 bis 240 Minuten haben' }, 400),
     })
     renderCard()
     await userEvent.click(await screen.findByRole('button', { name: t.breakSave('Kid') }))
-    expect(await screen.findByText(t.notSaved('useMinutes must be from 10 to 240'))).toBeInTheDocument()
+    expect(await screen.findByText(t.notSaved('Die Nutzungszeit muss 10 bis 240 Minuten haben'))).toBeInTheDocument()
   })
 
   it('ends a running Break after the confirmation', async () => {
@@ -134,7 +134,7 @@ describe('BreaksCard', () => {
   it('says so if the Break already ended (409)', async () => {
     mockFetch({
       'GET /api/admin/breaks': [item({ breakEndsAt: END })],
-      'POST /api/admin/breaks/7/end': () => json({ error: 'No Break of this user runs.' }, 409),
+      'POST /api/admin/breaks/7/end': () => json({ error: 'Bei diesem Benutzer läuft keine Pause.' }, 409),
     })
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderCard()
