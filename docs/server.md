@@ -49,7 +49,9 @@ If the server is not available, the PC keeps the last policy. A TLS error, a bad
 
 ## 3. Get the image
 
-The CI pushes the image `ghcr.io/nick-beee/parental-control-server` for each tag `server-v*`. There is no such release yet. Until the first release, build the image yourself. Use the same name, so the compose file finds it:
+The CI pushes the image `ghcr.io/nick-beee/parental-control-server` for each tag `server-v*`. Each release has the tag of its version (for example `0.1.0`, the first release on 2026-11-30) and the tag `latest`. The package is public: `docker compose pull` needs no `docker login`. To pin a version, write it in the `image` line of the compose file instead of `latest`.
+
+To build the image yourself, use the same name, so the compose file finds it:
 
 ```sh
 git clone https://github.com/nick-beee/WindowsParentalControl.git
@@ -57,7 +59,7 @@ cd WindowsParentalControl
 docker build -f deploy/server/Dockerfile -t ghcr.io/nick-beee/parental-control-server:latest .
 ```
 
-The build needs no .NET SDK and no Node.js on the host. Docker downloads them into the build stages. After the first release, `docker compose pull` gets the image from GHCR and replaces your local build.
+The build needs no .NET SDK and no Node.js on the host. Docker downloads them into the build stages. The next `docker compose pull` replaces a local build with the image from GHCR.
 
 ## 4. Install with Docker Compose
 
