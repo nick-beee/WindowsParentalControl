@@ -2,10 +2,10 @@
 
 ## 1. Policy document in the Domain
 
-- [ ] 1.1 Add the policy document model to `ParentalControl.Domain` (users, per-user limits, day schedules, exceptions, break rules, App Categories, App Rules, settings, Bonus Grants; design D8) with JSON serialization; verify a round-trip xUnit test in `tests/ParentalControl.Domain.Tests`.
-- [ ] 1.2 Add the settings allowlist and the revision check (signature over the received bytes, Device ID, revision higher than applied, no key outside the allowlist; design D6, D8) as pure code; verify xUnit tests for each refusal case of the `server-mode` spec ("Only a valid and newer Policy Revision applies", "Secrets are not in the policy").
-- [ ] 1.3 Add the request signature (canonical string, ECDSA P-256/SHA-256, ±5 minutes, nonce; design D5) with an abstraction for the key so the Domain needs no CNG; verify xUnit tests for a valid, an old, a replayed and a changed request.
-- [ ] 1.4 Add the fingerprint format (design D6) and the Pairing Code format (design D7); verify xUnit tests with fixed vectors.
+- [x] 1.1 Add the policy document model to `ParentalControl.Domain` (users, per-user limits, day schedules, exceptions, break rules, App Categories, App Rules, settings, Bonus Grants; design D8) with JSON serialization; verify a round-trip xUnit test in `tests/ParentalControl.Domain.Tests`.
+- [x] 1.2 Add the settings allowlist and the revision check (signature over the received bytes, Device ID, revision higher than applied, no key outside the allowlist; design D6, D8) as pure code; verify xUnit tests for each refusal case of the `server-mode` spec ("Only a valid and newer Policy Revision applies", "Secrets are not in the policy").
+- [x] 1.3 Add the request signature (canonical string, ECDSA P-256/SHA-256, ±5 minutes, nonce; design D5) with an abstraction for the key so the Domain needs no CNG; verify xUnit tests for a valid, an old, a replayed and a changed request.
+- [x] 1.4 Add the fingerprint format (design D6) and the Pairing Code format (design D7); verify xUnit tests with fixed vectors.
 
 ## 2. Server project and container
 
@@ -77,7 +77,7 @@
 
 ## 13. Server Commands
 
-- [ ] 13.1 Domain: add the command document (id, Device ID, kind, SID, parameters, `notAfter`) and its check (signature, Device ID, kind, expiry in server time, seen id; design D18); verify xUnit tests for each refusal case of "Server Commands run one time and only in time".
+- [x] 13.1 Domain: add the command document (id, Device ID, kind, SID, parameters, `notAfter`) and its check (signature, Device ID, kind, expiry in server time, seen id; design D18); verify xUnit tests for each refusal case of "Server Commands run one time and only in time".
 - [ ] 13.2 Server: add the command routes for `lock`, `sign_out` and `end_break`, the signature, the delivery on the open poll, the expiry after 2 minutes, the result route and the states in `commands`; verify server tests: delivery within 3 seconds to an open poll, no delivery after the expiry, state "expired".
 - [ ] 13.3 PC: add the table `server_commands`, run each command through the code of the local route (`lock-session`, `force-logoff`, `breaks/{userId}/end`), write the id before the run, and send the result; verify Windows tests with a fake server: a replayed command does not run, an expired command does not run also with the system clock set back, a user without a session gives `not_signed_in`.
 - [ ] 13.4 Web admin (server host): add the buttons per user (lock with countdown and message, sign out, end break) and the command states; verify Vitest tests and add the texts to `web/admin/src/i18n/de.ts`.
