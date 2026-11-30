@@ -1,4 +1,7 @@
+using System.Collections;
+using System.DirectoryServices;
 using System.DirectoryServices.AccountManagement;
+using System.Security.Principal;
 using ParentalControl.Domain.AdminAccess;
 
 namespace ParentalControl.Core.Platform;
@@ -22,10 +25,7 @@ public static class LocalUserDiscovery
         using var searcher = new PrincipalSearcher(new UserPrincipal(context));
         using var adminGroup = FindAdministratorsGroup(context);
 
-        var adminSids = (adminGroup?.GetMembers() ?? Enumerable.Empty<Principal>())
-            .Select(m => m.Sid?.Value)
-            .OfType<string>()
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var adminSids = adminGroup is null ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : MemberSids(adminGroup);
 
         foreach (var principal in searcher.FindAll())
         {
@@ -41,6 +41,41 @@ public static class LocalUserDiscovery
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// The SIDs of the direct members of the group. <c>GetMembers</c> resolves the name of each member and throws for a
+    /// member that Windows cannot resolve (error 1332), for example a deleted account or an Azure AD SID. Then the SIDs
+    /// come from the WinNT provider without a name lookup.
+    /// </summary>
+    public static HashSet<string> MemberSids(GroupPrincipal group)
+    {
+        try
+        {
+            return group.GetMembers()
+                .Select(m => m.Sid?.Value)
+                .OfType<string>()
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (PrincipalOperationException)
+        {
+            return MemberSidsWithoutNames(group);
+        }
+    }
+
+    /// <summary>The SIDs of the direct members from the WinNT provider, without a name lookup.</summary>
+    public static HashSet<string> MemberSidsWithoutNames(GroupPrincipal group)
+    {
+        var sids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (group.GetUnderlyingObject() is not DirectoryEntry entry || entry.Invoke("Members") is not IEnumerable members)
+            return sids;
+        foreach (var member in members)
+        {
+            using var memberEntry = new DirectoryEntry(member);
+            if (memberEntry.Properties["objectSid"].Value is byte[] bytes)
+                sids.Add(new SecurityIdentifier(bytes, 0).Value);
+        }
+        return sids;
     }
 
     /// <summary>The local group BUILTIN\Administrators, found by its SID, or null if Windows does not give it.</summary>

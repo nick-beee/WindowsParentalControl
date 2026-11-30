@@ -21,6 +21,10 @@ static class LocalUserDiscoveryChecks
             Debug.Assert(group is not null, "#101: the Administrators group should be found by its SID");
             Debug.Assert(group!.Sid?.Value == BuiltInAccounts.AdministratorsGroupSid, $"#101: the group SID should be S-1-5-32-544, not {group.Sid}");
             Console.WriteLine($"   The Administrators group of this Windows is named \"{group.Name}\".");
+            // The fallback for a member that Windows cannot resolve gives the same SIDs as GetMembers.
+            var resolved = LocalUserDiscovery.MemberSids(group);
+            var raw = LocalUserDiscovery.MemberSidsWithoutNames(group);
+            Debug.Assert(raw.SetEquals(resolved), $"#101: the raw member SIDs ({string.Join(", ", raw)}) should equal the resolved ones ({string.Join(", ", resolved)})");
         }
 
         var users = LocalUserDiscovery.GetAllLocalUsers();
