@@ -103,7 +103,7 @@ The system SHALL never count usage for System and SHALL never suspend a process 
 - **THEN** the system refuses the change and System keeps no limit
 
 ### Requirement: Parent edits categories and rules in the web admin
-The web admin SHALL let the parent set the weekday and weekend limit of each category except System (minutes from 0 to 1440, or no limit), and list, add, change and delete App Rules of each match type with their App Limits. Only a signed-in admin SHALL reach these functions.
+The web admin SHALL let the parent set the weekday and weekend limit of each category except System (minutes from 0 to 1440, or no limit), and list, add, change and delete App Rules of each match type with their App Limits. Only a signed-in admin SHALL reach these functions. In Server Mode the web admin of the Policy Server SHALL do this, and the local web admin SHALL be off as server-mode "The local web admin is off in Server Mode" states.
 
 #### Scenario: Add a rule from the App Usage table
 - **WHEN** the parent selects an app in the App Usage table and assigns it to Video

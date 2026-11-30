@@ -241,6 +241,17 @@ The web admin SHALL show for each Restricted User the Break Rule (on or off, N, 
 - **WHEN** a Break of `Kid` runs and the parent clicks the end button and confirms
 - **THEN** the page sends `POST /api/admin/breaks/{userId}/end`, the Break ends, and the session stays locked until the child unlocks it
 
+### Requirement: Breaks in Server Mode
+In Server Mode the routes of "Admin API for Breaks" on the PC SHALL be off as server-mode "The local web admin is off in Server Mode" states. The Policy Server SHALL offer the same routes and the page of "Admin page for Breaks" for each device. The end of a Break SHALL reach the PC as the Server Command `end_break`.
+
+#### Scenario: Local Break change refused
+- **WHEN** a client sends `PUT /api/admin/breaks/{userId}` to the local web admin in Server Mode
+- **THEN** the service answers 403 and keeps the old Break Rule
+
+#### Scenario: Parent ends a Break on the server
+- **WHEN** a Break of `Kid` runs and the parent clicks the end button in the web admin of the Policy Server
+- **THEN** the server sends the Server Command `end_break`, and the PC ends the Break as with the end button of the local web admin
+
 ### Requirement: Break texts follow the Language Preset
 The child message keys `msg_break_warn`, `msg_break_start` and `msg_break_running` SHALL have a default text in each Language Preset ("de", "en", "id") with the same placeholders. The parent SHALL be able to edit them like the other child message keys. `{break_end}` SHALL be the end of the Break in the Control Time Zone in the format `HH:mm`. The title of the three messages SHALL be the fixed session text `break_title` of the Language Preset.
 

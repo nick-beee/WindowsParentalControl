@@ -242,6 +242,13 @@ The admin API SHALL let a signed-in admin read and set the block of each App Rul
 - **WHEN** a request without a valid Admin Session turns off the block of the rule for `chrome.exe`
 - **THEN** the system refuses the request and the block stays on
 
+### Requirement: Blocks in Server Mode
+In Server Mode the web admin of the Policy Server SHALL do what the requirement "Parent manages blocks through the admin API" states, and the local web admin SHALL be off as server-mode "The local web admin is off in Server Mode" states.
+
+#### Scenario: Local block change refused
+- **WHEN** a client sends a change of the block of the rule for `chrome.exe` to the local web admin in Server Mode
+- **THEN** the service answers 403 and the block stays on
+
 ### Requirement: Process data for a block is untrusted
 The system SHALL treat the exe path, the file name and the command line of a process as untrusted text. It SHALL use them only to match rules, to choose a silent close, and to show them escaped to the parent. The command line SHALL NOT change whether a Blocked Program is closed or suspended.
 
