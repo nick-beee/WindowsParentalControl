@@ -24,7 +24,8 @@ public class ServerTextsTests
 
     /// <summary>
     /// One German word for each thing in all UIs of the Policy Server and of Server Mode: "Pairing-Code" (never
-    /// "Kopplungscode") and "Web-Verwaltung" (the name of the web admin in de.ts; never "Web-Admin").
+    /// "Kopplungscode"), "Web-Verwaltung" (the name of the web admin in de.ts; never "Web-Admin") and "Parental Control
+    /// Admin" (never "Admin-Programm").
     /// </summary>
     [Fact]
     public void The_server_texts_use_the_German_words_of_the_web_admin()
@@ -61,6 +62,7 @@ public class ServerTextsTests
             var source = File.ReadAllText(file);
             Assert.False(source.Contains("Kopplungscode", StringComparison.OrdinalIgnoreCase), $"{file} says \"Kopplungscode\"; use \"Pairing-Code\".");
             Assert.False(source.Contains("Web-Admin", StringComparison.Ordinal), $"{file} says \"Web-Admin\"; use \"Web-Verwaltung\".");
+            Assert.False(source.Contains("Admin-Programm", StringComparison.Ordinal), $"{file} says \"Admin-Programm\"; use \"Parental Control Admin\".");
         }
     }
 

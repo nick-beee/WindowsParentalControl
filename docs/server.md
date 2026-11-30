@@ -268,41 +268,47 @@ The PC keeps this address. For another address, unpair the PC and pair it again.
 
 ### Steps
 
-1. In the web admin of the server, select **PC hinzufügen**. The server shows:
-   - the Pairing Code, for example `ABCDE-FGHJK` (valid one time and for 10 minutes),
-   - the address of the server, as your browser sees it,
-   - the fingerprint of the Server Signing Key,
-   - the fingerprint of the TLS certificate.
+1. In the web admin of the server, in the card **PCs**, select **PC hinzufügen**. The dialog shows:
+   - **Pairing-Code**, for example `ABCDE-FGHJK`, with the time that it stays valid ("Gültig noch …", 10 minutes, one PC only),
+   - **Adresse des Servers**, as your browser sees it,
+   - **Fingerabdruck des Server-Signaturschlüssels**,
+   - **Fingerabdruck des Zertifikats (TLS)**.
 
-   Each fingerprint has 4 groups of 8 characters, for example `ABCDEFGH IJKLMNOP QRSTUVWX YZ234567`. The log of the container shows the same two fingerprints at each start.
+   Each fingerprint has 4 groups of 8 characters, for example `ABCDEFGH IJKLMNOP QRSTUVWX YZ234567`. The log of the container shows the same two fingerprints at each start. Keep the dialog open until step 6. If the code expires, select **Neuen Code erzeugen**.
 2. On the PC, sign in with an administrator account and start **Parental Control Admin**.
 3. Open the settings. In the card **Policy-Server**, select **Mit Server verbinden**.
 4. Enter the address that the PC uses (see the table above) and the Pairing Code. Select **Verbinden**.
 5. If Windows does not trust the certificate, the dialog **Zertifikat bestätigen** shows its fingerprint. Compare it with the TLS fingerprint in the web admin. Select **Ja** only if both are equal. Behind a TLS proxy, the PC sees the certificate of the proxy. Windows usually trusts it, so this dialog does not come.
 6. The dialog **Fingerabdruck bestätigen** shows the fingerprint of the Server Signing Key. Compare it with the web admin. Select **Ja** only if both are equal. This step always comes.
 7. The Admin app shows "Dieser PC ist jetzt mit dem Server … verbunden". The service starts the connection within 30 seconds.
+8. Close the dialog in the web admin. The PC is now in the card **PCs**. Select **Auswählen** (or the PC in **PC auswählen**) to see its rules and its usage.
 
-If you select **Nein** at a fingerprint, the Admin app deletes the Device Key and sends the cancel to the server. The PC stays in Local Mode. If the server did not confirm the cancel, remove the device in the web admin.
+If you select **Nein** at a fingerprint, the Admin app deletes the Device Key and sends the cancel to the server. The PC stays in Local Mode. If the server did not confirm the cancel, the card **PCs** shows the PC with the badge **nicht bestätigt**. Remove it with **PC entfernen**.
 
-The server refuses a Pairing Code after 5 wrong tries, also if the code is correct after them. It accepts at most 20 wrong codes in one hour from all sources. After that, wait one hour. The Admin app shows "Der Pairing-Code ist falsch, abgelaufen oder schon benutzt." for a refused code: make a new code in the web admin.
+The server refuses a Pairing Code after 5 wrong tries, also if the code is correct after them. It accepts at most 20 wrong codes in one hour from all sources. After that, wait one hour. The Admin app shows "Der Pairing-Code ist falsch, abgelaufen oder schon benutzt." for a refused code: make a new code with **PC hinzufügen**.
 
 The Device Key is a CNG machine key on the PC. It is not exportable, and only SYSTEM and the Administrators group can use it. The PC signs each request with it.
 
 ## 9. What you change on the server, and what on the PC
 
-In the web admin of the server, for each PC:
+In the web admin of the server, select a PC. Then you change:
 
-- the daily limits, the day schedules and the schedule exceptions,
-- the App Categories and the Category Limits,
-- the App Rules for all PCs or for one PC, and the blocks of Blocked Programs,
-- the break rules,
-- the settings and the messages to the child,
-- Bonus Minutes as a Bonus Grant (a new revision; it reaches a connected PC within seconds, and an offline PC when it connects again),
-- the Server Commands for a user: lock the session (countdown 5 to 60 seconds, 15 by default, with an optional message), sign out, end a running Break,
-- the usage summaries of each day (Category Usage, App Activity, Blocked Starts, Grace Requests),
-- the list of PCs and the removal of a PC.
+- the daily limits, the day schedules and the schedule exceptions of its users,
+- the break rules of its users,
+- the App Categories and the Category Limits. They apply to all PCs.
+- the App Rules and the blocks of Blocked Programs. A rule applies to all PCs, unless you select **nur für diesen PC** (the badge **nur dieser PC**). Use this option for a folder rule.
+- the settings and the messages to the child. They apply to all PCs.
 
-A Server Command expires 2 minutes after you send it. The web admin shows its state: waiting, delivered, done, failed or expired. If the PC is not connected within 2 minutes, the command never runs. Thus a lock never comes hours later.
+In the card **Benutzer des PCs**, for each user:
+
+- **Sperren**: lock the session. Set the countdown (5 to 60 seconds, 15 by default) and an optional message to the child. No program closes.
+- **Abmelden**: sign out the user. The suspended programs resume first, then the session ends. Work that is not saved can be lost.
+- **Pause beenden**: end a running Break.
+- **+15 Min.** and **+30 Min.**: Bonus Minutes as a Bonus Grant. The grant is a new revision: it reaches a connected PC within seconds, and an offline PC when it connects again.
+
+The card **Befehle** shows each Server Command with its state: **wartet**, **zugestellt**, **erledigt**, **fehlgeschlagen** or **abgelaufen**, and the result of the PC (for example **nicht angemeldet** or **keine Pause**). A Server Command expires 2 minutes after you send it. If the PC is not connected within 2 minutes, the command never runs. Thus a lock never comes hours later.
+
+The card **Nutzung (Tageswerte des PCs)** shows the day summaries that the PC uploads: the minutes, the Bonus Minutes, the categories, the programs, the blocked programs and the requests. The names and paths come from the PC, and the page shows them as text only.
 
 Only on the PC or in Telegram:
 
@@ -313,7 +319,7 @@ Only on the PC or in Telegram:
 
 The Telegram approval of a schedule change goes to the server as a Device Policy Edit. If the server is not reachable, the bot answers "Der Server ist nicht erreichbar. Die Änderung gilt nicht.", and the schedule does not change. The request stays open, so you can approve it again later.
 
-In Server Mode, the local web admin of the PC is off. `http://localhost:5050/admin` shows only "Dieser PC wird vom Server <Adresse> verwaltet.". Each admin route and the local login answer 403. The request page of the child and the Session Agent work as before. In the Admin app, the editors of the policy are read-only.
+In Server Mode, the local web admin of the PC is off. `http://localhost:5050/admin` shows only "Dieser PC wird vom Server <Adresse> verwaltet." and the link **Zur Web-Verwaltung des Servers**. Each admin route and the local login answer 403. The request page of the child and the Session Agent work as before. In the Admin app, the editors of the policy are read-only.
 
 ## 10. Disconnect a PC
 
@@ -326,7 +332,7 @@ The Admin app sends a signed removal to the server, deletes the Device Key and d
 
 ### Remove the PC on the server
 
-Remove the PC in the list of PCs of the web admin. The server then sends the PC no further revision, and the waiting commands of the PC expire. The PC keeps the last applied policy and stays in Server Mode. The Admin app shows "Der Server hat diesen PC entfernt". Then unpair the PC in the Admin app, or pair it again with a new Pairing Code. A removed PC cannot come back with its old Device ID.
+In the card **PCs** of the web admin, select **PC entfernen** and confirm. The list then shows the PC with the badge **entfernt**. The server then sends the PC no further revision, and the waiting commands of the PC expire. The PC keeps the last applied policy and stays in Server Mode. The Admin app shows "Der Server hat diesen PC entfernt". Then unpair the PC in the Admin app, or pair it again with a new Pairing Code. A removed PC cannot come back with its old Device ID.
 
 ## 11. Reset the admin sign-in
 
@@ -431,15 +437,17 @@ The last error starts with a kind, for example `connection: …` or `http: The s
 | `http: The server answered HTTP …` without a code | A proxy or the server gave an error without a code. Look in the log of the proxy and of the server. |
 | `removed: …` and "Der Server hat diesen PC entfernt" | Someone removed the PC on the server. See section 10. |
 | `BadSignature`, `NotNewer`, `OtherDevice` or `Malformed` | The PC refused a revision. `NotNewer` comes after a restore of an older backup: pair the PC again. `BadSignature` means that the server has another Server Signing Key than at the Pairing: pair the PC again. |
-| A refusal of a value (for example a protected program) | The PC refused a revision with a bad value. See `revisionBehind` below. |
+| A refusal of a value (for example a protected program) | The PC refused a revision with a bad value. See "PC hat die neue Revision noch nicht übernommen" below. |
 
-### The list of PCs in the web admin
+### The card **PCs** in the web admin
 
 | Field | Meaning and action |
 | :--- | :--- |
-| Last contact | The time of the last valid request of the PC. An old time means that the PC is off or offline. |
-| `revisionBehind` | The PC did not apply a revision that is older than 2 minutes. The PC is offline, or it refused the revision. A PC refuses a revision with a bad value, for example a block on a protected folder of that PC (another Windows drive or another install folder). Look at the last error in the Admin app, and undo the last change in the web admin. |
-| `timeZoneWarning`: "Der PC hat noch keine Kontroll-Zeitzone gemeldet. Der Server rechnet die Tage in UTC." | The server has no valid Control Time Zone of the PC. It then uses UTC for the dates. The PC sends its zone at the Pairing and with each usage upload (every 5 minutes). If the warning stays, check the Control Time Zone in the Admin app of the PC. |
+| **Letzter Kontakt** | The time of the last valid request of the PC. An old time means that the PC is off or offline. |
+| **Revision (angewendet / neueste)** | The revision that the PC applied, and the newest revision on the server. |
+| **nicht bestätigt** | The PC did not confirm the Pairing. If the Pairing in Parental Control Admin stopped, remove the PC with **PC entfernen**. |
+| ⚠️ **PC hat die neue Revision noch nicht übernommen** | The PC did not apply a revision that is older than 2 minutes. The PC is offline, or it refused the revision. A PC refuses a revision with a bad value, for example a block on a protected folder of that PC (another Windows drive or another install folder). Look at the last error in the Admin app, and undo the last change in the web admin. |
+| ⚠️ "Der PC hat noch keine Kontroll-Zeitzone gemeldet. Der Server rechnet die Tage in UTC." | The server has no valid Control Time Zone of the PC. It then uses UTC for the dates. The PC sends its zone at the Pairing and with each usage upload (every 5 minutes). If the warning stays, check the Control Time Zone in the Admin app of the PC. |
 
 ### The web admin
 
@@ -450,7 +458,7 @@ The last error starts with a kind, for example `connection: …` or `http: The s
 | The Setup Token is refused | The token is used, older than 24 hours, or not the newest. Restart the container, or run `pcserver reset-admin`. |
 | The sign-in is blocked | Too many failed codes in 24 hours. Wait until the time that the page shows. Check the clock of your phone and of the server host. |
 | You are signed out | A session ends after 12 hours and at each restart of the container. Sign in again. |
-| A Server Command shows "expired" | The PC was not connected within 2 minutes after the send. Send it again when the PC is online. |
+| A Server Command shows **abgelaufen** | The PC was not connected within 2 minutes after the send. Send it again when the PC is online. |
 
 ### The clock
 
@@ -463,5 +471,5 @@ The PC never uses its own clock for the order of the revisions or for the expiry
 - The AI category of a new program is not on the server yet (follow-up `server-app-classification`).
 - Each PC has its own limits. There is no time budget for one child across several PCs.
 - A Bonus Grant of the server does not show the bonus message (`msg_bonus_granted`) to the child, as a grant in the local web admin does.
-- The server checks a new revision with the default protected folders of Windows. A PC with Windows on another drive, or with Parental Control in another folder, can refuse a revision that the server accepted. The list of PCs then shows `revisionBehind`.
+- The server checks a new revision with the default protected folders of Windows. A PC with Windows on another drive, or with Parental Control in another folder, can refuse a revision that the server accepted. The card **PCs** then shows "PC hat die neue Revision noch nicht übernommen".
 - After a restore of an older backup, pair the PCs again (section 13).

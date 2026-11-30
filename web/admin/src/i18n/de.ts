@@ -69,7 +69,7 @@ export const de = {
   deviceRemovedBadge: 'entfernt',
   deviceUnconfirmedBadge: 'nicht bestätigt',
   deviceUnconfirmedHint:
-    'Der PC hat die Kopplung noch nicht bestätigt. Wenn die Kopplung im Admin-Programm abgebrochen ist, entferne den PC hier.',
+    'Der PC hat die Kopplung noch nicht bestätigt. Wenn die Kopplung in Parental Control Admin abgebrochen ist, entferne den PC hier.',
   selectDevice: 'Auswählen',
   selectedBadge: 'ausgewählt',
   removeDevice: 'PC entfernen',
@@ -94,7 +94,7 @@ export const de = {
   pairingSteps: [
     'Öffne auf dem PC Parental Control Admin und wähle „Mit Server verbinden“.',
     'Gib die Adresse des Servers und den Pairing-Code ein.',
-    'Wenn das Admin-Programm den Fingerabdruck des Zertifikats zeigt, vergleiche ihn mit dem TLS-Fingerabdruck hier. Hinter einem Proxy mit einem vertrauenswürdigen Zertifikat (zum Beispiel Tailscale serve) fragt das Admin-Programm nicht danach.',
+    'Wenn Parental Control Admin den Fingerabdruck des Zertifikats zeigt, vergleiche ihn mit dem TLS-Fingerabdruck hier. Hinter einem Proxy mit einem vertrauenswürdigen Zertifikat (zum Beispiel Tailscale serve) fragt Parental Control Admin nicht danach.',
     'Vergleiche dann den Fingerabdruck des Server-Signaturschlüssels. Bestätige nur, wenn alle Zeichen gleich sind. Sonst brich ab und entferne den PC hier.',
   ],
   pairingAfter: 'Nach der Kopplung steht der PC in der Liste.',

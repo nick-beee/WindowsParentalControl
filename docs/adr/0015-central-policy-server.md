@@ -1,7 +1,7 @@
 # 15. A Central Policy Server; the Enforcement Stays on the PC
 
 ## Status
-Proposed (change `central-policy-server`). The user asked for the server on 2026-11-29. The orchestrator decided the details and merged the proposal (PR #87) under the user's delegation. The code is built in PRs #88 to #93; the web admin of the server host (task 10) is in progress. This ADR describes the built result. It becomes Accepted after the integration run on the test VMs (task 14.1). The install and the operation are in [`docs/server.md`](../server.md).
+Proposed (change `central-policy-server`). The user asked for the server on 2026-11-29. The orchestrator decided the details and merged the proposal (PR #87) under the user's delegation. The code is built in PRs #88 to #93 and #95 (the web admin of the server host). This ADR describes the built result. It becomes Accepted after the integration run on the test VMs (task 14.1). The install and the operation are in [`docs/server.md`](../server.md).
 
 ## Context
 The policy lives only in `data.db` on the child's PC. The parent changes it at that PC, or in the web admin on port 5050, which other devices reach only on the LAN over plain HTTP (#41). The parent wants one place for the settings and the web admin that runs in Docker on the home server or on a remote host, and that the phone reaches at any time. The PC must keep the hard rule and keep its limits when that server is down. The child can pull the network cable, change the clock of the PC and run programs on the LAN.
