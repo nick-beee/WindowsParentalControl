@@ -357,6 +357,40 @@ public static class DatabaseManager
                 updated_at TEXT NOT NULL
             );
 
+            -- central-policy-server (design "New tables and columns"). Local Mode is a database without a server_link row.
+            CREATE TABLE IF NOT EXISTS server_link (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                server_url TEXT NOT NULL,
+                device_id TEXT NOT NULL,
+                server_key BLOB NOT NULL,
+                tls_pin BLOB NULL,
+                applied_revision INTEGER NOT NULL DEFAULT 0,
+                applied_at_utc TEXT NULL,
+                last_contact_utc TEXT NULL,
+                last_error TEXT NULL,
+                usage_confirmed_through TEXT NULL,
+                removed_by_server INTEGER NOT NULL DEFAULT 0,
+                paired_at_utc TEXT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS bonus_grants (
+                grant_id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                date TEXT NOT NULL,
+                minutes INTEGER NOT NULL,
+                applied_at_utc TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS server_commands (
+                command_id TEXT PRIMARY KEY,
+                kind TEXT NOT NULL,
+                user_sid TEXT NOT NULL,
+                received_at_utc TEXT NOT NULL,
+                result TEXT NULL,
+                result_detail TEXT NULL,
+                result_sent INTEGER NOT NULL DEFAULT 0
+            );
+
             CREATE INDEX IF NOT EXISTS idx_events_timestamp ON events (timestamp);
             CREATE INDEX IF NOT EXISTS idx_events_user_timestamp ON events (user_sid, timestamp);
             CREATE INDEX IF NOT EXISTS idx_grace_user_date ON grace_requests (user_id, date);

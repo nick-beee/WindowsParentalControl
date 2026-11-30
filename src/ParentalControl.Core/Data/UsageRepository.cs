@@ -38,6 +38,12 @@ public static class UsageRepository
     /// <summary>Raised after Bonus Minutes are added (web admin, Telegram). The Category enforcer listens.</summary>
     public static event Action? BonusMinutesAdded;
 
+    /// <summary>
+    /// Raises <see cref="BonusMinutesAdded"/> for Bonus Minutes that another writer added, for example a Bonus Grant of
+    /// the apply of a Policy Revision (central-policy-server, design D8).
+    /// </summary>
+    public static void NotifyBonusMinutesAdded() => BonusMinutesAdded?.Invoke();
+
     public static void AddBonusMinutes(int userId, DateOnly date, int minutes)
     {
         using var connection = DatabaseManager.CreateConnection();

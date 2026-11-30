@@ -48,6 +48,19 @@ builder.Services.AddSingleton<AgentRequests>();
 builder.Services.AddSingleton<AgentChannelHost>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AgentChannelHost>());
 builder.Services.AddHostedService<TelegramWorker>();
+// central-policy-server: the live actions of the parent (the local routes and the Server Commands use the same code),
+// and the sync worker of Server Mode. In Local Mode the worker only reads server_link every 30 seconds.
+builder.Services.AddSingleton<ParentActions>();
+builder.Services.AddSingleton<ParentalControl.Service.ServerSync.ServerPolicySync>();
+builder.Services.AddSingleton<ParentalControl.Service.ServerSync.IServerCommandRunner, ParentalControl.Service.ServerSync.ServerCommandRunner>();
+builder.Services.AddSingleton<ParentalControl.Service.ServerSync.IServerUsageUploader, ParentalControl.Service.ServerSync.NoServerUsageUploader>();
+builder.Services.AddSingleton(sp => new ParentalControl.Service.ServerSync.ServerSyncWorker(
+    sp.GetRequiredService<ParentalControl.Service.ServerSync.ServerPolicySync>(),
+    sp.GetRequiredService<ParentalControl.Service.ServerSync.IServerCommandRunner>(),
+    sp.GetRequiredService<ParentalControl.Service.ServerSync.IServerUsageUploader>(),
+    sp.GetRequiredService<Serilog.ILogger>(),
+    sp.GetRequiredService<ServiceStartup>()));
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ParentalControl.Service.ServerSync.ServerSyncWorker>());
 builder.Services.AddHostedService<WebServerHost>();
 builder.Services.AddHostedService<WebView2RuntimeMonitor>();
 if (WindowsServiceHelpers.IsWindowsService())

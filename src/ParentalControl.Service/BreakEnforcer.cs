@@ -87,6 +87,23 @@ public sealed class BreakEnforcer
         _logger.Information("Break Rule of {Username} changed to {Rule}", user.Username, newRule);
     }
 
+    /// <summary>
+    /// The break rule path for a rule that the apply of a Policy Revision already stored (central-policy-server, design
+    /// D8): the same step as <see cref="ChangeRule"/> without the write of the rule. The stored rule is the new rule;
+    /// <paramref name="oldRule"/> is the rule before the apply. A running Break continues, as with a local change.
+    /// </summary>
+    public void ApplyStoredRuleChange(User user, BreakRule oldRule)
+    {
+        BreakRule? stored = null;
+        var result = Apply(user.Id, (newRule, state, now) =>
+        {
+            stored = newRule;
+            return BreakPlanner.ChangeRule(oldRule, newRule, state, now);
+        });
+        Run(user, result);
+        _logger.Information("Break Rule of {Username} changed by a Policy Revision from {Old} to {Rule}", user.Username, oldRule, stored);
+    }
+
     // --- Count and Rest (called by SessionTracker) ---
 
     /// <summary>Adds the elapsed minutes that the service also added to the Allowance Time.</summary>

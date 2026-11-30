@@ -26,5 +26,8 @@ public enum EventType
     PROBE_BLIND,
     PROBE_RESTART,
     PROBE_GAP,
-    PROBE_WOULD_LOCK
+    PROBE_WOULD_LOCK,
+    // central-policy-server (design D9, D18): a failure of the sync with the Policy Server, and a Server Command.
+    SERVER_SYNC,
+    SERVER_COMMAND
 }
