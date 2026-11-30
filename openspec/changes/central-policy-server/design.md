@@ -76,7 +76,7 @@ The PC calls the server; the server never calls the PC.
 
 The Admin app makes the Device Key at the Pairing: an ECDSA P-256 CNG machine key, name `ParentalControl-Device`, created with `CngKey.Create(CngAlgorithm.ECDsaP256, name, new CngKeyCreationParameters { KeyCreationOptions = CngKeyCreationOptions.MachineKey, ExportPolicy = CngExportPolicies.None })` (WinAPI `NCryptCreatePersistedKey`, `NCryptFinalizeKey`). Its security descriptor (property `Security Descr`, WinAPI `NCryptSetProperty` with `DACL_SECURITY_INFORMATION`) gives SYSTEM and Administrators full access and nobody else any access.
 
-Each device request carries the header `Authorization: PC-Device id=<deviceId>, ts=<unix seconds>, nonce=<16 random bytes, base64url>, sig=<base64url>`. The signature is ECDSA P-256 with SHA-256 over `METHOD \n path-and-query \n ts \n nonce \n base64(SHA-256(body))`. The server checks the key of the device, the time (±5 minutes of the server clock) and that it did not see the nonce in the last 10 minutes (table `seen_nonces`).
+Each device request carries the header `Authorization: PC-Device id=<deviceId>, ts=<unix seconds>, nonce=<16 random bytes, base64url>, sig=<base64url>`. The signature is ECDSA P-256 with SHA-256 over `METHOD \n path-and-query \n ts \n nonce \n base64(SHA-256(body))`. The path-and-query is the raw request target as sent (on the server `IHttpRequestFeature.RawTarget`), not the decoded path. The server checks the key of the device, the time (±5 minutes of the server clock) and that it did not see the nonce in the last 10 minutes (table `seen_nonces`).
 
 The time does not come from the system clock, because the child can change it between two requests. The PC keeps the `Date` header of the last valid server answer and the value of `Environment.TickCount64` (a monotonic clock that the child cannot set) at that answer. The request time is that server time plus the elapsed ticks. Before the first answer after a start it uses the system clock; a wrong clock then gives a refused request, which is a connection error (fail closed).
 
@@ -86,7 +86,7 @@ The time does not come from the system clock, because the child can change it be
 
 At the first start the server makes an ECDSA P-256 key and keeps it in `/data/keys/signing.pem` (file mode 0600). A revision is a JSON document (UTF-8, the bytes as sent) plus a detached ECDSA P-256/SHA-256 signature over these bytes. The PC checks the signature over the received bytes before it parses them. The document contains `deviceId`, `revision` (a 64-bit number that only grows per device), `createdUtc` (only for display), and the policy (D8).
 
-The Pairing saves the public key in `server_link.server_key`. The fingerprint that the Admin app and the server web admin show is the first 20 bytes of SHA-256 of the SubjectPublicKeyInfo, in 5 groups of 8 base32 characters.
+The Pairing saves the public key in `server_link.server_key`. The fingerprint that the Admin app and the server web admin show is the first 20 bytes of SHA-256 of the SubjectPublicKeyInfo, in 4 groups of 8 base32 characters (RFC 4648 alphabet, 160 bits).
 
 *Why both TLS and signatures:* the signature protects the policy end to end, also with a TLS proxy in front and with a self-signed certificate. The revision number blocks a replay of an older, looser policy by a host on the LAN. The order never uses a time, because the child can change the clock of the PC (control-clock).
 
@@ -103,7 +103,7 @@ The Admin app does the Pairing, not the service, because the Pairing needs a par
 ### D8. Content of a revision and the apply
 
 The policy part of a revision contains:
-- `users`: SID, display name, `is_restricted`.
+- `users`: SID, display name, `is_restricted`, and `removed` (true only for a user that the parent removed on the server; step 2 below).
 - Per user (by SID): `limits`, `schedule_days`, `schedule_exceptions` (from today on), `break_rules`.
 - `app_categories`; the App Rules for all PCs and for this PC (D10).
 - `settings`: only the keys of an allowlist in code: `alert_intervals`, `max_daily_requests`, `language_preset`, the `msg_*` keys of `MessageCatalog`, `prompt_response_presets`, `notify_blocked_telegram`, `telegram_notify_sign_in`, `telegram_notify_sign_out`, `telegram_notify_admin_logon`, `telegram_notify_break`, `probe_locks_enforced`.
@@ -173,12 +173,19 @@ The server web admin can send three commands for a user of a device: `lock` (wit
 
 - **Delivery.** The poll answer (D4) carries the waiting commands. The server answers an open poll at once when the parent sends a command, so it reaches the PC in about 1 to 3 seconds while the PC is connected.
 - **Format.** A command is a JSON document with `commandId` (128 random bits), `deviceId`, `kind`, `sid`, the parameters, and `notAfter` in server time (2 minutes after the parent sent it), with a detached signature of the Server Signing Key as in D6.
-- **Checks on the PC.** The PC runs a command only if the signature is valid, the Device ID is its own, the kind is one of the three, `notAfter` is not past in the request time of D5 (server time plus monotonic ticks, never the system clock), and the id is not in `server_commands`. It writes the id before it runs the command, so a replay or a second delivery never runs it again. It keeps the ids for 7 days; an older command is past `notAfter` anyway.
+- **Checks on the PC.** Before the first server answer after a start, the PC has no server time and refuses each command (`NoServerTime`); the worker records the `Date` of a poll answer before it checks the commands in it. The PC also refuses a command whose `notAfter` is more than 10 minutes after the server time (`ExpiryTooFar`), so the 7-day retention of the seen ids is always enough. The PC runs a command only if the signature is valid, the Device ID is its own, the kind is one of the three, `notAfter` is not past in the request time of D5 (server time plus monotonic ticks, never the system clock), and the id is not in `server_commands`. It writes the id before it runs the command, so a replay or a second delivery never runs it again. It keeps the ids for 7 days; an older command is past `notAfter` anyway.
 - **Same paths as the local actions.** The PC runs a command through the same code as the local route, so the existing rules apply: the Lock Deferral and "Delayed lock of the parent" for `lock`, the resume before a Forced Logoff for `sign_out`, and the 409 rule ("no Break runs") for `end_break`. A limit, a break or a schedule end still never closes a program. `sign_out` ends the session of the child as the local Force Logoff does today, which is an explicit action of the parent.
 - **Result.** The PC sends `POST /api/device/commands/{id}/result` with `done`, `not_signed_in` (the user has no session), `no_break` or `failed` and a short reason. The web admin shows each command as waiting, delivered, done, failed or expired. The server does not deliver a command after `notAfter`; it shows it as expired. A command never waits for a PC that is offline longer than 2 minutes, so a lock does not fire hours later.
 - **Session choice.** A command names a user, not a WTS session id, because the server has no live session view in this change. The PC applies it to each active session of that user.
 
 *Alternatives rejected:* commands without an expiry (a lock would fire when the PC comes online hours later); a command channel separate from the poll (a second connection with no gain); commands as part of a revision (a revision is the state of the policy, not an action, and it never expires).
+
+### Wire formats (fixed by the Domain code, PR #88)
+
+- JSON property names are camelCase. Each user carries one `limit` and one `breakRule` object.
+- Signatures are ECDSA P-256 with SHA-256 in the IEEE P1363 form (64 bytes), base64url in headers.
+- A Device ID has 1 to 64 characters of `[A-Za-z0-9_-]`. A command id is 16 random bytes in base64url.
+- A lock countdown outside 5 to 60 seconds makes the command invalid; the PC does not clamp it.
 
 ## New tables and columns
 
