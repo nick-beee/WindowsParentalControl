@@ -177,10 +177,10 @@ The state of the service while the probe locks are off: the setting `probe_locks
 An optional server (one Docker container, on the LAN or on a remote host) that holds the policy of one or more paired PCs, serves the web admin over HTTPS, and signs each Policy Revision. It never enforces: the service on the PC enforces.
 
 ## Local Mode
-The mode of a PC that never paired or that unpaired. The service takes its policy only from the local database, and the Admin app and the local web admin edit it. This is the behaviour without a Policy Server.
+The mode of a PC that never paired or that unpaired. The service holds the policy in the local database and serves the web admin itself, with the same Admin API as the Policy Server, but only to this PC (and to the LAN only if the parent opens it). This is the behaviour without a Policy Server.
 
 ## Server Mode
-The mode of a PC after a Pairing. The service takes its policy from the Policy Revisions of the server, keeps it in the local database, and enforces the last applied revision also when the server is not available. The local editors of the policy are read-only.
+The mode of a PC after a Pairing. The service takes its policy from the Policy Revisions of the server, keeps it in the local database, and enforces the last applied revision also when the server is not available. The local web admin is off, and the Admin app is read-only for the policy. This is the preferred mode.
 
 ## Device
 A PC that a Pairing connected to a Policy Server. The server knows it by its Device ID. A user on the server is a Device and a Windows SID.

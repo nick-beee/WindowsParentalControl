@@ -44,9 +44,9 @@
 
 ## 7. Local editors, status and unpair
 
-- [ ] 7.1 Make the local policy routes answer 409 with the German text in Server Mode, and show the mode in `GET /api/admin/dashboard` (design D12); verify Windows tests for each policy route and that grant, lock-session, prompt and capture still work.
+- [ ] 7.1 Turn the local web admin off in Server Mode: each `/api/admin/*` route and the login answer 403 with the German text, `/admin` serves the view `managed`, `/request` and the Agent Channel stay (design D12); verify Windows tests for a policy route, the login (no Admin Session) and `/api/request`, and that after an unpair the local login works again.
 - [ ] 7.2 Make the Admin app editors of the policy read-only in Server Mode and keep the Control Time Zone, Telegram, TOTP and the data folder editable; add the status (address, last contact, applied revision, last error); verify on test VM 102 in the console: the editors are read-only and the status shows the values of `server_link`.
-- [ ] 7.3 Add "Vom Server trennen" (signed `DELETE /api/device`, delete the key, delete `server_link`); verify on test VM 102: after the unpair the PC is in Local Mode with the same limits and the local web admin changes a limit again.
+- [ ] 7.3 Add "Vom Server trennen" (signed `DELETE /api/device`, delete the key, delete `server_link`); verify on test VM 102: in Server Mode `http://localhost:5050/admin` shows only the server text; after the unpair the PC is in Local Mode with the same limits and the local web admin signs in and changes a limit again.
 - [ ] 7.4 Check on test VM 102: remove the device in the server web admin; expected: the PC keeps the policy, stays in Server Mode, and the Admin app shows "removed by the server".
 
 ## 8. Telegram schedule changes
@@ -62,7 +62,8 @@
 ## 10. Web admin for both hosts
 
 - [ ] 10.1 Add the `pc-admin-host` meta tag, the device picker, the device list and the server API base in `web/admin` (design D16); hide the live cards on the server host; verify `npm run lint`, `npm run typecheck` and Vitest tests for both hosts.
-- [ ] 10.2 Show the policy cards read-only with the German server text on the PC host in Server Mode; verify a Vitest test and add all new texts to `web/admin/src/i18n/de.ts`.
+- [ ] 10.2 Add the view `managed` for the PC host in Server Mode (only the German server text and the link); verify a Vitest test and add all new texts to `web/admin/src/i18n/de.ts`.
+- [ ] 10.3 Add one API test set for the policy routes that runs against the PC host (in `tests/ParentalControl.Tests`) and against the server host (server tests), with the same request bodies and response shapes (spec "The same Admin API as the PC"); verify that both runs pass.
 
 ## 11. Docs
 

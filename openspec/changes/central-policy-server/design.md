@@ -14,6 +14,17 @@ See proposal.md for the motivation. The current state that shapes the design:
 
 Decisions marked "decided by the orchestrator" were taken under the user's delegation (memory `autonomous-orchestration`). The user approves this proposal before any build.
 
+### One web admin, two hosts
+
+The web admin (the SPA and the Admin API contract) has two hosts:
+
+- **The PC (Local Mode).** The service holds the policy in `data.db` and serves the web admin on port 5050, as today. Its access stays limited to this PC (and to the LAN only if the parent opens a firewall port). The user accepts this limit (2026-11-30).
+- **The Policy Server (Server Mode).** A container on another machine holds the policy of one or more PCs and serves the same web admin. This is the preferred mode: the README and the Admin app recommend it.
+
+The two hosts share the SPA and the route contract (D16), not the storage code: the PC keeps its Windows repositories, and the server has its own tables. One API test set runs against both hosts to keep them equal (task 10.3). A PC moves from the first host to the second with a Pairing, which takes its policy along (spec "The first policy comes from the PC").
+
+*Alternative rejected:* the server in Docker Desktop on the controlled PC. Docker on Windows needs WSL2 or Hyper-V, runs in a user session, and adds a second copy of the policy on the same PC with no gain over the service that already serves the web admin.
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -125,12 +136,13 @@ The server keeps each App Rule with an optional device scope: no scope means all
 
 A user on the server is (Device ID, SID). The display name comes from the PC. The per-user policy is per PC: a child with accounts on two PCs has two sets of limits. One budget across PCs is a non-goal.
 
-### D12. Local editors in Server Mode; unpair
+### D12. The local web admin is off in Server Mode; the Admin app is read-only; unpair
 
-- Local web admin: the policy routes (`POST /api/admin/schedule`, `POST|DELETE /api/admin/schedule-exception`, `POST /api/admin/settings`, `PUT /api/admin/categories`, `POST|PUT|DELETE /api/admin/app-rules[/{id}]`, `PUT /api/admin/breaks/{userId}`) answer 409 with a German text, for example "Diese Einstellung verwaltet der Server <Adresse>." The SPA reads the mode from `GET /api/admin/dashboard` and shows the policy cards read-only with a link to the server. The live routes (grant, lock-session, force-logoff, prompt, capture, the end of a break, update) stay.
-- Admin app: the policy editors are read-only with the same text. The Control Time Zone, the Telegram settings, the TOTP setup and the data folder stay editable: they are local settings of the PC.
-- Bonus Minutes that the parent grants on the PC (local web admin, Admin app, Telegram) add to `usage.bonus_minutes` as today. The apply never overwrites that column, it only adds server grants (D8). So both kinds add up.
-- Unpair ("Vom Server trennen" in the Admin app): the app sends a signed `DELETE /api/device` (best effort), deletes the Device Key (`CngKey.Delete`, WinAPI `NCryptDeleteKey`), and deletes the `server_link` row. The policy tables keep the last revision, so the PC continues in Local Mode with the same limits.
+- **Local web admin off.** In Server Mode `AdminGateAsync` refuses each `/api/admin/*` route, also the login, with 403 and the German text "Dieser PC wird vom Server <Adresse> verwaltet." before any handler runs. `/admin` serves the SPA with the view `managed` (meta tag `pc-admin-view`), which shows only this text and a link to the server. No Admin Session is issued on the PC, so the login and its throttle are not reachable from the child's side at all. `/request`, `/api/request` and the Agent Channel stay. The check reads the mode at each request (the `server_link` read of D1), so the switch needs no restart.
+- **Admin app read-only.** The policy editors are read-only with the same text. The Control Time Zone, the Telegram settings, the TOTP setup and the data folder stay editable: they are local settings of the PC, and the TOTP secret is needed again after an unpair.
+- **Live actions in Server Mode.** Lock, sign-out and the end of a break come from the server as Server Commands (D18). Capture and prompt stay in Telegram (`/capture`, `/ask`) until the follow-up `server-live-actions`; the web admin of the server does not offer them in this change.
+- **Bonus Minutes on the PC.** Bonus Minutes that the parent grants in the Admin app or in Telegram add to `usage.bonus_minutes` as today. The apply never overwrites that column, it only adds server grants (D8). So both kinds add up.
+- **Unpair** ("Vom Server trennen" in the Admin app): the app sends a signed `DELETE /api/device` (best effort), deletes the Device Key (`CngKey.Delete`, WinAPI `NCryptDeleteKey`), and deletes the `server_link` row. The policy tables keep the last revision, so the PC continues in Local Mode with the same limits, and the local web admin works again with the existing TOTP secret.
 
 ### D13. Telegram in change 1
 
@@ -149,11 +161,11 @@ Day summaries, idempotent: `POST /api/device/usage` with the Control Time Zone o
 
 ### D16. One web admin build for both hosts
 
-The SPA stays one build. The host writes the meta tag `pc-admin-host` (`pc` or `server`). On `server` the API client adds the selected Device ID to each policy call (`/api/admin/devices/{deviceId}/...` on the server), the app shows a device picker and the device list, and it hides the live cards (sessions, lock, sign-out, capture, prompt). The server API keeps the request and response shapes of the PC routes, so the cards do not change.
+The SPA stays one build. The host writes the meta tag `pc-admin-host` (`pc` or `server`). On `server` the API client adds the selected Device ID to each policy call (`/api/admin/devices/{deviceId}/...` on the server), the app shows a device picker and the device list, it offers the Server Commands per user, and it hides the cards that need data back from the live PC (sessions, capture, prompt). The server API keeps the request and response shapes of the PC routes, so the cards do not change. On `pc` in Server Mode the SPA shows only the view `managed` (D12).
 
 ### D17. #41 and stage 4
 
-#41 (`web-admin-on-the-lan`) stays open and parked: Local Mode keeps the loopback web admin, and the server gives the access from the phone. If a household wants LAN access without a server later, #41 continues from its D1 (which needs an update for the Agent Channel anyway). Stage 4 (AI classification) runs on the server in the follow-up `server-app-classification`.
+#41 (`web-admin-on-the-lan`) stays open and parked: the user accepts the limited access in Local Mode (2026-11-30), and the Policy Server is the preferred way to reach the web admin from the phone. If a household wants LAN access without a server later, #41 continues from its D1 (which needs an update for the Agent Channel anyway). Stage 4 (AI classification) runs on the server in the follow-up `server-app-classification`.
 
 ### D18. Server Commands
 

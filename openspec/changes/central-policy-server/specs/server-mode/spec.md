@@ -88,7 +88,7 @@ The service SHALL add the minutes of a Bonus Grant from the server to the Bonus 
 - **THEN** the Bonus Minutes of that day grow by 30 minutes, not by 60
 
 #### Scenario: Local and server bonus
-- **WHEN** the parent grants 15 minutes in the local web admin and the server grants 30 minutes for the same day
+- **WHEN** the parent grants 15 minutes in the Admin app and the server grants 30 minutes for the same day
 - **THEN** the Bonus Minutes of that day are 45
 
 ### Requirement: Server Commands run one time and only in time
@@ -96,7 +96,7 @@ In Server Mode the service SHALL run a Server Command (`lock`, `sign_out` or `en
 
 #### Scenario: Lock from the server
 - **WHEN** the PC is connected and the parent sends `lock` with a countdown of 15 seconds for the child in the server web admin
-- **THEN** the child sees the countdown within 10 seconds and the session locks at its end, as with a lock from the local web admin
+- **THEN** the child sees the countdown within 10 seconds and the session locks at its end, as with a lock of the parent from the web admin in Local Mode
 
 #### Scenario: Same command two times
 - **WHEN** the PC gets the same signed command a second time
@@ -111,7 +111,7 @@ In Server Mode the service SHALL run a Server Command (`lock`, `sign_out` or `en
 - **THEN** the PC does not run the command
 
 ### Requirement: Server Commands use the rules of the local actions
-The service SHALL run `lock` as the lock of the parent from the local web admin, `sign_out` as the Forced Logoff from the local web admin (with the resume of the Suspended Apps first), and `end_break` as the end of a Break from the local web admin. It SHALL send the result (done, not signed in, no break, failed) to the server.
+The service SHALL run `lock` as the lock of the parent from the web admin in Local Mode, `sign_out` as the Forced Logoff from the web admin in Local Mode (with the resume of the Suspended Apps first), and `end_break` as the end of a Break from the web admin in Local Mode. It SHALL send the result (done, not signed in, no break, failed) to the server.
 
 #### Scenario: Sign-out with a suspended game
 - **WHEN** the parent sends `sign_out` for the child and a game of the child is a Suspended App
@@ -132,16 +132,35 @@ In Server Mode the service SHALL enforce the last applied policy while the serve
 - **WHEN** the parent removes the PC in the server web admin
 - **THEN** the PC keeps the last applied policy, stays in Server Mode, and the Admin app shows that the server removed the PC
 
-### Requirement: Local editors are read-only in Server Mode
-In Server Mode the Admin app and the local web admin SHALL show the policy but SHALL not change it. The Control Time Zone, the Telegram settings and the TOTP setup stay local settings of the PC. A route of the local web admin that changes the policy SHALL refuse the request with status 409, with no change of data, and with a German text that names the server address. Live actions on the PC (lock, sign-out, capture, prompt, Bonus Minutes, the end of a break) SHALL work as in Local Mode.
+### Requirement: The local web admin is off in Server Mode
+In Server Mode the service SHALL not serve the web admin. `/admin` SHALL show only a German text that names the server address. Each admin route, also the login, SHALL refuse the request with status 403, with no change of data, and SHALL issue no Admin Session. The child request page, its routes and the Agent Channel SHALL work as in Local Mode.
 
 #### Scenario: Local policy change refused
-- **WHEN** the parent sends a change of a Category Limit to the local web admin in Server Mode
-- **THEN** the service answers 409 with the German text and the limit does not change
+- **WHEN** a client sends a change of a Category Limit to the local web admin in Server Mode
+- **THEN** the service answers 403 with the German text and the limit does not change
 
-#### Scenario: Live action still works
-- **WHEN** the parent locks the session of the child in the local web admin in Server Mode
-- **THEN** the service locks the session as in Local Mode
+#### Scenario: No local login
+- **WHEN** a client sends a valid TOTP code to the local login in Server Mode
+- **THEN** the service answers 403 and issues no Admin Session
+
+#### Scenario: Request page still works
+- **WHEN** the child opens the Request Window in Server Mode
+- **THEN** the request page loads and the child can send a Grace Request as in Local Mode
+
+#### Scenario: Back to Local Mode
+- **WHEN** the parent unpairs the PC in the Admin app
+- **THEN** the local web admin works again with the existing TOTP sign-in
+
+### Requirement: The Admin app is read-only for the policy in Server Mode
+In Server Mode the Admin app SHALL show the policy but SHALL not change it, and SHALL name the server address. The Control Time Zone, the Telegram settings, the TOTP setup and the data folder SHALL stay editable, because they are local settings of the PC. Bonus Minutes that the parent gives in the Admin app or in Telegram SHALL work as in Local Mode.
+
+#### Scenario: Limit editor read-only
+- **WHEN** the parent opens the limits of the child in the Admin app in Server Mode
+- **THEN** the fields cannot be changed and the app names the server address
+
+#### Scenario: Telegram setting still local
+- **WHEN** the parent changes the Telegram chat in the Admin app in Server Mode
+- **THEN** the service uses the new chat
 
 ### Requirement: Telegram schedule changes go through the server
 In Server Mode a Telegram approval of a schedule change (a schedule exception or a permanent day schedule) SHALL go to the Policy Server as a Device Policy Edit. The PC SHALL apply the change only from the next Policy Revision. If the server is not reachable, the bot SHALL answer with a German text that the change did not apply, and SHALL change no data.

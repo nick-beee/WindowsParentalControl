@@ -124,6 +124,13 @@ The web admin SHALL list each paired device with its name, the time of its last 
 - **WHEN** a PC made no contact for 2 hours
 - **THEN** the device list shows the time of its last contact and that its applied revision can be older than the newest
 
+### Requirement: The same Admin API as the PC
+For each device, the server SHALL offer the policy routes of the local web admin with the same request and response shapes, below a path that names the device. So the same web admin works on both hosts, and a PC can move from Local Mode to the server without a change of the cards.
+
+#### Scenario: Same card on both hosts
+- **WHEN** the categories card saves a Category Limit on the server and on a PC in Local Mode
+- **THEN** both hosts accept the same request body and give the same response shape
+
 ### Requirement: German web admin on the server
 The server SHALL serve the same German web admin as the PC. It SHALL let the parent select a device. It SHALL offer the Server Commands per user and SHALL hide the functions that need data back from the live PC (the live sessions, capture, prompt).
 

@@ -7,7 +7,7 @@ Proposed (change `central-policy-server`). The user asked for the server on 2026
 The policy lives only in `data.db` on the child's PC. The parent changes it at that PC, or in the web admin on port 5050, which other devices reach only on the LAN over plain HTTP (#41). The parent wants one place for the settings and the web admin that runs in Docker on the home server or on a remote host, and that the phone reaches at any time. The PC must keep the hard rule and keep its limits when that server is down. The child can pull the network cable, change the clock of the PC and run programs on the LAN.
 
 ## Decision
-1. **Two modes.** A PC is in Local Mode (today's behaviour) until a Pairing in the elevated Admin app. Then it is in Server Mode. Only the elevated Admin app pairs and unpairs.
+1. **One web admin, two hosts.** The same web admin and Admin API run in the service on the controlled PC (Local Mode, today's behaviour, access limited to the PC) or on a separate Policy Server (Server Mode, the preferred mode). A PC is in Local Mode until a Pairing in the elevated Admin app. Only the elevated Admin app pairs and unpairs. In Server Mode the local web admin is off, and the Admin app is read-only for the policy.
 2. **The PC enforces; the server holds the policy.** The service pulls Policy Revisions over an outbound HTTPS connection (long polling) and writes them into the existing local policy tables in one transaction. The enforcement keeps its local reads. The PC opens no inbound port.
 3. **Signed, ordered revisions.** The server signs each revision with its Server Signing Key (ECDSA P-256). The PC pins the key at the Pairing, checks the signature over the received bytes, the Device ID, and that the revision number is higher than the applied one. The order never uses a time.
 4. **Device Key.** Each request of the PC carries an ECDSA P-256 signature of a non-exportable CNG machine key that only SYSTEM and Administrators can use, with a time and a nonce.
@@ -25,10 +25,11 @@ The policy lives only in `data.db` on the child's PC. The parent changes it at t
 - **TLS only, without signed revisions**: a TLS proxy or a self-signed certificate would then be the only protection of the policy, and a replay of an older policy would not be detected.
 - **Tokens for local paths** in App Rules: game libraries are on any drive.
 - **Node.js or PostgreSQL on the server**: two copies of the policy logic, or a second container for a few MB of data.
+- **Docker Desktop on the controlled PC** as the local host: WSL2 or Hyper-V on a child's PC, a user session, and a second copy of the policy next to the service that already serves the web admin.
 
 ## Consequences
-- In Server Mode the local editors (Admin app, local web admin) are read-only for the policy. Capture, prompt and the live session view stay on the PC until the follow-up `server-live-actions`.
+- In Server Mode the local web admin is off and the Admin app is read-only for the policy. Capture and prompt are only in Telegram until the follow-up `server-live-actions`.
 - The Telegram bot stays on the PC until `server-telegram`; its schedule-change approvals go to the server as Device Policy Edits. Only one process may poll a bot token, so `server-telegram` must stop the poller on the PC in the same release.
 - A leaked server key (a backup of `/data`) lets an attacker sign a looser policy. Recovery is a new Pairing. The backup of `/data` needs protection.
-- #41 (HTTPS on the LAN for the embedded web admin) is parked. Stage 4 (AI classification) moves to the server.
+- #41 (HTTPS on the LAN for the web admin on the PC) is parked: the limited access in Local Mode is accepted. Stage 4 (AI classification) moves to the server.
 - An older PC release ignores the new tables, so the rollback is the unpair.
