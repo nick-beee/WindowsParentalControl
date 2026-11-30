@@ -158,7 +158,8 @@ describe('ServerApp (Policy Server host)', () => {
     expect(within(dialog).getByText('https://pcs.example:8443')).toBeInTheDocument()
     expect(within(dialog).getByText('ABCDEFGH IJKLMNOP QRSTUVWX YZ234567')).toBeInTheDocument()
     expect(within(dialog).getByText('76543ZYX WVUTSRQP ONMLKJIH GFEDCBA2')).toBeInTheDocument()
-    expect(within(dialog).getByText(t.pairingExpiresIn('1:05'))).toBeInTheDocument()
+    // A slow runner can pass one second between the answer and the check.
+    expect(within(dialog).getByText(/Gültig noch 1:0[45] /)).toBeInTheDocument()
     for (const step of t.pairingSteps) expect(within(dialog).getByText(step)).toBeInTheDocument()
 
     await act(async () => {

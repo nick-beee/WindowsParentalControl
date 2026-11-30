@@ -67,6 +67,15 @@
       "method": "GET",
       "path": "/schedule?userId={userId}",
       "status": 200,
+      "response": {
+        "userId": 1,
+        "username": "Kid",
+        "baseDailyMinutes": 120,
+        "baseScheduleStart": "08:00",
+        "baseScheduleEnd": "22:00",
+        "days": [{ "dayOfWeek": 1, "dayName": "Monday", "isCustom": false, "dailyMinutes": 120, "scheduleStart": "08:00", "scheduleEnd": "22:00" }],
+        "upcomingExceptions": [{ "id": 1, "date": "2026-12-02", "dailyMinutes": 60, "scheduleStart": "08:00", "scheduleEnd": "22:00" }]
+      },
       "capture": { "exceptionId": "upcomingExceptions[date={tomorrow}].id", "exceptionMinutes": "upcomingExceptions[date={tomorrow}].dailyMinutes" },
       "expect": { "exceptionMinutes": "45" }
     },
