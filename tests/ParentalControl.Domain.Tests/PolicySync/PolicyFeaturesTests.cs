@@ -123,6 +123,17 @@ public class PolicyFeaturesTests
     }
 
     [Fact]
+    public void Null_Category_Break_Rule_is_malformed()
+    {
+        var policy = Revision(8).Policy;
+        var kid = policy.Users[0] with { CategoryBreakRules = [null!] };
+        var (document, signature) = Signed(Revision(8) with { Policy = policy with { Users = [kid] } });
+        var result = PolicyRevisionCheck.Check(document, signature, ServerKey, DeviceId, 7, WithCategoryBreaks);
+        Assert.Equal(PolicyRevisionRefusal.Malformed, result.Refusal);
+        Assert.Null(PolicyContentComparer.FirstDifference(policy with { Users = [kid] }, policy with { Users = [kid] }));
+    }
+
+    [Fact]
     public void Poll_query_value_lists_the_known_features()
     {
         Assert.Equal(string.Join(',', PolicyFeatures.Known.Order(StringComparer.Ordinal)), PolicyFeatures.PollQueryValue);

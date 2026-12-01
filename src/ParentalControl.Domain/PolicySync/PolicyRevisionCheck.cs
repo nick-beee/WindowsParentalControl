@@ -114,6 +114,8 @@ public static class PolicyRevisionCheck
         var policy = revision.Policy;
         if (policy.Users.Any(u => u == null || u.ScheduleDays.Any(d => d == null) || u.ScheduleExceptions.Any(e => e == null)))
             return "A user, a day schedule or a schedule exception is null.";
+        if (policy.Users.Any(u => u.CategoryBreakRules?.Any(r => r == null) == true))
+            return "A Category Break Rule is null.";
         if (policy.Users.Any(u => string.IsNullOrWhiteSpace(u.Sid)))
             return "A user has no SID.";
         if (policy.AppCategories.Any(c => c == null) || policy.AppRules.Any(r => r == null))

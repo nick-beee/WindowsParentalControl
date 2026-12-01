@@ -110,7 +110,7 @@ public static class PolicyContentComparer
 
     /// <summary>The Category Break Rules by canonical category name, in order.</summary>
     private static List<(string, bool, int, int)> CategoryBreakRules(IEnumerable<PolicyCategoryBreakRule> rules) =>
-        rules.Select(r => (AppCategories.TryParse(r.Category, out var c) ? c.ToString() : r.Category, r.Enabled, r.UseMinutes, r.BreakMinutes))
+        rules.Where(r => r is not null).Select(r => (AppCategories.TryParse(r.Category, out var c) ? c.ToString() : r.Category, r.Enabled, r.UseMinutes, r.BreakMinutes))
             .OrderBy(r => r.Item1, StringComparer.Ordinal).ToList();
 
     private static bool Same<T>(T expected, T actual) =>
