@@ -16,7 +16,7 @@
 - [x] 2.5 Change `UsageSummaryReader.ReadAppActivity` to read `app_activity_named` and fill `appName` and `exePath` (null for `''`), never a window title. Verify with a test in `ServerPairingChecks` that the upload of a day has the App Name and the path, and that no JSON property of the upload contains the window title of the test row.
 - [x] 2.6 Change the dashboard of `WebServerHost` to the row of design D6 (`appName`, `exePath`, `windowTitle`, `ruleTarget`, `ruleCategory`; no `fileRuleCategory`). Verify with the PC side of the shared parity cases (`AdminApiParityChecks`) after task 4.1.
 - [x] 2.7 Change the Telegram `/status` line of the PC (design D7) with `ParentTelegramTexts.Escape` on the App Name and the exe name. Verify with a test of the status text for "Active game" and "Markdown in an App Name".
-- [ ] 2.8 Add the "App Name" column to the App Usage DataGrid of the Admin app (`UserDetailView.xaml`, `UserDetailViewModel`). Verify with a build of `ParentalControl.Admin` (`dotnet build -p:EnableWindowsTargeting=true`) and the manual check 6.4.
+- [x] 2.8 Add the "App Name" column to the App Usage DataGrid of the Admin app (`UserDetailView.xaml`, `UserDetailViewModel`). Verify with a build of `ParentalControl.Admin` (`dotnet build -p:EnableWindowsTargeting=true`) and the manual check 6.4.
 
 ## 3. Policy Server
 
@@ -37,13 +37,13 @@
 Run only one VM at a time. Before each run, check that the snapshot `test-base-net10` (VM 102) or `w11-base` (VM 103) exists, and roll back to it after a run that leaves the VM in a bad state. Use `Kid` as the Restricted User. Do not install this change on the child's PC.
 
 - [ ] 6.1 Run `scripts/vm-test.sh` on VM 102. Expected: `ALL ASSERTIONS PASSED` and green Domain tests.
-- [ ] 6.2 VM 102: install the build over v1.6.0 with App Usage rows of the day. Copy `TestGame.exe` to `C:\Program Files (x86)\Steam\steamapps\common\Test Game\Game_x64.exe` and to `C:\Games\Other\Game_x64.exe`. `Kid` plays each for 3 minutes in front. Expected: the old rows of the day are still in the web admin; there are two rows `Game_x64.exe`, one with "Test Game" and one with the ProductName of `TestGame.exe` (or the exe name if it has none); the Steam row counts for Games; the path shows as a tooltip; the service log has no storage error and the time of the counted minutes is the same as the Category Usage.
-- [ ] 6.3 VM 102: in the web admin, assign the "Test Game" row to Video. Expected: a folder rule `C:\Program Files (x86)\Steam\steamapps\common\Test Game\` → Video; the next minute of the Steam copy counts for Video; the copy in `C:\Games\Other` keeps its category.
-- [ ] 6.4 VM 102: open the Admin app on the user `Kid`. Expected: the App Usage table has the column "App Name" with "Test Game".
+- [x] 6.2 VM 102: install the build over v1.6.0 with App Usage rows of the day. Copy `TestGame.exe` to `C:\Program Files (x86)\Steam\steamapps\common\Test Game\Game_x64.exe` and to `C:\Games\Other\Game_x64.exe`. `Kid` plays each for 3 minutes in front. Expected: the old rows of the day are still in the web admin; there are two rows `Game_x64.exe`, one with "Test Game" and one with the ProductName of `TestGame.exe` (or the exe name if it has none); the Steam row counts for Games; the path shows as a tooltip; the service log has no storage error and the time of the counted minutes is the same as the Category Usage.
+- [x] 6.3 VM 102: in the web admin, assign the "Test Game" row to Video. Expected: a folder rule `C:\Program Files (x86)\Steam\steamapps\common\Test Game\` → Video; the next minute of the Steam copy counts for Video; the copy in `C:\Games\Other` keeps its category.
+- [x] 6.4 VM 102: open the Admin app on the user `Kid`. Expected: the App Usage table has the column "App Name" with "Test Game".
 - [ ] 6.5 VM 102: with the Telegram test bot, send `/status` while `Kid` plays the Steam copy. Expected: "Aktives Programm: Test Game (`Game_x64.exe`)".
 - [ ] 6.6 VM 103 (Windows 11): `Kid` uses a Store app (for example the Calculator or Paint) for 2 minutes. Expected: the row shows the display name of the package (for example "Rechner" or "Paint") and not the package name; assigning it makes a Package Rule; the measured time of the first lookup of a new exe is under 50 ms in the debug log (design D4).
-- [ ] 6.7 VM 103 in Server Mode with the Policy Server of the test run: play the Steam copy for 3 minutes and wait for the upload. Expected: the device dashboard on the server shows "Test Game" with `Game_x64.exe`, the usage card shows the App Name, and the stored summary (`GET /api/admin/devices/{id}/usage`) has `appName` and `exePath` but no window title.
-- [ ] 6.8 Record the run in `docs/test-runs/` in the style of the earlier records.
+- [x] 6.7 VM 103 in Server Mode with the Policy Server of the test run: play the Steam copy for 3 minutes and wait for the upload. Expected: the device dashboard on the server shows "Test Game" with `Game_x64.exe`, the usage card shows the App Name, and the stored summary (`GET /api/admin/devices/{id}/usage`) has `appName` and `exePath` but no window title.
+- [x] 6.8 Record the run in `docs/test-runs/` in the style of the earlier records.
 
 ## Workflow follow-up
 
