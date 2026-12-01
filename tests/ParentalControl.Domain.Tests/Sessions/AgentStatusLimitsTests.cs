@@ -59,7 +59,10 @@ public class AgentStatusLimitsTests
             suspendedAppsTotal: suspended.Total,
             pendingApps: pending.Apps,
             pendingAppsTotal: pending.Total,
-            lockReason: "allowance");
+            lockReason: "allowance",
+            categoryBreaks: AgentStatusLimits.CategoryBreaks(
+                Enum.GetValues<ParentalControl.Domain.Categories.AppCategory>().Concat(Enum.GetValues<ParentalControl.Domain.Categories.AppCategory>())
+                    .Select(c => (c, DateTime.MaxValue, Worst(AgentStatusLimits.MaxShortChars)))));
 
         // The same envelope and serializer as AgentChannelHost.StatusAnswer.
         var json = JsonSerializer.SerializeToUtf8Bytes(new { id = long.MaxValue, type = "status", ok = true, status });
@@ -67,6 +70,29 @@ public class AgentStatusLimitsTests
         Assert.Equal(AgentChannelCodec.HeaderBytes + json.Length, AgentChannelCodec.Frame(json).Length);
         Assert.Contains("\"suspendedAppsTotal\":1000", System.Text.Encoding.UTF8.GetString(json));
         Assert.Equal(AgentStatusLimits.MaxOptions, prompt.options.Count);
+        Assert.Equal(AgentStatusLimits.MaxCategoryBreaks, status.categoryBreaks!.Count);
+    }
+
+    [Fact]
+    public void Category_breaks_leave_out_System_and_keep_the_order()
+    {
+        var end = new DateTime(2026, 12, 1, 14, 15, 0, DateTimeKind.Utc);
+        var list = AgentStatusLimits.CategoryBreaks([
+            (ParentalControl.Domain.Categories.AppCategory.Video, end, "15:15"),
+            (ParentalControl.Domain.Categories.AppCategory.System, end, "15:15"),
+            (ParentalControl.Domain.Categories.AppCategory.Games, end, "15:15:99"),
+        ]);
+        Assert.Equal(["Games", "Video"], list.Select(b => b.category));
+        Assert.Equal("15:15", list[0].endsLocal);
+        Assert.Equal(DateTimeKind.Utc, list[0].endsUtc.Kind);
+    }
+
+    [Fact]
+    public void Status_without_category_breaks_has_a_null_list()
+    {
+        // An answer of the service before category-breaks has no field; the record default keeps it optional.
+        var status = new AgentStatus("Kid", true, 60, null, false, false, null, null, null, false, 0, "de", null, [], 0, [], 0);
+        Assert.Null(status.categoryBreaks);
     }
 
     [Fact]

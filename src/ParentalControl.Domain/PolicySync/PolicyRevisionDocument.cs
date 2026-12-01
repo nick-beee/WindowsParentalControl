@@ -38,6 +38,12 @@ public sealed record PolicyContent(
 /// <param name="ScheduleDays">The day schedules (table <c>schedule_days</c>).</param>
 /// <param name="ScheduleExceptions">The schedule exceptions from today on (table <c>schedule_exceptions</c>).</param>
 /// <param name="BreakRule">The Break Rule (table <c>break_rules</c>), or null for none.</param>
+/// <param name="CategoryBreakRules">
+/// The Category Break Rules (table <c>category_break_rules</c>, change <c>category-breaks</c>, design D10). A list replaces
+/// the stored rules of the user, an empty list removes them. Null means a server that does not know the field: the PC
+/// keeps its stored rules (ADR 0017, decision 6). The constructor default keeps the field optional for
+/// <see cref="PolicyJson"/>, so a document of an older server or PC still parses; a null list is not written.
+/// </param>
 public sealed record PolicyUser(
     [property: JsonPropertyName("sid")] string Sid,
     [property: JsonPropertyName("displayName")] string DisplayName,
@@ -46,7 +52,9 @@ public sealed record PolicyUser(
     [property: JsonPropertyName("scheduleDays")] IReadOnlyList<PolicyScheduleDay> ScheduleDays,
     [property: JsonPropertyName("scheduleExceptions")] IReadOnlyList<PolicyScheduleException> ScheduleExceptions,
     [property: JsonPropertyName("breakRule")] PolicyBreakRule? BreakRule,
-    [property: JsonPropertyName("removed")] bool Removed = false);
+    [property: JsonPropertyName("removed")] bool Removed = false,
+    [property: JsonPropertyName("categoryBreakRules"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<PolicyCategoryBreakRule>? CategoryBreakRules = null);
 
 /// <summary>A row of <c>limits</c>. The times are "HH:mm", as the PC stores them.</summary>
 public sealed record PolicyLimit(
@@ -70,6 +78,13 @@ public sealed record PolicyScheduleException(
 
 /// <summary>A row of <c>break_rules</c>.</summary>
 public sealed record PolicyBreakRule(
+    [property: JsonPropertyName("enabled")] bool Enabled,
+    [property: JsonPropertyName("useMinutes")] int UseMinutes,
+    [property: JsonPropertyName("breakMinutes")] int BreakMinutes);
+
+/// <summary>A row of <c>category_break_rules</c>. <see cref="Category"/> is the name of an App Category except System.</summary>
+public sealed record PolicyCategoryBreakRule(
+    [property: JsonPropertyName("category")] string Category,
     [property: JsonPropertyName("enabled")] bool Enabled,
     [property: JsonPropertyName("useMinutes")] int UseMinutes,
     [property: JsonPropertyName("breakMinutes")] int BreakMinutes);

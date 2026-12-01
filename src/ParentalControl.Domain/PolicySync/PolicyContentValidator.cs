@@ -22,7 +22,8 @@ public sealed record PolicyValidationResult(string? Error, IReadOnlyDictionary<A
 /// The value check of the policy of a Policy Revision before the apply (design D8, D9). The apply writes the tables with
 /// SQL and skips the checks of the repositories, so this check refuses each value that the repositories and the
 /// readers of the enforcement refuse: a time that is not "HH:mm", minutes out of range, a weekday outside 0 to 6, a
-/// Break Rule out of range, an unknown App Category, an App Rule that <see cref="AppRule.Validate"/> refuses, and two
+/// Break Rule out of range, a Category Break Rule for System, for an unknown category, two times for one category or out of
+/// range, an unknown App Category, an App Rule that <see cref="AppRule.Validate"/> refuses, and two
 /// rows with the same key. One bad value makes the whole revision invalid: the PC keeps the applied policy.
 /// </summary>
 public static class PolicyContentValidator
@@ -133,6 +134,22 @@ public static class PolicyContentValidator
         if (user.BreakRule is { } rule && !new BreakRule(rule.Enabled, rule.UseMinutes, rule.BreakMinutes).IsValid)
             return $"the Break Rule must have {BreakRule.MinUseMinutes} to {BreakRule.MaxUseMinutes} minutes of use and " +
                    $"{BreakRule.MinBreakMinutes} to {BreakRule.MaxBreakMinutes} minutes of break.";
+
+        if (user.CategoryBreakRules is { } categoryRules)
+        {
+            var categories = new HashSet<AppCategory>();
+            foreach (var item in categoryRules)
+            {
+                if (item is null)
+                    return "a Category Break Rule is null.";
+                if (!AppCategories.TryParse(item.Category, out var category))
+                    return $"the App Category '{item.Category}' of a Category Break Rule is not known.";
+                if (CategoryBreakRule.Error(category, item.UseMinutes, item.BreakMinutes) is { } error)
+                    return $"Category Break Rule {category}: {error}";
+                if (!categories.Add(category))
+                    return $"the App Category {category} has two Category Break Rules.";
+            }
+        }
         return null;
     }
 

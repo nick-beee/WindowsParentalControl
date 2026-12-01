@@ -33,4 +33,12 @@ public static class PolicySettings
         PolicyKeys.Concat(ChildMessageKeys.All).ToFrozenSet(StringComparer.Ordinal);
 
     public static bool IsAllowed(string key) => AllowedKeys.Contains(key);
+
+    /// <summary>
+    /// The guard key of a Policy Revision (ADR 0017, <see cref="PolicyFeatures"/>): the features that the PC must know.
+    /// It is not in <see cref="AllowedKeys"/>: the server never stores it and its settings route refuses it, and the PC
+    /// checks it in <see cref="PolicyRevisionCheck"/> and never stores it. A PC before ADR 0017 refuses it as a key outside
+    /// its allowlist, so it keeps its last policy (fail closed).
+    /// </summary>
+    public const string RequiresKey = "policy_requires";
 }

@@ -7,7 +7,8 @@ namespace ParentalControl.Domain.PolicySync;
 /// Compares two policies by their meaning (central-policy-server, design D7, spec "The first policy comes from the PC").
 /// The Pairing uses it: the first revision of the server must have the policy that the PC sent, so a server error never
 /// changes the enforcement at the Pairing. The compare ignores the order of each list, the letter case of SIDs and App
-/// Rule patterns, the display names, the Bonus Grants, and a missing App Category (no limit, as the apply reads it).
+/// Rule patterns, the display names, the Bonus Grants, a missing App Category (no limit, as the apply reads it), the
+/// guard key <see cref="PolicySettings.RequiresKey"/>, and a null list of Category Break Rules on one side (ADR 0017).
 /// </summary>
 public static class PolicyContentComparer
 {
@@ -35,6 +36,10 @@ public static class PolicyContentComparer
                 return $"user {sid}: the schedule exceptions differ";
             if (!Same(e.BreakRule, a.BreakRule))
                 return $"user {sid}: the Break Rule differs";
+            // A null list is a side that does not know the field (an older PC or server): no difference (ADR 0017).
+            if (e.CategoryBreakRules is { } eRules && a.CategoryBreakRules is { } aRules
+                && !CategoryBreakRules(eRules).SequenceEqual(CategoryBreakRules(aRules)))
+                return $"user {sid}: the Category Break Rules differ";
         }
 
         var expectedCategories = Categories(expected);
@@ -61,6 +66,9 @@ public static class PolicyContentComparer
 
         foreach (var key in expected.Settings.Keys.Union(actual.Settings.Keys).Order(StringComparer.Ordinal))
         {
+            // The guard key is never stored on the PC; the server adds it to a revision (ADR 0017).
+            if (key == PolicySettings.RequiresKey)
+                continue;
             if (!expected.Settings.TryGetValue(key, out var e) || !actual.Settings.TryGetValue(key, out var a) || e != a)
                 return $"the setting {key} differs";
         }
@@ -99,6 +107,11 @@ public static class PolicyContentComparer
         }
         return map;
     }
+
+    /// <summary>The Category Break Rules by canonical category name, in order.</summary>
+    private static List<(string, bool, int, int)> CategoryBreakRules(IEnumerable<PolicyCategoryBreakRule> rules) =>
+        rules.Select(r => (AppCategories.TryParse(r.Category, out var c) ? c.ToString() : r.Category, r.Enabled, r.UseMinutes, r.BreakMinutes))
+            .OrderBy(r => r.Item1, StringComparer.Ordinal).ToList();
 
     private static bool Same<T>(T expected, T actual) =>
         JsonSerializer.Serialize(expected).Equals(JsonSerializer.Serialize(actual), StringComparison.Ordinal);

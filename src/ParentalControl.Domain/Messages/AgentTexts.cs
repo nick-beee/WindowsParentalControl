@@ -27,6 +27,8 @@ public static class AgentTexts
         ("tray_remaining_minutes",
             "Parental Control: noch {minutes} {minutes|Minute|Minuten}",
             "Parental Control: {minutes} {minutes|minute|minutes} left"),
+        // One line per running Category Break (category-breaks, design D7), in the widget and the tray tooltip.
+        ("category_break_line", "{name}: Pause bis {break_end}", "{name}: break until {break_end}"),
         ("widget_remaining_label", "RESTZEIT HEUTE", "TIME LEFT TODAY"),
         ("widget_settings_tooltip", "Einstellungen für Vollbild", "Fullscreen Settings"),
         ("widget_collapse_tooltip", "Widget verkleinern", "Collapse Widget"),
@@ -78,6 +80,13 @@ public static class AgentTexts
     private static readonly IReadOnlyDictionary<string, TextSet> Sets = TextCatalog.Build(Rows);
 
     public static TextSet For(string? preset) => TextCatalog.For(Sets, preset);
+
+    /// <summary>
+    /// The line of a running Category Break in the widget and the tray tooltip, for example "Spiele: Pause bis 15:15".
+    /// <paramref name="endsLocal"/> is the end in the Control Time Zone as "HH:mm", from the service.
+    /// </summary>
+    public static string CategoryBreakLine(TextSet texts, Categories.AppCategory category, string endsLocal) =>
+        texts.Format("category_break_line", ("name", CategoryNames.For(category, texts.Preset)), ("break_end", endsLocal));
 
     /// <summary>The tooltip of the tray icon for the remaining time.</summary>
     public static string RemainingTooltip(TextSet texts, int remainingSeconds)

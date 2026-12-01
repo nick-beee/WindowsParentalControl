@@ -131,6 +131,9 @@ public static class PolicyRevisionStore
                 ReplaceAppRules(connection, valid.Rules, nowUtc);
                 foreach (var (key, value) in policy.Settings)
                 {
+                    // The guard key of ADR 0017 is checked before the apply (PolicyRevisionCheck) and never stored.
+                    if (key == PolicySettings.RequiresKey)
+                        continue;
                     if (!PolicySettings.IsAllowed(key))
                         throw new PolicyApplyException(PolicyApplyRefusal.InvalidContent, $"The settings key '{key}' is not in the allowlist.");
                     Execute(connection, "INSERT INTO app_settings (key, value) VALUES (@k, @v) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
