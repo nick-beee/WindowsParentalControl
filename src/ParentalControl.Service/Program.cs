@@ -12,6 +12,9 @@ using ParentalControl.Service;
 DatabaseManager.RequireServiceStep();
 var startup = new ServiceStartup();
 var logger = startup.Logger;
+// Issue #83: the log names the version at each start. The first events stay in memory until the log file exists.
+logger.Information("Parental Control {Version} starts (file version {FileVersion})", ParentalControl.Core.AppVersion.DisplayName,
+    System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(ServiceStartup).Assembly.Location).FileVersion);
 
 var builder = Host.CreateApplicationBuilder(args);
 
