@@ -214,3 +214,18 @@ A change of the policy that a Device sends to the Policy Server, signed with its
 
 ## Setup Token
 A one-time token of 160 bits that sets up the TOTP sign-in of the Policy Server. The log shows it in 4 groups of 8 base32 characters. The server writes a new token to its container log at each start without a TOTP secret, and `pcserver reset-admin` writes one to its own output. Only the newest token is valid, one time and for 24 hours.
+
+## Parent Chat
+The one private Telegram chat that the bot of the Policy Server accepts commands, text answers and button taps from (change `server-telegram`). The parent binds it with a Chat Binding Code; a new binding replaces the old chat. The bot sends each Parent Alert and each Grace Request card to it. It is never a group chat. In Local Mode the PC bot uses its configured chat as before.
+
+## Chat Binding Code
+A one-time code that the Telegram card of the server web admin makes to bind the Parent Chat: 8 characters of Crockford base32, valid one time and for 10 minutes. The parent sends `/start <code>` to the bot from a private chat. The server keeps only its SHA-256 and accepts at most 20 wrong codes in one hour.
+
+## Parent Alert
+A message for the parent about a PC: a sign-in or sign-out notice, the administrator sign-in alert, a Break start, a blocked start, or an alert of the service such as the Storage Lockdown. In Server Mode the PC sends it to the Policy Server as typed data with an alert id of 128 random bits, and the server sends it one time to the Parent Chat with the name of the Device. In Local Mode the PC bot sends it.
+
+## Request Decision
+The answer of the parent to a Grace Request of a Device in Server Mode: approved minutes, an approved schedule exception or day schedule, or a decline with a preset reason or a custom reason. The Policy Server signs it with the Server Signing Key and delivers it on the poll connection for up to 7 days, until the PC confirms it. The PC applies it one time, marks its local request, and shows the child message after the Policy Revision with the change applied. The minutes themselves come as a Bonus Grant.
+
+## Bot Offer
+The bot token of a PC that the elevated Admin app sends to the Policy Server ("Move bot to server") in a signed device request. The server accepts it only while it has no bot token, and uses it only after the parent confirms it in the server web admin; it deletes an offer after 24 hours. The PC deletes its local token after the server accepted the offer.
