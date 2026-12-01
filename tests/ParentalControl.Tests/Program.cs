@@ -348,8 +348,9 @@ Debug.Assert(latestReq != null && latestReq.Id == schedReq.Id, "Latest request s
 Console.WriteLine("✅ Schedule Exception Precedence & Extended Grace Requests Verification Passed.");
 
 // 15. Test AppVersion & UpdateService SemVer Logic
-Debug.Assert(AppVersion.Current == "1.6.0", "Current version should be 1.6.0");
-Debug.Assert(AppVersion.DisplayName == "v1.6.0", "Display name should be v1.6.0");
+// The version itself is in AppVersion.cs, Directory.Build.props and the installer; AppVersionSourceTests checks that they are equal.
+Debug.Assert(System.Text.RegularExpressions.Regex.IsMatch(AppVersion.Current, @"^\d+\.\d+\.\d+$"), "The current version should be X.Y.Z: " + AppVersion.Current);
+Debug.Assert(AppVersion.DisplayName == "v" + AppVersion.Current, "The display name should be v + the current version: " + AppVersion.DisplayName);
 // Issue #83: the file version of the service and of Core is the app version (Directory.Build.props).
 Debug.Assert(FileVersionInfo.GetVersionInfo(typeof(ParentalControl.Service.ServiceStartup).Assembly.Location).FileVersion == AppVersion.Current + ".0",
     "The file version of ParentalControl.Service should be the app version");
