@@ -144,7 +144,8 @@ internal static class CategoryBreakChecks
 
             // During the break the category counts nothing.
             enforcer.AddPlay(user.Id, AppCategory.Study, 3);
-            Debug.Assert(CategoryBreakRepository.GetState(user.Id, AppCategory.Study).PlayMinutes == 0, "Play during the Category Break should count nothing");
+            Debug.Assert(CategoryBreakRepository.GetState(user.Id, AppCategory.Study).PlayMinutes == 10,
+                "Play during the Category Break should count nothing (the value of the start stays until the end)");
 
             // The end by the parent: an old start refuses, the right start ends; the end message only after a suspension.
             enforcer.MarkSuspended(user.Id, AppCategory.Study);
@@ -173,6 +174,34 @@ internal static class CategoryBreakChecks
             Debug.Assert(EventRepository.GetEvents(userSid: sid).Any(e => e.EventType == EventType.CATEGORY_BREAK_ENDED && e.Details.Contains("rule off")),
                 "The end of a removed rule should write CATEGORY_BREAK_ENDED with rule off");
             Debug.Assert(sender.Sent.All(m => m.SessionId == SessionId && !string.IsNullOrWhiteSpace(m.Body)), "Each message should go to the session of the child");
+
+            // Spec "Limit and break together": the Creative limit ends in the tick in which the play reaches N. The limit comes
+            // first, also in the next ticks, until the play grows again (only an exe with a longer App Limit can do that).
+            var creativeBefore = CategoryRepository.GetLimits()[AppCategory.Creative];
+            try
+            {
+                var today = ParentalControl.Core.ControlTime.Current.Today;
+                CategoryRepository.SetLimit(AppCategory.Creative, new DailyLimit(20, 20));
+                CategoryConfigCache.Invalidate();
+                enforcer.ChangeRule(user, AppCategory.Creative, new CategoryBreakRule(true, 10, 5));
+                enforcer.AddPlay(user.Id, AppCategory.Creative, 4);
+                enforcer.Tick(); // 6 minutes left: no warning yet
+                var sentBefore = sender.Sent.Count;
+                CategoryUsageRepository.AddMinutes(user.Id, today, AppCategory.Creative, 20 - UsageLedger.Shared.CategoryUsage(user.Id, today).GetValueOrDefault(AppCategory.Creative));
+                enforcer.AddPlay(user.Id, AppCategory.Creative, 6);
+                enforcer.Tick();
+                enforcer.Tick();
+                Debug.Assert(!enforcer.IsRunning(user.Id, AppCategory.Creative) && sender.Sent.Count == sentBefore,
+                    "A Category Limit that ends with the play should come first, also in the next tick, and send no break message");
+                enforcer.AddPlay(user.Id, AppCategory.Creative, 1);
+                enforcer.Tick();
+                Debug.Assert(enforcer.IsRunning(user.Id, AppCategory.Creative), "Play that grows after the limit (an App Limit) should start the Category Break");
+            }
+            finally
+            {
+                CategoryRepository.SetLimit(AppCategory.Creative, creativeBefore);
+                CategoryConfigCache.Invalidate();
+            }
         }
         finally
         {

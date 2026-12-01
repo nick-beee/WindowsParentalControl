@@ -48,11 +48,13 @@ public sealed class CategoryBreakEnforcer
 
     private readonly ConcurrentDictionary<(int UserId, AppCategory Category), DateTime> _lastRunningMessage = new();
 
-    // The Category Limits that were reached at the last tick: a limit that ended in an earlier tick does not stop a
-    // Category Break (design, "Notes from the build").
-    private readonly Dictionary<(int UserId, AppCategory Category), bool> _limitReachedLastTick = new();
+    // The Category Play Time at the first tick in which the Category Limit was reached. The limit comes first until the
+    // play grew after it (design, "Notes from the build").
+    private readonly Dictionary<(int UserId, AppCategory Category), int> _playAtLimit = new();
 
-    private bool _started;
+    // The service start step runs one time per process, before any other step (design D3). Each other step waits for it.
+    private readonly object _startGate = new();
+    private volatile bool _started;
 
     /// <summary>The suspension planner must run soon: a Category Break ended or a rule changed outside a tick.</summary>
     public event Action? Changed;
@@ -108,10 +110,13 @@ public sealed class CategoryBreakEnforcer
     /// <summary>The rule and the state of each App Category except System of the user.</summary>
     public IReadOnlyList<CategoryBreakStatus> GetStatus(int userId)
     {
+        EnsureStarted();
         var list = new List<CategoryBreakStatus>();
         foreach (var category in CategoryBreakRule.AllowedCategories)
         {
             var (result, rule) = Apply(userId, category, (r, state, _) => (new CategoryBreakResult(state, []), r));
+            // A rule that changed outside the enforcer runs its change step here; its actions (an end) must not get lost.
+            RunActions(userId, category, result.Actions);
             var s = result.State;
             list.Add(new CategoryBreakStatus(category, rule, s.PlayMinutes, s.BreakStartedUtc, s.BreakEndsUtc));
         }
@@ -169,7 +174,8 @@ public sealed class CategoryBreakEnforcer
     public void MarkSuspended(int userId, AppCategory category)
     {
         if (!CategoryBreakRule.IsAllowedCategory(category)) return;
-        Apply(userId, category, (_, state, now) => new CategoryBreakResult(CategoryBreakPlanner.MarkSuspended(state, now), []));
+        var result = Apply(userId, category, (_, state, now) => new CategoryBreakResult(CategoryBreakPlanner.MarkSuspended(state, now), []));
+        RunActions(userId, category, result.Actions);
     }
 
     // --- Parent ---
@@ -283,11 +289,20 @@ public sealed class CategoryBreakEnforcer
         var key = (userId, category);
         lock (_gate)
         {
-            var reachedBefore = _limitReachedLastTick.GetValueOrDefault(key);
-            _limitReachedLastTick[key] = limit?.IsReached ?? false;
-            if (limit is null) return null;
-            if (!limit.IsReached) return limit.RemainingMinutes;
-            return reachedBefore ? null : 0;
+            if (limit is null || !limit.IsReached)
+            {
+                _playAtLimit.Remove(key);
+                return limit?.RemainingMinutes;
+            }
+            // The limit is reached. It comes first until the Category Play Time grew after the tick in which the limit was
+            // reached: only an exe with a longer App Limit can still add play, and its Category Break applies.
+            var play = ReadState(userId, category).PlayMinutes;
+            if (!_playAtLimit.TryGetValue(key, out var playThen))
+            {
+                _playAtLimit[key] = play;
+                return 0;
+            }
+            return play > playThen ? null : 0;
         }
     }
 
@@ -302,23 +317,25 @@ public sealed class CategoryBreakEnforcer
     /// </summary>
     private void EnsureStarted()
     {
-        lock (_gate)
+        if (_started) return;
+        lock (_startGate)
         {
             if (_started) return;
-            _started = true;
-        }
-        var bootUtc = DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
-        foreach (var user in UserRepository.GetAll().Where(u => u.IsRestricted))
-        {
-            var hasUnlocked = UnlockedSessions(user).Count > 0;
-            foreach (var category in CategoryBreakRepository.GetStates(user.Id).Keys.Where(CategoryBreakRule.IsAllowedCategory))
+            var bootUtc = DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
+            foreach (var user in UserRepository.GetAll().Where(u => u.IsRestricted))
             {
-                var result = Apply(user.Id, category,
-                    (rule, state, now) => CategoryBreakPlanner.ServiceStart(rule, state, now, hasUnlocked, bootUtc));
-                RunActions(user.Id, category, result.Actions);
-                _logger.Information("Category Break state {Category} of {Username} at the service start: {State} (unlocked session: {Unlocked}, boot {Boot:o})",
-                    category, user.Username, ReadState(user.Id, category), hasUnlocked, bootUtc);
+                var hasUnlocked = UnlockedSessions(user).Count > 0;
+                foreach (var category in CategoryBreakRepository.GetStates(user.Id).Keys.Where(CategoryBreakRule.IsAllowedCategory))
+                {
+                    var result = Apply(user.Id, category,
+                        (rule, state, now) => CategoryBreakPlanner.ServiceStart(rule, state, now, hasUnlocked, bootUtc));
+                    RunActions(user.Id, category, result.Actions);
+                    _logger.Information("Category Break state {Category} of {Username} at the service start: {State} (unlocked session: {Unlocked}, boot {Boot:o})",
+                        category, user.Username, ReadState(user.Id, category), hasUnlocked, bootUtc);
+                }
             }
+            // Set only after the whole step: a failed read leaves it for the next call, so no step sees an old last play.
+            _started = true;
         }
     }
 
@@ -367,6 +384,10 @@ public sealed class CategoryBreakEnforcer
                     _unsaved[key] = result.State;
             }
 
+            // The start message counts as the message during the break: take its slot before the break is visible, so a
+            // category check in between sends no running message before the start message.
+            foreach (var started in actions.OfType<StartCategoryBreak>())
+                _lastRunningMessage[key] = started.StartUtc;
             if (result.State.BreakEndsUtc is { } end && result.State.BreakStartedUtc is { } start && now < end)
                 _running[key] = (start, end);
             else
@@ -426,8 +447,6 @@ public sealed class CategoryBreakEnforcer
                 }
                 case StartCategoryBreak start:
                 {
-                    // The start message counts as the message during the break for the processes that the break suspends now.
-                    _lastRunningMessage[(userId, category)] = start.StartUtc;
                     var message = CategoryBreakTexts.Start(preset, category, start.StartUtc, start.EndsUtc, zone);
                     foreach (var sessionId in sessions)
                         _messages.Send(sessionId, message.Title, message.Body);

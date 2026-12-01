@@ -768,7 +768,13 @@ public sealed class SessionProbeHost : BackgroundService
             {
                 _ledger.AddCategory(userId, today, category, minutes);
                 // The Category Play Time: the same minutes at the same moment (category-breaks, design D2). The only caller.
-                _enforcer.CategoryBreaks.AddPlay(userId, category, minutes);
+                // A failure must not stop the other categories and the App Usage of this sample.
+                try { _enforcer.CategoryBreaks.AddPlay(userId, category, minutes); }
+                catch (Exception ex)
+                {
+                    var failure = StorageHealth.Shared.ReportFailure("category play time", ex);
+                    _logger.Error(ex, "The Category Play Time of {Category} could not be counted ({Cause})", category, failure.Kind);
+                }
                 tickNeeded = true;
             }
         }
