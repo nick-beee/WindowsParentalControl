@@ -137,7 +137,11 @@ public static class ServerDateExtensions
     });
 
     /// <summary>The value of the features header.</summary>
-    public const string ServerFeatures = ParentalControl.Domain.PolicySync.TelegramRoutes.FeatureTelegram;
+    public const string ServerFeatures = ParentalControl.Domain.PolicySync.TelegramRoutes.FeatureTelegram + ","
+        + ParentalControl.Domain.PolicySync.TelegramRoutes.FeatureCategoryBreaks;
+
+    /// <summary>The features of the server as a list, for the poll answer (server-telegram D14, category-breaks D10).</summary>
+    public static IReadOnlyList<string> ServerFeatureList { get; } = ParentalControl.Domain.PolicySync.TelegramRoutes.ParseFeatures(ServerFeatures);
 
     /// <summary>
     /// Sends the <c>Date</c> header on each answer, from the clock of the server (design D5). The PC takes the request

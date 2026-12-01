@@ -196,6 +196,59 @@ internal static class DeviceActions
         c.Actions.Add(new AnswerAction(tap.CallbackId, ServerTelegramTexts.Sending));
     }
 
+    /// <summary>The ref_id of a Category Break ticket: "&lt;category&gt;|&lt;start&gt;|&lt;end&gt;".</summary>
+    public static string CategoryBreakRef(Domain.Categories.AppCategory category, DateTimeOffset start, DateTimeOffset end) =>
+        $"{category}|{DbSession.Time(start)}|{DbSession.Time(end)}";
+
+    public static (Domain.Categories.AppCategory Category, DateTimeOffset Start, DateTimeOffset End)? ParseCategoryBreakRef(string? refId)
+    {
+        var parts = refId?.Split('|');
+        if (parts is not { Length: 3 } || !Domain.Categories.AppCategories.TryParse(parts[0], out var category)
+            || !CategoryBreakRule.IsAllowedCategory(category))
+            return null;
+        try { return (category, DbSession.ParseTime(parts[1]), DbSession.ParseTime(parts[2])); }
+        catch (FormatException) { return null; }
+    }
+
+    /// <summary>
+    /// The end button of a Category Break notice (category-breaks, design D9): the Server Command
+    /// <c>end_category_break</c> with the category and the start of the ticket, so the PC ends only that Category Break.
+    /// A second tap, a tap after the end time, or a ticket of a removed device sends nothing.
+    /// </summary>
+    public static void EndCategoryBreak(TelegramBot.UpdateContext c, Security.ServerSigningKey key, TicketRow ticket, Tap tap)
+    {
+        var db = c.Db;
+        var data = ParseCategoryBreakRef(ticket.RefId);
+        if (tap.Option != EndOption || ticket.DeviceId is null || ticket.Sid is null || data is null)
+        {
+            c.Actions.Add(new AnswerAction(tap.CallbackId, ServerTelegramTexts.UnknownButton));
+            return;
+        }
+        TelegramStore.SetTicketMessage(db, ticket.TicketId, tap.ChatId, tap.MessageId);
+        if (ticket.State != TelegramStore.StateOpen)
+        {
+            c.Actions.Add(new AnswerAction(tap.CallbackId, ticket.State == TelegramStore.StateAwaitingCommand ? ServerTelegramTexts.Sending : BreakTelegramTexts.AlreadyEnded()));
+            return;
+        }
+        var (category, started, ends) = data.Value;
+        if (ends <= c.Now)
+        {
+            TelegramStore.SetTicketState(db, ticket.TicketId, TelegramStore.StateDone, "ended");
+            c.Actions.Add(new AnswerAction(tap.CallbackId, BreakTelegramTexts.AlreadyEnded()));
+            return;
+        }
+        if (DeviceRepository.Get(db, ticket.DeviceId) is not { IsRemoved: false })
+        {
+            c.Actions.Add(new AnswerAction(tap.CallbackId, ServerTelegramTexts.DeviceGone));
+            return;
+        }
+        var command = CommandService.Insert(db, key, c.Now, ticket.DeviceId, ServerCommandKind.EndCategoryBreak, ticket.Sid,
+            new ServerCommandParameters(BreakStartedUtc: started, Category: category.ToString()), Actor);
+        TelegramStore.SetTicketCommand(db, ticket.TicketId, command.CommandId);
+        c.Wake.Add(ticket.DeviceId);
+        c.Actions.Add(new AnswerAction(tap.CallbackId, ServerTelegramTexts.Sending));
+    }
+
     public static void AdminVerify(TelegramBot.UpdateContext c, Security.ServerSigningKey key, TicketRow ticket, Tap tap)
     {
         var db = c.Db;

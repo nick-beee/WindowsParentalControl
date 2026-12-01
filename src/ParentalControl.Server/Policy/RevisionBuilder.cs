@@ -11,8 +11,9 @@ public sealed class PolicyRefusedException(string message) : Exception(message);
 
 /// <summary>
 /// Builds and signs the Policy Revision of one device (design D6, D8; spec "Each policy change makes a signed Policy
-/// Revision"). The revision has the complete policy of the device: its users with their per-user policy, the App
-/// Categories, the App Rules for all devices and for this device, the settings and the open Bonus Grants. The order of
+/// Revision"). The revision has the complete policy of the device: its users with their per-user policy (also the
+/// Category Break Rules), the App Categories, the App Rules for all devices and for this device, the settings (with the
+/// guard key <c>policy_requires</c> of ADR 0017 when a Category Break Rule is on) and the open Bonus Grants. The order of
 /// each list is fixed, so the same policy gives the same document except the number and the time.
 /// </summary>
 public static class RevisionBuilder
@@ -43,7 +44,9 @@ public static class RevisionBuilder
             PolicyRepository.ScheduleExceptions(db, u.Id, today)
                 .Select(e => new PolicyScheduleException(e.Date, e.DailyMinutes, e.ScheduleStart, e.ScheduleEnd)).ToList(),
             PolicyRepository.GetBreakRule(db, u.Id),
-            u.Removed)).ToList();
+            u.Removed,
+            // category-breaks: each user has the field, also as an empty list (ADR 0017, decision 6).
+            PolicyRepository.CategoryBreakRules(db, u.Id))).ToList();
 
         var limits = PolicyRepository.CategoryLimits(db);
         var categories = AppCategories.All
@@ -89,6 +92,10 @@ public static class RevisionBuilder
         var badKey = content.Settings.Keys.FirstOrDefault(k => !PolicySettings.IsAllowed(k));
         if (badKey is not null)
             throw new PolicyRefusedException($"The settings key '{badKey}' is not in the allowlist.");
+
+        // ADR 0017, decision 1: a revision with a Category Break Rule that is on gets the guard key, so a PC that does not
+        // know category breaks refuses the whole revision and keeps its last policy (fail closed).
+        content = PolicyFeatures.WithGuard(content);
 
         var number = checked(DeviceRepository.NewestRevision(db, deviceId) + 1);
         var document = PolicyJson.Serialize(new PolicyRevisionDocument(deviceId, number, nowUtc, content));

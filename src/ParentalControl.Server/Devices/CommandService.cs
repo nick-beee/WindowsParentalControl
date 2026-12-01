@@ -57,7 +57,7 @@ public sealed class CommandService(ServerDatabase database, ServerSigningKey key
     /// Signs and stores a command in the transaction of the caller (the bot of the server, which saves the Telegram
     /// offset in the same transaction). The caller wakes the poll of the device after the commit. Each kind keeps only
     /// its own parameters: <c>lock</c> the countdown and the message, <c>end_break</c> the Break start,
-    /// <c>security_lock</c> the session.
+    /// <c>security_lock</c> the session, <c>end_category_break</c> the category and the Break start.
     /// </summary>
     public static CommandRow Insert(DbSession db, ServerSigningKey key, DateTimeOffset now, string deviceId, ServerCommandKind kind, string sid,
         ServerCommandParameters? parameters, string actor)
@@ -73,6 +73,13 @@ public sealed class CommandService(ServerDatabase database, ServerSigningKey key
                 break;
             case ServerCommandKind.EndBreak:
                 effective = parameters?.BreakStartedUtc is { } start ? new ServerCommandParameters(BreakStartedUtc: start) : null;
+                break;
+            case ServerCommandKind.EndCategoryBreak:
+                // category-breaks (design D8): the category, and the start only from a Telegram button.
+                if (!Domain.Categories.AppCategories.TryParse(parameters?.Category, out var category)
+                    || !Domain.Breaks.CategoryBreakRule.IsAllowedCategory(category))
+                    throw new ArgumentException("An end of a Category Break needs an App Category other than System.", nameof(parameters));
+                effective = new ServerCommandParameters(BreakStartedUtc: parameters!.BreakStartedUtc, Category: category.ToString());
                 break;
             case ServerCommandKind.SecurityLock:
                 if (parameters?.SessionId is not (>= 1))

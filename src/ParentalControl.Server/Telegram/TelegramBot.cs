@@ -289,6 +289,9 @@ public sealed class TelegramBot(
             case TelegramStore.TicketAdminVerify:
                 DeviceActions.AdminVerify(c, key, ticket, tap);
                 break;
+            case TelegramStore.TicketCategoryBreak:
+                DeviceActions.EndCategoryBreak(c, key, ticket, tap);
+                break;
             default:
                 c.Actions.Add(new AnswerAction(callbackId, ServerTelegramTexts.UnknownButton));
                 break;

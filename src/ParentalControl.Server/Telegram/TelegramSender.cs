@@ -97,6 +97,14 @@ public sealed class TelegramSender(ServerDatabase database, TelegramBot bot, Tim
                 return (text, Keyboard.Rows(ticketId, [[(BreakTelegramTexts.EndButton(ParentTelegramTexts.Limit(p.Username, 64)), DeviceActions.EndOption)]]),
                     ticketId);
             }
+            case ParentAlertKinds.CategoryBreakStarted when p.Sid is not null && p.BreakStartedUtc is { } cbStart && p.BreakEndsUtc is { } cbEnd
+                                                             && cbEnd > now && !device.IsRemoved
+                                                             && Domain.Categories.AppCategories.TryParse(p.Category, out var category):
+            {
+                var ticketId = TelegramStore.InsertTicket(db, TelegramStore.TicketCategoryBreak, device.DeviceId, p.Sid,
+                    DeviceActions.CategoryBreakRef(category, cbStart, cbEnd), [DeviceActions.EndOption], now);
+                return (text, Keyboard.Rows(ticketId, [[(CategoryBreakTelegramTexts.NoticeButton(), DeviceActions.EndOption)]]), ticketId);
+            }
             default:
                 return (text, null, null);
         }
@@ -212,6 +220,19 @@ public sealed class TelegramSender(ServerDatabase database, TelegramBot bot, Tim
             {
                 ServerCommandResult.Done => ServerTelegramTexts.Locked(local),
                 ServerCommandResult.NotSignedIn => ServerTelegramTexts.LockNotSignedIn,
+                _ => ServerTelegramTexts.CommandFailed,
+            };
+        }
+        if (ticket.Kind == TelegramStore.TicketCategoryBreak)
+        {
+            var name = ticket.DeviceId is not null && ticket.Sid is not null
+                ? Policy.PolicyRepository.GetUserBySid(db, ticket.DeviceId, ticket.Sid)?.DisplayName ?? ""
+                : "";
+            var category = DeviceActions.ParseCategoryBreakRef(ticket.RefId)?.Category ?? Domain.Categories.AppCategory.Unknown;
+            return command.Result switch
+            {
+                ServerCommandResult.Done => CategoryBreakTelegramTexts.Ended(TelegramMarkup.Html.Escape(ParentTelegramTexts.Limit(name, 64)), category),
+                ServerCommandResult.NoBreak => BreakTelegramTexts.AlreadyEnded(),
                 _ => ServerTelegramTexts.CommandFailed,
             };
         }

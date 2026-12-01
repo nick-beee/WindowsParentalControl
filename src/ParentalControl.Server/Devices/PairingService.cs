@@ -161,6 +161,13 @@ public sealed class PairingService(ServerDatabase database, PolicyService policy
                 PolicyRepository.UpsertScheduleException(db, userId, exception, now);
             if (user.BreakRule is { } rule)
                 PolicyRepository.SetBreakRule(db, userId, rule, now);
+            // category-breaks: the Category Break Rules of the PC (the validator checked them; an older PC sends none).
+            foreach (var cbr in user.CategoryBreakRules ?? [])
+            {
+                Domain.Categories.AppCategories.TryParse(cbr.Category, out var category);
+                PolicyRepository.SetCategoryBreakRule(db, userId, category,
+                    new Domain.Breaks.CategoryBreakRule(cbr.Enabled, cbr.UseMinutes, cbr.BreakMinutes));
+            }
         }
 
         // The App Rules of the PC are for this PC only (design D10): its folder rules name its own folders.
@@ -202,7 +209,8 @@ public sealed class PairingService(ServerDatabase database, PolicyService policy
             || request.Policy.Users.Any(u => u is null || string.IsNullOrWhiteSpace(u.Sid) || u.Sid.Length > MaxSidLength
                                              || u.DisplayName is null || u.DisplayName.Length > MaxUserNameLength
                                              || u.ScheduleDays is null || u.ScheduleExceptions is null
-                                             || u.ScheduleDays.Any(d => d is null) || u.ScheduleExceptions.Any(e => e is null)))
+                                             || u.ScheduleDays.Any(d => d is null) || u.ScheduleExceptions.Any(e => e is null)
+                                             || u.CategoryBreakRules?.Any(r => r is null) == true))
             return "A user of the policy, a day schedule or a schedule exception is not valid.";
         if (request.Policy.Settings is null || request.Policy.Settings.Any(kv => kv.Value is null))
             return "The settings are not valid.";

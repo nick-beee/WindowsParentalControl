@@ -15,6 +15,8 @@ export function device(overrides: Partial<Device> = {}): Device {
     removedAt: null,
     controlTimeZone: 'W. Europe Standard Time',
     timeZoneWarning: null,
+    policyFeatures: ['category_breaks'],
+    categoryBreaksWarning: null,
     users: [
       { userId: 7, sid: 'S-1-5-21-1-1001', username: 'Kid', isRestricted: true, removed: false },
       { userId: 8, sid: 'S-1-5-21-1-1002', username: 'Parent', isRestricted: false, removed: false },

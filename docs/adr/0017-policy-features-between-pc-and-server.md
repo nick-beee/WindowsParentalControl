@@ -1,7 +1,7 @@
 # 17. Policy Features Between the PC and the Policy Server
 
 ## Status
-Proposed (change `category-breaks`, 2026-12-01). The orchestrator decided the details under the user's delegation. The design is in `openspec/changes/category-breaks/design.md` (D10). This ADR becomes "Accepted" when the user approves the proposal.
+Accepted for the build (change `category-breaks`, 2026-12-01). The orchestrator decided the details under the user's delegation and approved the proposal (PR #120). The design is in `openspec/changes/category-breaks/design.md` (D10). The build: PR #122 (the guard key, `PolicyFeatures`, the field `categoryBreakRules`), PR #123 (the enforcement on the PC), and the PRs of Server Mode on the PC and of the Policy Server. The VM runs of group 8 in `tasks.md` are open; this status names them when they pass.
 
 ## Context
 A Policy Server serves PCs of different versions: the parent updates the server and the PCs at different times, and a PC can also go back to an older version. The PC parses a Policy Revision with `PolicyJson`, which ignores an unknown property, so that a newer server can add a field. For a field that restricts the child, this is fail open: an older PC drops a Category Break Rule without an error and enforces fewer limits than the parent set. The same PC refuses a whole revision for a settings key outside its allowlist and refuses an unknown Server Command kind. The settings of the server are global, so a new settings key goes to each PC. Until now the server reported its features to the PC (`features`, change `server-telegram`), but the PC reported nothing to the server.

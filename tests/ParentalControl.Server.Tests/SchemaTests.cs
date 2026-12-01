@@ -15,6 +15,8 @@ public class SchemaTests
         // Version 2: server-telegram.
         "telegram_bot", "telegram_binding_codes", "telegram_binding_failures", "telegram_bot_offers", "telegram_tickets", "parent_alerts",
         "alert_rate", "grace_requests", "request_decisions", "break_notices",
+        // Version 3: category-breaks.
+        "category_break_rules",
     ];
 
     [Fact]
@@ -26,8 +28,8 @@ public class SchemaTests
         var (version, tables) = server.Database.Read(db => (
             db.ScalarLong("PRAGMA user_version;"),
             db.Query("SELECT name FROM sqlite_master WHERE type = 'table'", r => r.GetString(0))));
-        Assert.Equal(2, version);
-        Assert.Equal(2, ServerSchema.CurrentVersion);
+        Assert.Equal(3, version);
+        Assert.Equal(3, ServerSchema.CurrentVersion);
         foreach (var table in Tables)
             Assert.Contains(table, tables);
     }
@@ -48,7 +50,7 @@ public class SchemaTests
             db.ScalarLong("PRAGMA user_version;"),
             db.Scalar("SELECT name FROM devices WHERE device_id = 'dev-1'"),
             db.Scalar("SELECT value FROM settings WHERE key = 'language_preset'")));
-        Assert.Equal(2, version);
+        Assert.Equal(3, version);
         Assert.Equal("Kinder-PC", name);
         Assert.Equal("de", preset);
     }
@@ -77,7 +79,7 @@ public class SchemaTests
                                   "VALUES ('c2', 'dev-1', 'security_lock', 'S-1', x'01', x'02', 'x', 'x')";
             Assert.Throws<SqliteException>(() => refused.ExecuteNonQuery());
 
-            ServerSchema.Migrate(connection);
+            ServerSchema.Migrate(connection, targetVersion: 2);
 
             Assert.Equal(2, ServerSchema.ReadVersion(connection));
             using var read = connection.CreateCommand();
@@ -92,6 +94,55 @@ public class SchemaTests
             index.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'ix_commands_device_state'";
             Assert.Equal(1L, (long)index.ExecuteScalar()!);
         }
+    }
+
+    [Fact]
+    public void Step_3_keeps_the_commands_and_tickets_of_version_2_and_allows_the_category_break_kinds()
+    {
+        // category-breaks 6.1: the rebuild of commands and telegram_tickets keeps each row, and a new ticket never gets the
+        // id of an old one (an old button must not reach a new ticket).
+        var dir = TempFolder.Create();
+        var path = Path.Combine(dir, "server.db");
+        var cs = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString();
+        using var connection = new SqliteConnection(cs);
+        connection.Open();
+        ServerSchema.Migrate(connection, targetVersion: 2);
+        void Execute(string sql)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.ExecuteNonQuery();
+        }
+        object? Scalar(string sql)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            return command.ExecuteScalar();
+        }
+        Execute("""
+            INSERT INTO devices (device_id, name, public_key, paired_at_utc) VALUES ('dev-1', 'PC', x'01', '2026-12-01T10:00:00.0000000Z');
+            INSERT INTO commands (command_id, device_id, kind, sid, document, signature, created_at_utc, not_after_utc, state, result)
+            VALUES ('c1', 'dev-1', 'end_break', 'S-1', x'01', x'02', '2026-12-01T10:00:00.0000000Z', '2026-12-01T10:02:00.0000000Z', 'done', 'no_break');
+            INSERT INTO telegram_tickets (device_id, sid, kind, ref_id, created_at_utc, expires_at_utc) VALUES ('dev-1', 'S-1', 'break', 'r1', 'x', 'y');
+            INSERT INTO telegram_tickets (device_id, sid, kind, ref_id, created_at_utc, expires_at_utc) VALUES ('dev-1', 'S-1', 'break', 'r2', 'x', 'y');
+            DELETE FROM telegram_tickets WHERE ref_id = 'r2';
+            """);
+        Assert.Throws<SqliteException>(() => Execute(
+            "INSERT INTO commands (command_id, device_id, kind, sid, document, signature, created_at_utc, not_after_utc) " +
+            "VALUES ('c2', 'dev-1', 'end_category_break', 'S-1', x'01', x'02', 'x', 'x')"));
+
+        ServerSchema.Migrate(connection);
+
+        Assert.Equal(3, ServerSchema.ReadVersion(connection));
+        Assert.Equal("no_break", Scalar("SELECT result FROM commands WHERE command_id = 'c1'"));
+        Assert.Equal("r1", Scalar("SELECT ref_id FROM telegram_tickets WHERE ticket_id = 1"));
+        Execute("INSERT INTO commands (command_id, device_id, kind, sid, document, signature, created_at_utc, not_after_utc) " +
+                "VALUES ('c2', 'dev-1', 'end_category_break', 'S-1', x'01', x'02', 'x', 'x')");
+        Execute("INSERT INTO telegram_tickets (device_id, sid, kind, ref_id, created_at_utc, expires_at_utc) VALUES ('dev-1', 'S-1', 'category_break', 'r3', 'x', 'y')");
+        Assert.Equal(3L, Scalar("SELECT ticket_id FROM telegram_tickets WHERE ref_id = 'r3'"));
+        Assert.Null(Scalar("SELECT policy_features FROM devices WHERE device_id = 'dev-1'") is DBNull ? null : "x");
+        Assert.Equal(1L, Scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'ix_telegram_tickets_state'"));
+        Assert.Equal(1L, Scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'ix_commands_device_state'"));
     }
 
     [Fact]

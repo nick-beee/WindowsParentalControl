@@ -40,16 +40,16 @@
 
 ## 6. Policy Server
 
-- [ ] 6.1 Add the schema step of design D12 (`category_break_rules`, `devices.policy_features`, the rebuild of `commands` with `end_category_break`). Verify with a server test that upgrades a database of the previous version with commands and keeps them (`dotnet test tests/ParentalControl.Server.Tests`).
-- [ ] 6.2 Store the `features` of each valid signed poll in `devices.policy_features`, and add `category_breaks` to the server features. Verify with server tests that an unsigned or invalid poll does not change the features, and that a poll without the parameter clears them.
-- [ ] 6.3 Add `categoryBreakRules` to the revision builder (each user, also `[]`), the guard key `policy_requires` for a revision with a rule that is on, the refusal of `policy_requires` in the settings route, and the take-over of the rules at the Pairing. Verify with server tests for "Rule on", "All rules off", "Pairing keeps the rules of the PC" and that only the device of the change gets a revision.
-- [ ] 6.4 Add the routes of design D11 per device with `deviceSupported`, the 409 for a rule that is on and a device without the feature, and the end route that sends `end_category_break`. Verify with server tests for each status and that the response shape equals the PC shape (the parity test of the routes).
-- [ ] 6.5 Accept the Parent Alert `category_break_started`, render it with the device name, and make its button a server ticket of the kind `category_break` (device, SID, category, start; callback `t:<ticketId>:<option>`) that sends `end_category_break` with the start. Verify with server tests against the fake Bot API: no device value in the callback data, a second tap, an expired ticket, and a tap from another chat.
-- [ ] 6.6 Show in the device list a device without `category_breaks` that has a rule that is on. Verify with a server test of the device list answer.
+- [x] 6.1 Add the schema step of design D12 (`category_break_rules`, `devices.policy_features`, the rebuild of `commands` with `end_category_break`). Verify with a server test that upgrades a database of the previous version with commands and keeps them (`dotnet test tests/ParentalControl.Server.Tests`).
+- [x] 6.2 Store the `features` of each valid signed poll in `devices.policy_features`, and add `category_breaks` to the server features. Verify with server tests that an unsigned or invalid poll does not change the features, and that a poll without the parameter clears them.
+- [x] 6.3 Add `categoryBreakRules` to the revision builder (each user, also `[]`), the guard key `policy_requires` for a revision with a rule that is on, the refusal of `policy_requires` in the settings route, and the take-over of the rules at the Pairing. Verify with server tests for "Rule on", "All rules off", "Pairing keeps the rules of the PC" and that only the device of the change gets a revision.
+- [x] 6.4 Add the routes of design D11 per device with `deviceSupported`, the 409 for a rule that is on and a device without the feature, and the end route that sends `end_category_break`. Verify with server tests for each status and that the response shape equals the PC shape (the parity test of the routes).
+- [x] 6.5 Accept the Parent Alert `category_break_started`, render it with the device name, and make its button a server ticket of the kind `category_break` (device, SID, category, start; callback `t:<ticketId>:<option>`) that sends `end_category_break` with the start. Verify with server tests against the fake Bot API: no device value in the callback data, a second tap, an expired ticket, and a tap from another chat.
+- [x] 6.6 Show in the device list a device without `category_breaks` that has a rule that is on. Verify with a server test of the device list answer.
 
 ## 7. Web admin
 
-- [ ] 7.1 Add the typed client calls and the section "Pausen pro Kategorie" to `BreaksCard.tsx` (switch, N, M, state, save, end with a confirmation, the range check before the `PUT`, the disabled state with the text when `deviceSupported` is false). Add all strings to `web/admin/src/i18n/de.ts`. Verify with Vitest tests in `BreaksCard.test.tsx` and `npm run lint`, `npm run typecheck` and `npm test` in `web/admin`.
+- [x] 7.1 Add the typed client calls and the section "Pausen pro Kategorie" to `BreaksCard.tsx` (switch, N, M, state, save, end with a confirmation, the range check before the `PUT`, the disabled state with the text when `deviceSupported` is false). Add all strings to `web/admin/src/i18n/de.ts`. Verify with Vitest tests in `BreaksCard.test.tsx` and `npm run lint`, `npm run typecheck` and `npm test` in `web/admin`.
 
 ## 8. Checks on the test VMs
 
@@ -73,7 +73,7 @@ Run only one VM at a time. Before each run, check that the snapshot `test-base-n
 ## 9. Docs
 
 - [ ] 9.1 Set ADR 0017 (`docs/adr/0017-policy-features-between-pc-and-server.md`, written with this proposal) to "Accepted for the build" with the PR numbers, and name the VM runs of group 8 when they pass. Verify that the status line names the PRs.
-- [ ] 9.2 Add the release notes draft `docs/releases/category-breaks.md`: Category Breaks are off after the update; update the Policy Server before the PCs; a PC needs this version before a rule can be turned on for it. Verify that `docs/ROADMAP.md` names the draft.
+- [x] 9.2 Add the release notes draft `docs/releases/category-breaks.md`: Category Breaks are off after the update; update the Policy Server before the PCs; a PC needs this version before a rule can be turned on for it. Verify that `docs/ROADMAP.md` names the draft.
 
 ## Workflow follow-up
 

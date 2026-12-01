@@ -144,7 +144,9 @@ public class PairingTests
         Assert.Equal(pc.DeviceId, document.DeviceId);
         Assert.True(DeviceIds.IsValid(pc.DeviceId));
         var received = document.Policy;
-        Assert.Equal(Json(sent.Users.OrderBy(u => u.Sid, StringComparer.Ordinal)), Json(received.Users));
+        // A PC without the field gets it as an empty list (category-breaks, ADR 0017).
+        Assert.Equal(Json(sent.Users.Select(u => u with { CategoryBreakRules = u.CategoryBreakRules ?? [] }).OrderBy(u => u.Sid, StringComparer.Ordinal)),
+            Json(received.Users));
         Assert.Equal(Json(sent.AppCategories), Json(received.AppCategories));
         Assert.Equal(Json(sent.AppRules), Json(received.AppRules));
         Assert.Equal(sent.Settings.OrderBy(kv => kv.Key), received.Settings.OrderBy(kv => kv.Key));

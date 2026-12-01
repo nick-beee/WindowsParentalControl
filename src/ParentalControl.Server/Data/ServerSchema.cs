@@ -399,6 +399,77 @@ public static class ServerSchema
             PRIMARY KEY (device_id, sid, started_utc)
         );
         """,
+
+        // Version 3: category-breaks (design D10, D12). SQLite cannot change a CHECK, so the step rebuilds commands with
+        // the kind end_category_break and telegram_tickets with the kind category_break, and keeps each row.
+        """
+        -- The policy features that the device named in the query 'features' of its last valid signed poll (ADR 0017).
+        -- NULL: the device never named one (an older PC).
+        ALTER TABLE devices ADD COLUMN policy_features TEXT NULL;
+
+        -- The Category Break Rules of each user of a device (table category_break_rules of the PC).
+        CREATE TABLE category_break_rules (
+            user_id INTEGER NOT NULL REFERENCES policy_users(id) ON DELETE CASCADE,
+            category TEXT NOT NULL,
+            enabled INTEGER NOT NULL,
+            use_minutes INTEGER NOT NULL,
+            break_minutes INTEGER NOT NULL,
+            PRIMARY KEY (user_id, category)
+        );
+
+        CREATE TABLE commands_v3 (
+            command_id TEXT PRIMARY KEY,
+            device_id TEXT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('lock', 'sign_out', 'end_break', 'security_lock', 'end_category_break')),
+            sid TEXT NOT NULL,
+            parameters TEXT NOT NULL DEFAULT '{}',
+            document BLOB NOT NULL,
+            signature BLOB NOT NULL,
+            created_at_utc TEXT NOT NULL,
+            not_after_utc TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'delivered', 'done', 'failed', 'expired')),
+            delivered_at_utc TEXT NULL,
+            result TEXT NULL,
+            result_detail TEXT NULL,
+            result_at_utc TEXT NULL
+        );
+        INSERT INTO commands_v3 SELECT command_id, device_id, kind, sid, parameters, document, signature, created_at_utc,
+            not_after_utc, state, delivered_at_utc, result, result_detail, result_at_utc FROM commands;
+        DROP TABLE commands;
+        ALTER TABLE commands_v3 RENAME TO commands;
+        CREATE INDEX ix_commands_device_state ON commands (device_id, state);
+
+        -- ref_id of a category_break ticket: "<category>|<start>|<end>" (times as in DbSession.Time).
+        CREATE TABLE telegram_tickets_v3 (
+            ticket_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id TEXT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            sid TEXT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('grace', 'break', 'admin_verify', 'device_pick', 'category_break')),
+            ref_id TEXT NULL,
+            options TEXT NOT NULL DEFAULT '[]',
+            state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'awaiting_reason', 'awaiting_command', 'done', 'expired')),
+            chat_id INTEGER NULL,
+            chat_message_id INTEGER NULL,
+            card_text TEXT NULL,
+            command_id TEXT NULL,
+            reason_until_utc TEXT NULL,
+            created_at_utc TEXT NOT NULL,
+            expires_at_utc TEXT NOT NULL,
+            result TEXT NULL
+        );
+        INSERT INTO telegram_tickets_v3 SELECT ticket_id, device_id, sid, kind, ref_id, options, state, chat_id, chat_message_id,
+            card_text, command_id, reason_until_utc, created_at_utc, expires_at_utc, result FROM telegram_tickets;
+        -- Keep the AUTOINCREMENT counter: a new ticket never gets the id of an old one, so an old button (t:<id>:<option>)
+        -- never reaches a new ticket.
+        INSERT INTO sqlite_sequence (name, seq)
+            SELECT 'telegram_tickets_v3', seq FROM sqlite_sequence WHERE name = 'telegram_tickets'
+            AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'telegram_tickets_v3');
+        UPDATE sqlite_sequence SET seq = MAX(seq, IFNULL((SELECT seq FROM sqlite_sequence WHERE name = 'telegram_tickets'), 0))
+            WHERE name = 'telegram_tickets_v3';
+        DROP TABLE telegram_tickets;
+        ALTER TABLE telegram_tickets_v3 RENAME TO telegram_tickets;
+        CREATE INDEX ix_telegram_tickets_state ON telegram_tickets (state);
+        """,
     ];
 
     public static int CurrentVersion => Steps.Length;

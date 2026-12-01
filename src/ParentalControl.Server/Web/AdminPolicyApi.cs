@@ -59,6 +59,11 @@ public static class AdminPolicyApi
         g.MapGet("/breaks", Breaks);
         g.MapPut("/breaks/{userId:long}", SetBreakRuleAsync);
         g.MapPost("/breaks/{userId:long}/end", EndBreak);
+
+        // category-breaks (design D11): the same request and response shapes as on the PC.
+        g.MapGet("/category-breaks", CategoryBreaks);
+        g.MapPut("/category-breaks/{userId:long}/{category}", SetCategoryBreakRuleAsync);
+        g.MapPost("/category-breaks/{userId:long}/{category}/end", EndCategoryBreak);
     }
 
     // ── Helpers ──
@@ -480,6 +485,10 @@ public static class AdminPolicyApi
         if (await ReadObjectAsync(ctx) is not { } root)
             return InvalidBody();
 
+        // The guard key of ADR 0017 is never a setting of the parent: the revision builder adds it (category-breaks D10).
+        if (root.TryGetProperty(PolicySettings.RequiresKey, out _) || root.TryGetProperty("policyRequires", out _))
+            return Error(StatusCodes.Status400BadRequest, ServerTexts.RequiresKeyRefused);
+
         // The same fields and stored forms as the PC route. The three values of server-settings-editor are checked
         // before any change.
         var values = PolicySettingValues.Read(root);
@@ -814,6 +823,116 @@ public static class AdminPolicyApi
             AuditLog.Write(db, now, Actor(ctx), "break_rule", deviceId, $"user {user.Id}: {rule}");
             return PolicyChange.ForDevice(deviceId, Results.Ok(BreakItem(user, stored)));
         });
+    }
+
+    // ── Category Breaks (category-breaks, design D10, D11) ──
+
+    private static object CategoryBreakItem(AppCategory category, PolicyCategoryBreakRule? rule) => new
+    {
+        category = category.ToString(),
+        enabled = rule?.Enabled ?? false,
+        useMinutes = rule?.UseMinutes ?? CategoryBreakRule.FormDefault.UseMinutes,
+        breakMinutes = rule?.BreakMinutes ?? CategoryBreakRule.FormDefault.BreakMinutes,
+        playMinutes = 0, // live state of the PC
+        breakEndsAt = (string?)null,
+    };
+
+    private static object CategoryBreakUser(DbSession db, PolicyUserRow user, bool deviceSupported)
+    {
+        var rules = PolicyRepository.CategoryBreakRules(db, user.Id)
+            .ToDictionary(r => AppCategories.TryParse(r.Category, out var c) ? c : AppCategory.System, r => r);
+        return new
+        {
+            userId = user.Id,
+            username = user.DisplayName,
+            deviceSupported,
+            categories = CategoryBreakRule.AllowedCategories.Select(c => CategoryBreakItem(c, rules.GetValueOrDefault(c))).ToList(),
+        };
+    }
+
+    private static IResult CategoryBreaks(string deviceId, ServerDatabase database)
+    {
+        if (Find(database, deviceId) is null)
+            return DeviceNotFound();
+        return database.Read(db =>
+        {
+            var supported = DeviceRepository.HasPolicyFeature(db, deviceId, PolicyFeatures.CategoryBreaks);
+            return Results.Ok(PolicyRepository.Users(db, deviceId)
+                .Where(u => u.IsRestricted && !u.Removed)
+                .Select(u => CategoryBreakUser(db, u, supported))
+                .ToList());
+        });
+    }
+
+    private static IResult? CategoryError(string text, out AppCategory category)
+    {
+        if (!AppCategories.TryParse(text, out category))
+            return Error(StatusCodes.Status400BadRequest, ServerTexts.CategoryBreakUnknownCategory);
+        if (!CategoryBreakRule.IsAllowedCategory(category))
+            return Error(StatusCodes.Status400BadRequest, ServerTexts.CategoryBreakSystem);
+        return null;
+    }
+
+    /// <summary>
+    /// Stores a Category Break Rule of one user and category. A rule that is on needs a device with the feature
+    /// <c>category_breaks</c> (409, ADR 0017 decision 3); a rule that is off is always accepted. The change makes a new
+    /// revision for this device only.
+    /// </summary>
+    private static async Task<IResult> SetCategoryBreakRuleAsync(HttpContext ctx, string deviceId, long userId, string category,
+        ServerDatabase database, PolicyService policy)
+    {
+        if (Find(database, deviceId) is not { } device)
+            return DeviceNotFound();
+        if (device.IsRemoved)
+            return DeviceGone();
+        if (CategoryError(category, out var parsed) is { } categoryError)
+            return categoryError;
+        if (await ReadObjectAsync(ctx) is not { } root
+            || !root.TryGetProperty("enabled", out var enabled) || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+            || !TryInt(root, "useMinutes", out var useMinutes) || !TryInt(root, "breakMinutes", out var breakMinutes))
+            return Error(StatusCodes.Status400BadRequest, ServerTexts.BreakFieldsRequired);
+        var rule = new CategoryBreakRule(enabled.GetBoolean(), useMinutes, breakMinutes);
+        if (!rule.IsValid)
+            return Error(StatusCodes.Status400BadRequest, ServerTexts.InvalidCategoryBreakRule(
+                CategoryBreakRule.MinUseMinutes, CategoryBreakRule.MaxUseMinutes, CategoryBreakRule.MinBreakMinutes, CategoryBreakRule.MaxBreakMinutes));
+
+        return Run(policy, (db, now) =>
+        {
+            if (UserOf(db, deviceId, userId) is not { IsRestricted: true } user)
+                return PolicyChange.Refuse(Error(StatusCodes.Status404NotFound, ServerTexts.NoRestrictedUser));
+            if (rule.Enabled && !DeviceRepository.HasPolicyFeature(db, deviceId, PolicyFeatures.CategoryBreaks))
+                return PolicyChange.Refuse(Error(StatusCodes.Status409Conflict, ServerTexts.CategoryBreaksUnsupported));
+            PolicyRepository.SetCategoryBreakRule(db, user.Id, parsed, rule);
+            AuditLog.Write(db, now, Actor(ctx), "category_break_rule", deviceId, $"user {user.Id} {parsed}: {rule}");
+            var stored = new PolicyCategoryBreakRule(parsed.ToString(), rule.Enabled, rule.UseMinutes, rule.BreakMinutes);
+            return PolicyChange.ForDevice(deviceId, Results.Ok(CategoryBreakItem(parsed, stored)));
+        });
+    }
+
+    /// <summary>
+    /// The end of a Category Break reaches the PC as the Server Command <c>end_category_break</c> (design D8). The server
+    /// does not know if a Category Break runs: it answers 202 with the command, as the end of a Break; the PC answers
+    /// <c>no_break</c> if none runs. Only a device with the feature <c>category_breaks</c> gets the command (409 else).
+    /// </summary>
+    private static IResult EndCategoryBreak(HttpContext ctx, string deviceId, long userId, string category, ServerDatabase database,
+        CommandService commands)
+    {
+        if (Find(database, deviceId) is not { } device)
+            return DeviceNotFound();
+        if (device.IsRemoved)
+            return DeviceGone();
+        if (CategoryError(category, out var parsed) is { } categoryError)
+            return categoryError;
+        var (user, supported) = database.Read(db => (UserOf(db, deviceId, userId),
+            DeviceRepository.HasPolicyFeature(db, deviceId, PolicyFeatures.CategoryBreaks)));
+        if (user is not { IsRestricted: true })
+            return Error(StatusCodes.Status404NotFound, ServerTexts.NoRestrictedUser);
+        if (!supported)
+            return Error(StatusCodes.Status409Conflict, ServerTexts.CategoryBreaksUnsupported);
+        var command = commands.Send(deviceId, ServerCommandKind.EndCategoryBreak, user.Sid,
+            new ServerCommandParameters(Category: parsed.ToString()), Actor(ctx));
+        return Results.Json(new { ended = false, queued = true, commandId = command.CommandId, state = command.State },
+            statusCode: StatusCodes.Status202Accepted);
     }
 
     /// <summary>

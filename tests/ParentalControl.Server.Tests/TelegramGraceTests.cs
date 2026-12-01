@@ -129,7 +129,7 @@ public class TelegramGraceTests
         Assert.Equal((FakePc.KidSid, new DateOnly(2026, 12, 1), 30), (grant.Sid, grant.Date, grant.Minutes));
         var decision = Assert.Single(Decisions(pc, poll, server));
         Assert.Equal((RequestDecisionKinds.ApprovedMinutes, 7L, 30, 2L), (decision.Kind, decision.LocalRequestId, decision.Minutes!.Value, decision.MinRevision));
-        Assert.Equal(["telegram"], poll.Features);
+        Assert.Equal(["telegram", "category_breaks"], poll.Features);
         Assert.Equal(1, AdminSide.AuditCount(server, "telegram.approved_minutes"));
     }
 
@@ -358,7 +358,7 @@ public class TelegramGraceTests
         server.Time.Advance(DeviceRoutes.PollHold);
         var response = await afterAck;
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal("telegram", response.Headers.GetValues(TelegramRoutes.FeaturesHeader).Single());
+        Assert.Equal("telegram,category_breaks", response.Headers.GetValues(TelegramRoutes.FeaturesHeader).Single());
     }
 
     [Fact]

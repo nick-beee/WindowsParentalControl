@@ -59,6 +59,23 @@ public static class DeviceRepository
     public static void SetAppliedRevision(DbSession db, string deviceId, long revision) => db.Execute(
         "UPDATE devices SET applied_revision = $rev WHERE device_id = $id", ("$rev", revision), ("$id", deviceId));
 
+    /// <summary>
+    /// Saves the policy features of the last valid signed poll of the device (category-breaks, ADR 0017). An empty list
+    /// stores NULL: the device has no feature.
+    /// </summary>
+    public static void SetPolicyFeatures(DbSession db, string deviceId, IReadOnlyList<string> features) => db.Execute(
+        "UPDATE devices SET policy_features = $features WHERE device_id = $id",
+        ("$features", features.Count == 0 ? null : string.Join(',', features)), ("$id", deviceId));
+
+    /// <summary>The policy features that the device named in its last valid signed poll; empty if none.</summary>
+    public static IReadOnlyList<string> PolicyFeaturesOf(DbSession db, string deviceId) =>
+        PolicyFeatures.ParseReported(db.QuerySingle("SELECT policy_features FROM devices WHERE device_id = $id",
+            r => r.IsDBNull(0) ? null : r.GetString(0), ("$id", deviceId)));
+
+    /// <summary>True if the device named the policy feature in its last valid signed poll.</summary>
+    public static bool HasPolicyFeature(DbSession db, string deviceId, string feature) =>
+        PolicyFeaturesOf(db, deviceId).Contains(feature, StringComparer.Ordinal);
+
     /// <summary>Saves the Control Time Zone that the device sent (design D8). A null value keeps the stored one.</summary>
     public static void SetControlTimeZone(DbSession db, string deviceId, string? zone)
     {

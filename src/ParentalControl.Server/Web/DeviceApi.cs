@@ -105,10 +105,14 @@ public static class DeviceApi
 
         // The PC names its applied revision. A value above the newest revision of the device is not possible for a
         // PC of this server, so it is clamped: a stored value never makes the next revision number overflow.
+        // The policy features of the PC (ADR 0017, decision 2): the query is part of the signed target, so the list is the
+        // statement of this device. A poll without the parameter clears them (an older or a downgraded PC).
+        var features = PolicyFeatures.ParseReported(ctx.Request.Query[PolicyFeatures.QueryParameter].ToString());
         var after = database.Write(db =>
         {
             var clamped = Math.Clamp(reported, 0, DeviceRepository.NewestRevision(db, device.DeviceId));
             DeviceRepository.SetAppliedRevision(db, device.DeviceId, clamped);
+            DeviceRepository.SetPolicyFeatures(db, device.DeviceId, features);
             return clamped;
         });
 
@@ -140,7 +144,7 @@ public static class DeviceApi
                         && !(holdEnded && (again.Count > 0 || openDecisions)))
                         return new PollResponse(null, []);
                     return new PollResponse(revision, again.Concat(CommandService.TakeWaiting(db, device.DeviceId, now)).ToList(),
-                        RequestDecisions.TakeOpen(db, device.DeviceId, now), [TelegramRoutes.FeatureTelegram]);
+                        RequestDecisions.TakeOpen(db, device.DeviceId, now), Hosting.ServerDateExtensions.ServerFeatureList);
                 });
                 if (answer is null)
                     return Results.Json(new { error = "removed", message = ServerTexts.DeviceRemoved }, statusCode: DeviceRoutes.RemovedStatus);

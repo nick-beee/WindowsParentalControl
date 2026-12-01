@@ -5,6 +5,8 @@ import type {
   BlockedStarts,
   BreakRuleInput,
   BreakStatus,
+  CategoryBreakItem,
+  CategoryBreakUser,
   Capture,
   Categories,
   Category,
@@ -197,6 +199,23 @@ export function createApi(base: string = PC_ADMIN_BASE) {
     /** Ends the running Break. 409 if no Break runs. The session stays locked; the child unlocks it. */
     endBreak: (userId: number) =>
       request<EndBreakResult>('POST', `${base}/breaks/${encodeURIComponent(String(userId))}/end`),
+
+    // ── Category Breaks (category-breaks, design D11) ──
+
+    getCategoryBreaks: () => request<CategoryBreakUser[]>('GET', `${base}/category-breaks`),
+    /** All three fields are required. 400 for a range or System, 409 on the server for a PC without the feature. */
+    setCategoryBreakRule: (userId: number, category: Category, rule: BreakRuleInput) =>
+      request<CategoryBreakItem>(
+        'PUT',
+        `${base}/category-breaks/${encodeURIComponent(String(userId))}/${encodeURIComponent(category)}`,
+        rule,
+      ),
+    /** Ends the running Category Break. 409 on the PC if none runs; the server answers 202 with the queued command. */
+    endCategoryBreak: (userId: number, category: Category) =>
+      request<EndBreakResult>(
+        'POST',
+        `${base}/category-breaks/${encodeURIComponent(String(userId))}/${encodeURIComponent(category)}/end`,
+      ),
 
     // ── App Categories and App Rules ──
 
