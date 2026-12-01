@@ -23,13 +23,24 @@ public partial class DashboardViewModel : ObservableObject
 
     public Dictionary<string, string> SidToUsername { get; private set; } = new();
 
-    /// <summary>True while the web admin does not work (sign-in not set up or data folder not secured). The dashboard then shows a banner.</summary>
+    /// <summary>
+    /// True while the dashboard shows the web admin banner: in Local Mode while the web admin does not work (sign-in
+    /// not set up or data folder not secured), in Server Mode always (issue #107).
+    /// </summary>
     [ObservableProperty]
-    private bool _isWebAdminLocked;
+    private bool _isWebAdminBannerVisible;
+
+    /// <summary>The headline of the banner.</summary>
+    [ObservableProperty]
+    private string _webAdminBannerTitle = string.Empty;
 
     /// <summary>The second line of the banner: what the parent must do.</summary>
     [ObservableProperty]
-    private string _webAdminLockedHint = string.Empty;
+    private string _webAdminBannerHint = string.Empty;
+
+    /// <summary>True for the amber warning style, false for the blue note of Server Mode.</summary>
+    [ObservableProperty]
+    private bool _isWebAdminBannerWarning;
 
     /// <summary>
     /// True while the setup lock after a move of the data folder is on (require-admin-sign-in S2): the service locks
@@ -55,15 +66,16 @@ public partial class DashboardViewModel : ObservableObject
         var credentialSetUp = AdminAccessRepository.IsCredentialSetUp();
         var folder = ParentalControl.Core.Platform.DataFolderStatusStore.Read();
         var serviceRunning = ServiceState.IsRunning();
-        IsWebAdminLocked = !ParentalControl.Domain.DataFolder.AdminSignInStatus.IsWebAdminUsable(credentialSetUp, folder, serviceRunning);
-        // SF3: the warnings about a stopped service and a program on port 5050 show first, also before the setup.
-        WebAdminLockedHint = !serviceRunning
-            ? "Do not sign in on this PC now: " + ParentalControl.Domain.DataFolder.AdminSignInStatus.ServiceStoppedWarning
-            : ParentalControl.Domain.DataFolder.AdminSignInStatus.PortBlockedWarning(folder, TimeZoneInfo.Local) is { } portWarning
-            ? "Do not sign in on this PC now: " + portWarning
-            : credentialSetUp
-                ? ParentalControl.Domain.DataFolder.AdminSignInStatus.Describe(credentialSetUp, null, folder, TimeZoneInfo.Local)
-                : "Open Settings and select \"Set up sign-in\" under \"Web admin sign-in\".";
+        // Read the mode before the banner: in Server Mode the local web admin is off (issue #107).
+        ServerLink? serverLink;
+        try { serverLink = ServerMode.Refresh(); }
+        catch { serverLink = ServerMode.Link; }
+        var banner = ParentalControl.Domain.DataFolder.AdminSignInStatus.WebAdminBanner(
+            credentialSetUp, folder, serviceRunning, serverLink?.ServerUrl, TimeZoneInfo.Local);
+        IsWebAdminBannerVisible = banner is not null;
+        WebAdminBannerTitle = banner?.Title ?? string.Empty;
+        WebAdminBannerHint = banner?.Hint ?? string.Empty;
+        IsWebAdminBannerWarning = banner?.IsWarning ?? false;
         RefreshTimeZone();
         RefreshUsers();
         RefreshEvents();

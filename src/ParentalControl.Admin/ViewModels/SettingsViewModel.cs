@@ -243,7 +243,11 @@ public partial class SettingsViewModel : ObservableObject
             ServerStatusText = "Der Status des Servers konnte nicht gelesen werden: " + ex.Message;
             return;
         }
+        var modeChanged = IsServerMode != (link is not null);
         IsServerMode = link is not null;
+        // A Pairing or an unpair changes the line of the web admin sign-in too (issue #107).
+        if (modeChanged)
+            RefreshSignInState();
         ServerStatusText = ServerLinkStatus.Describe(link, DateTime.UtcNow, TimeZoneInfo.Local);
         ManagedText = link is null ? string.Empty : ServerModeTexts.ReadOnlyEditors(link.ServerUrl);
         ServerRemovedWarning = ServerLinkStatus.RemovedWarning(link) ?? string.Empty;
@@ -421,8 +425,12 @@ public partial class SettingsViewModel : ObservableObject
         // The state of the data folder step comes from the service (registry), so the text shows the real state of
         // the web admin and not only the saved setup (finding S3).
         var folder = Core.Platform.DataFolderStatusStore.Read();
+        // In Server Mode the local web admin is off, so the line names the Policy Server and not a lock (issue #107).
+        ServerLink? link;
+        try { link = ServerMode.Link; }
+        catch { link = null; }
         SignInStatusText = AdminSignInStatus.Describe(IsSignInSetUp, AdminAccessRepository.GetSetupTime(), folder, TimeZoneInfo.Local,
-            Services.ServiceState.IsRunning());
+            Services.ServiceState.IsRunning(), link?.ServerUrl);
         // A warning shows while the old folder still exists, so the parent knows what to delete.
         var warnings = new[]
         {

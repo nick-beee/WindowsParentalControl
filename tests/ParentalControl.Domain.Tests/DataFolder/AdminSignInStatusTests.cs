@@ -118,4 +118,77 @@ public class AdminSignInStatusTests
         Assert.Contains("does not run", text);
         Assert.DoesNotContain("Set up on", text);
     }
+
+    private const string ServerUrl = "https://pcs.example.test:8443";
+
+    [Fact]
+    public void Local_mode_banner_shows_while_the_web_admin_is_locked()
+    {
+        Assert.Null(AdminSignInStatus.WebAdminBanner(true, Secured, true, null, Utc));
+
+        var notSetUp = AdminSignInStatus.WebAdminBanner(false, Secured, true, null, Utc);
+        Assert.NotNull(notSetUp);
+        Assert.Equal("🔒 The web admin is locked.", notSetUp.Title);
+        Assert.Contains("Set up sign-in", notSetUp.Hint);
+        Assert.True(notSetUp.IsWarning);
+
+        var stopped = AdminSignInStatus.WebAdminBanner(true, Secured, false, null, Utc);
+        Assert.NotNull(stopped);
+        Assert.StartsWith("Do not sign in on this PC now:", stopped.Hint);
+    }
+
+    [Fact]
+    public void Server_mode_banner_names_the_server_and_not_the_local_sign_in()
+    {
+        // Issue #107: in Server Mode the local web admin is off, so a setup of the local sign-in opens nothing.
+        foreach (var credentialSetUp in new[] { false, true })
+        {
+            var banner = AdminSignInStatus.WebAdminBanner(credentialSetUp, Secured, true, ServerUrl, Utc);
+            Assert.NotNull(banner);
+            Assert.Contains(ServerUrl, banner.Title);
+            Assert.Contains("Server Mode", banner.Title);
+            Assert.DoesNotContain("locked", banner.Title, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Set up sign-in", banner.Hint);
+            Assert.Contains("web admin of the Policy Server", banner.Hint);
+            Assert.False(banner.IsWarning);
+        }
+    }
+
+    [Fact]
+    public void Server_mode_banner_keeps_the_warnings_of_the_service_and_the_folder()
+    {
+        var stopped = AdminSignInStatus.WebAdminBanner(false, Secured, false, ServerUrl, Utc);
+        Assert.NotNull(stopped);
+        Assert.Contains(ServerUrl, stopped.Title);
+        Assert.StartsWith("Do not sign in on this PC now:", stopped.Hint);
+        Assert.Contains("does not run", stopped.Hint);
+        Assert.True(stopped.IsWarning);
+
+        var blocked = Secured with { WebPortBlockedBy = "evil.exe (process 4242)", WebPortBlockedAtUtc = At };
+        var port = AdminSignInStatus.WebAdminBanner(false, blocked, true, ServerUrl, Utc);
+        Assert.NotNull(port);
+        Assert.Contains("evil.exe", port.Hint);
+        Assert.True(port.IsWarning);
+
+        var lockdown = new DataFolderReport(DataFolderState.Lockdown, "Access is denied", At, null, null);
+        var folder = AdminSignInStatus.WebAdminBanner(false, lockdown, true, ServerUrl, Utc);
+        Assert.NotNull(folder);
+        Assert.Contains("Access is denied", folder.Hint);
+        Assert.DoesNotContain("Set up sign-in", folder.Hint);
+        Assert.True(folder.IsWarning);
+    }
+
+    [Fact]
+    public void Server_mode_sign_in_line_does_not_say_locked_until_the_setup()
+    {
+        var notSetUp = AdminSignInStatus.Describe(false, null, Secured, Utc, serverUrl: ServerUrl);
+        Assert.StartsWith("Not set up.", notSetUp);
+        Assert.DoesNotContain("locked", notSetUp, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(ServerUrl, notSetUp);
+
+        Assert.StartsWith("Set up on 2026-11-26 08:30.", AdminSignInStatus.Describe(true, At, Secured, Utc, serverUrl: ServerUrl));
+
+        // The checks of the service and the folder still come first.
+        Assert.StartsWith("Locked:", AdminSignInStatus.Describe(true, At, Secured, Utc, serviceRunning: false, serverUrl: ServerUrl));
+    }
 }
