@@ -258,12 +258,74 @@ static class ServerModeChecks
             Debug.Assert(BreakRepository.GetState(kid.Id).ContinuousUseMinutes == 0, "6.3: the break rule path should run for a rule of another process (off resets the cycle)");
             Debug.Assert(breaks.RecheckStoredRules() == 0, "6.3: a second check should find no change");
             BreakRepository.SetRule(kid.Id, new BreakRule(true, 20, 10));
+
+            CheckCategoryBreakApply(sync, kid);
         }
         finally
         {
             UsageRepository.BonusMinutesAdded -= onBonus;
             CategoryConfigCache.Changed -= onCache;
         }
+    }
+
+    /// <summary>
+    /// category-breaks 4.7: the apply of categoryBreakRules. A list replaces the rules, an empty list removes them, null
+    /// (an older server) keeps them, a bad rule refuses the revision, the guard key is never stored, and the Category Play
+    /// Time survives an apply with the same rule.
+    /// </summary>
+    private static void CheckCategoryBreakApply(ServerPolicySync sync, User kid)
+    {
+        PolicyContent WithRules(IReadOnlyList<PolicyCategoryBreakRule>? rules, bool guard = true)
+        {
+            var policy = Policy(100, new PolicyBreakRule(true, 20, 10), []);
+            policy = policy with { Users = [policy.Users[0] with { CategoryBreakRules = rules }] };
+            return guard ? PolicyFeatures.WithGuard(policy) : policy;
+        }
+        var revision = Applied();
+
+        sync.Apply(Document(++revision, WithRules([new PolicyCategoryBreakRule("Games", true, 60, 15)])));
+        Debug.Assert(CategoryBreakRepository.GetRules(kid.Id).Single() is { Key: AppCategory.Games, Value: { Enabled: true, UseMinutes: 60, BreakMinutes: 15 } },
+            "4.7: revision with a Games rule should store it (spec \"Games rule from the server\")");
+        Debug.Assert(SettingsRepository.Get(PolicySettings.RequiresKey, "none") == "none", "4.7: the guard key should never be stored");
+
+        // Spec "Category Play Time survives an apply": the same rule keeps the play time.
+        CategoryBreakRepository.SaveState(kid.Id, AppCategory.Games, CategoryBreakState.Empty with { PlayMinutes = 40, LastPlayUtc = DateTime.UtcNow });
+        sync.Apply(Document(++revision, WithRules([new PolicyCategoryBreakRule("Games", true, 60, 15)])));
+        Debug.Assert(CategoryBreakRepository.GetState(kid.Id, AppCategory.Games).PlayMinutes == 40, "4.7: an apply should not change the Category Play Time");
+
+        // Spec "Revision of an older server": no field keeps the rules.
+        sync.Apply(Document(++revision, WithRules(null, guard: false)));
+        Debug.Assert(CategoryBreakRepository.GetRule(kid.Id, AppCategory.Games) is { Enabled: true }, "4.7: a revision without the field should keep the rules");
+
+        // Spec "Rule out of range": the whole revision is refused and the rules stay.
+        Debug.Assert(Refusal(() => sync.Apply(Document(revision + 1, WithRules([new PolicyCategoryBreakRule("Games", true, 60, 2)])))) == PolicyApplyRefusal.InvalidContent,
+            "4.7: a rule out of range should refuse the revision");
+        Debug.Assert(Refusal(() => sync.Apply(Document(revision + 1, WithRules([new PolicyCategoryBreakRule("System", false, 60, 15)])))) == PolicyApplyRefusal.InvalidContent,
+            "4.7: a rule for System should refuse the revision");
+        Debug.Assert(Applied() == revision && CategoryBreakRepository.GetRule(kid.Id, AppCategory.Games) is { UseMinutes: 60 }, "4.7: a refused revision should keep the rules");
+
+        // An empty list removes the rules. A running Category Break of a removed rule ends ("rule off") at the next step of
+        // the enforcer, which saw the rule before the apply.
+        var enforcer = new CategoryBreakEnforcer(new SessionTracker(Logger), new BreakEnforcer(Logger), Logger);
+        var cbStart = DateTime.UtcNow.AddMinutes(-2);
+        CategoryBreakRepository.SaveState(kid.Id, AppCategory.Games, new CategoryBreakState(0, cbStart, cbStart, cbStart.AddMinutes(15), true, true, true));
+        enforcer.GetStatus(kid.Id);
+        Debug.Assert(enforcer.IsRunning(kid.Id, AppCategory.Games), "4.7: the enforcer should see the running Category Break");
+        sync.Apply(Document(++revision, WithRules([])));
+        Debug.Assert(CategoryBreakRepository.GetRules(kid.Id).Count == 0, "4.7: an empty list should remove the rules");
+        enforcer.Tick();
+        Debug.Assert(!enforcer.IsRunning(kid.Id, AppCategory.Games)
+            && !CategoryBreakRepository.GetState(kid.Id, AppCategory.Games).IsBreakRunning(DateTime.UtcNow),
+            "4.7: a rule that an apply removed should end its running Category Break");
+        Debug.Assert(EventRepository.GetEvents(userSid: KidSid).Any(e => e.EventType == EventType.CATEGORY_BREAK_ENDED && e.Details.Contains("rule off")),
+            "4.7: the end should write CATEGORY_BREAK_ENDED with rule off");
+
+        // The PC sends its rules in its policy (the Pairing), also as an empty list.
+        CategoryBreakRepository.SetRule(kid.Id, AppCategory.Video, new CategoryBreakRule(false, 45, 10));
+        var read = PolicyContentReader.Read(Day).Users.Single(u => u.Sid == KidSid).CategoryBreakRules;
+        Debug.Assert(read is [{ Category: "Video", Enabled: false, UseMinutes: 45, BreakMinutes: 10 }], "4.7: the reader should send the stored rules");
+        CategoryBreakRepository.DeleteRule(kid.Id, AppCategory.Video);
+        CategoryBreakRepository.SaveState(kid.Id, AppCategory.Games, CategoryBreakState.Empty);
     }
 
     private static PolicyApplyRefusal? Refusal(Action apply)
@@ -365,7 +427,8 @@ static class ServerModeChecks
         server.Poll = _ => Answer(204, clock.System);
         Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.Ok, "6.3: a 204 answer should be a valid answer");
         var first = server.Requests.Last();
-        Debug.Assert(first.SignatureValid && first.Path == $"/api/device/poll?after={applied}", "6.3: the poll should be signed: " + first.Path);
+        Debug.Assert(first.SignatureValid && first.Path == $"/api/device/poll?after={applied}&features=category_breaks",
+            "6.3 and category-breaks 4.7: the poll should be signed and name the features of the PC: " + first.Path);
         Debug.Assert(first.Auth!.UnixSeconds == clock.System.ToUnixTimeSeconds(), "6.3: before the first answer the request time is the system clock");
 
         // A clock change after the first answer does not change the request time (design D5).
@@ -421,6 +484,20 @@ static class ServerModeChecks
         Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.RevisionRefused && reporter.LastKind == "SettingNotAllowed" && PolicyKept(),
             "6.3: a secret in the settings should keep the policy: " + reporter.LastKind);
 
+        // category-breaks 4.7, spec "Unknown feature": a revision that needs a later feature is refused, with an event and
+        // the text of the Admin app.
+        var laterPolicy = Policy(5, null, []) with
+        {
+            Settings = new Dictionary<string, string> { [PolicySettings.RequiresKey] = "category_breaks,later_feature" },
+        };
+        var unknownEvents = SyncEvents();
+        server.Poll = _ => PollAnswer(serverDate, Sign(serverKey, Document(applied + 1, laterPolicy)));
+        Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.RevisionRefused && reporter.LastKind == "UnknownFeature" && PolicyKept(),
+            "4.7: a revision with an unknown feature should keep the policy: " + reporter.LastKind);
+        Debug.Assert(SyncEvents() == unknownEvents + 1, "4.7: the refusal should write a SERVER_SYNC event");
+        Debug.Assert(ServerLinkStatus.FeatureWarnings(ServerLinkRepository.Get(), [], false) == ServerLinkStatus.RevisionNeedsNewerVersion,
+            "4.7: the Admin app should show that the revision needs a newer version");
+
         // 410: the server removed the Device. The PC keeps the policy and stays in Server Mode.
         server.Poll = _ => Answer(410, serverDate);
         Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.Failed && PolicyKept(), "6.3: 410 should keep the policy");
@@ -436,9 +513,9 @@ static class ServerModeChecks
         Debug.Assert(Applied() == applied + 1 && LimitRepository.GetByUserId(kid.Id)!.DailyMinutes == 110, "6.3: the new limit should apply");
         var status = ServerLinkRepository.Get()!;
         Debug.Assert(!status.RemovedByServer && status.LastError is null && status.LastContactUtc is not null, "6.3: a valid answer should clear the status");
-        Debug.Assert(server.Requests.Last().Path == $"/api/device/poll?after={applied}", "6.3: the poll should name the applied revision");
+        Debug.Assert(server.Requests.Last().Path == DeviceRoutes.PollAfter(applied, PolicyFeatures.PollQueryValue), "6.3: the poll should name the applied revision");
         await session.PollOnceAsync(CancellationToken.None);
-        Debug.Assert(server.Requests.Last().Path == $"/api/device/poll?after={applied + 1}", "6.3: the next poll should name the new revision");
+        Debug.Assert(server.Requests.Last().Path == DeviceRoutes.PollAfter(applied + 1, PolicyFeatures.PollQueryValue), "6.3: the next poll should name the new revision");
         Debug.Assert(server.Requests.All(r => r.SignatureValid), "6.3: each request should be signed with the Device Key");
     }
 
@@ -512,6 +589,41 @@ static class ServerModeChecks
         await session.PollOnceAsync(CancellationToken.None);
         Debug.Assert(ServerCommandRepository.GetUnsentResults().Count == 0, "13.3: the next poll should send the kept result");
         Debug.Assert(server.Requests.Count(r => r.Path == DeviceRoutes.CommandResult(endBreak.CommandId)) == 2, "13.3: the result should be sent again");
+
+        // category-breaks 4.7: end_category_break. Without a running Category Break: no_break; with one: done, and only the
+        // Games Category Break ends (spec "The session Break stays").
+        CategoryBreakRepository.SetRule(kid.Id, AppCategory.Games, new CategoryBreakRule(true, 60, 15));
+        var cbStart = DateTime.UtcNow.AddMinutes(-2);
+        CategoryBreakRepository.SaveState(kid.Id, AppCategory.Games, CategoryBreakState.Empty);
+        string? ResultOf(string commandId) => server.Requests.Where(r => r.Path == DeviceRoutes.CommandResult(commandId))
+            .Select(r => PolicyJson.Deserialize<ServerCommandResult>(r.Body).Result).LastOrDefault();
+        ServerCommandDocument EndCategoryBreak(DateTimeOffset? start) => new(ServerCommandCheck.NewCommandId(), DeviceId,
+            ServerCommandCheck.KindEndCategoryBreak, KidSid, new ServerCommandParameters(BreakStartedUtc: start, Category: "Games"), later.AddMinutes(2));
+        var noCategoryBreak = EndCategoryBreak(null);
+        server.Poll = _ => PollAnswer(later, null, Sign(serverKey, noCategoryBreak));
+        await session.PollOnceAsync(CancellationToken.None);
+        Debug.Assert(ResultOf(noCategoryBreak.CommandId) == ServerCommandResult.NoBreak,
+            "4.7: end_category_break without a running Category Break should give no_break");
+
+        CategoryBreakRepository.SaveState(kid.Id, AppCategory.Games,
+            new CategoryBreakState(0, cbStart, cbStart, cbStart.AddMinutes(15), true, true, true));
+        var sessionBreakStart = DateTime.UtcNow.AddMinutes(-1);
+        BreakRepository.SaveState(kid.Id, new BreakState(0, sessionBreakStart, sessionBreakStart, sessionBreakStart.AddMinutes(10), true, true));
+        var oldButton = EndCategoryBreak(new DateTimeOffset(cbStart.AddMinutes(-30)));
+        server.Poll = _ => PollAnswer(later, null, Sign(serverKey, oldButton));
+        await session.PollOnceAsync(CancellationToken.None);
+        Debug.Assert(ResultOf(oldButton.CommandId) == ServerCommandResult.NoBreak
+            && CategoryBreakRepository.GetState(kid.Id, AppCategory.Games).IsBreakRunning(DateTime.UtcNow),
+            "4.7: end_category_break with the start of an ended break should change nothing (spec \"Break already over\")");
+        var rightButton = EndCategoryBreak(new DateTimeOffset(cbStart));
+        server.Poll = _ => PollAnswer(later, null, Sign(serverKey, rightButton));
+        await session.PollOnceAsync(CancellationToken.None);
+        Debug.Assert(ResultOf(rightButton.CommandId) == ServerCommandResult.Done
+            && !CategoryBreakRepository.GetState(kid.Id, AppCategory.Games).IsBreakRunning(DateTime.UtcNow),
+            "4.7: end_category_break should end the Games Category Break");
+        Debug.Assert(BreakRepository.GetState(kid.Id).IsBreakRunning(DateTime.UtcNow), "4.7: end_category_break should not end the session Break");
+        BreakRepository.SaveState(kid.Id, BreakState.Empty);
+        CategoryBreakRepository.DeleteRule(kid.Id, AppCategory.Games);
 
         // A command with an id but without a result (the service stopped) never runs again and gets "failed".
         using (var connection = DatabaseManager.CreateConnection())

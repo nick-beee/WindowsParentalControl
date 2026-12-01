@@ -222,6 +222,23 @@ static class ServerTelegramChecks
             Debug.Assert(sent.Any(a => a.AlertId == held!.AlertId && a.Payload.Text == "Speicher voll")
                          && ServerAlertQueue.PeekTexts(ServerAlertQueue.MaxTextsInMemory).All(a => a.AlertId != held!.AlertId),
                 "8.3: the text alert should go as plain text and leave the memory queue");
+
+            // category-breaks 4.7: the Category Break notice goes to the server only if it names category_breaks.
+            var bot = new TelegramBotService(Logger);
+            var kid = UserRepository.GetBySid(KidSid)!;
+            var start = DateTime.UtcNow;
+            ServerContact.RecordFeatures("telegram");
+            Debug.Assert(!await bot.SendCategoryBreakStartedNoticeAsync(kid.Id, kid.Username, AppCategory.Games, start, start.AddMinutes(15))
+                && ServerRows() == 0, "4.7: a server without category_breaks should get no Category Break notice");
+            ServerContact.RecordFeatures("telegram,category_breaks");
+            Debug.Assert(await bot.SendCategoryBreakStartedNoticeAsync(kid.Id, kid.Username, AppCategory.Games, start, start.AddMinutes(15))
+                && ServerRows() == 1, "4.7: a server with category_breaks should get the Category Break notice");
+            await sync.SendPendingAsync(client, CancellationToken.None);
+            var notice = server.Requests.Where(r => r.Path == TelegramRoutes.Alerts).Select(r => PolicyJson.Deserialize<ParentAlertBatch>(r.Body))
+                .SelectMany(b => b.Alerts).LastOrDefault(a => a.Kind == ParentAlertKinds.CategoryBreakStarted);
+            Debug.Assert(notice is { Payload.Category: "Games", Payload.Sid: KidSid } && ParentAlertCheck.Error(notice) is null,
+                "4.7: the alert should carry the SID, the category, the start and the end");
+            ServerContact.RecordFeatures("telegram");
         }
         finally
         {

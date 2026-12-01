@@ -84,7 +84,7 @@ public sealed class ServerDeviceClient : IDisposable
 
     /// <summary><c>GET /api/device/poll?after=</c> with the long poll of the server.</summary>
     public Task<ServerResponse> PollAsync(long appliedRevision, CancellationToken cancellationToken) =>
-        SendAsync(HttpMethod.Get, DeviceRoutes.PollAfter(appliedRevision), null, PollTimeout, cancellationToken);
+        SendAsync(HttpMethod.Get, DeviceRoutes.PollAfter(appliedRevision, PolicyFeatures.PollQueryValue), null, PollTimeout, cancellationToken);
 
     /// <summary><c>POST /api/device/commands/{id}/result</c> (design D18).</summary>
     public Task<ServerResponse> SendCommandResultAsync(string commandId, ServerCommandResult result, CancellationToken cancellationToken) =>

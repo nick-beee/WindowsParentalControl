@@ -31,12 +31,18 @@ public static class ServerContact
         var features = TelegramRoutes.ParseFeatures(header).ToArray();
         var old = _features;
         _features = features;
-        if (!old.SequenceEqual(features))
+        try
         {
-            try { ServerLinkRepository.SetFeatures(string.Join(",", features)); }
-            catch (Exception) { /* the memory copy is enough for the service */ }
+            // Also when the memory copy did not change: a new Pairing (in the Admin app) writes the row again without the
+            // features, so the stored copy can be stale while the service still runs.
+            if (!old.SequenceEqual(features) || !ServerLinkRepository.GetFeatures().SequenceEqual(features))
+                ServerLinkRepository.SetFeatures(string.Join(",", features));
         }
+        catch (Exception) { /* the memory copy is enough for the service */ }
     }
+
+    /// <summary>True if the server named the feature in its last answer.</summary>
+    public static bool HasFeature(string feature) => _features.Contains(feature, StringComparer.Ordinal);
 
     /// <summary>True if the server named the feature <c>telegram</c> in its last answer.</summary>
     public static bool HasTelegram => _features.Contains(TelegramRoutes.FeatureTelegram, StringComparer.Ordinal);

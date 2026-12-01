@@ -3,6 +3,7 @@ using ParentalControl.Core;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
+using ParentalControl.Core.Services;
 using ParentalControl.Domain.Breaks;
 using ParentalControl.Domain.Categories;
 using ParentalControl.Domain.Messages;
@@ -84,6 +85,38 @@ public sealed class CategoryBreakEnforcer
     {
         public void Send(int sessionId, string title, string body) =>
             NotificationManager.SendMessage(sessionId, title, body, isWarning: true, timeoutSeconds: 30);
+    }
+
+    /// <summary>
+    /// Connects Telegram (category-breaks, design D8, D9): the lines and buttons of <c>/break</c>, the end button, and the
+    /// notice at a Category Break start (setting <c>telegram_notify_break</c>). The chat check is in
+    /// <see cref="TelegramBotService"/>.
+    /// </summary>
+    public void AttachTelegram(TelegramBotService telegram)
+    {
+        TelegramBotService.OnCategoryBreakStatusRequested = () =>
+        {
+            IReadOnlyList<RunningCategoryBreak> list = UserRepository.GetAll().Where(u => u.IsRestricted)
+                .OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase)
+                .SelectMany(u => RunningBreaks(u.Id).Select(b => new RunningCategoryBreak(u.Id, u.Username, b.Category, b.StartUtc, b.EndsUtc)))
+                .ToList();
+            return Task.FromResult(list);
+        };
+        TelegramBotService.OnEndCategoryBreakRequested = (userId, category, breakStart) =>
+        {
+            var user = UserRepository.GetById(userId);
+            if (user is null || !user.IsRestricted) return Task.FromResult((ParentEndOutcome.NoBreak, string.Empty));
+            return Task.FromResult((EndByParent(user, category, breakStart), user.Username));
+        };
+        Started += (user, category, startUtc, endsUtc) =>
+        {
+            if (!SettingsRepository.IsTelegramNotifyBreakEnabled()) return;
+            _ = Task.Run(async () =>
+            {
+                try { await telegram.SendCategoryBreakStartedNoticeAsync(user.Id, user.Username, category, startUtc, endsUtc); }
+                catch (Exception ex) { _logger.Warning(ex, "Telegram notice of the Category Break start failed"); }
+            });
+        };
     }
 
     // --- Read ---

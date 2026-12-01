@@ -19,6 +19,7 @@ public interface IServerCommandRunner
 /// <c>force-logoff</c> and <c>breaks/{userId}/end</c>, and of the lock button of the administrator sign-in alert. A
 /// command names a user by SID; <c>lock</c> and <c>sign_out</c> apply to each session of that user that the tracker
 /// knows. <c>end_break</c> needs no session; with a Break start it ends only that Break (server-telegram, design D9).
+/// <c>end_category_break</c> ends the Category Break of one App Category the same way (category-breaks, design D8).
 /// <c>security_lock</c> names a session, because an administrator is often no user of the policy. No command closes a program.
 /// </summary>
 public sealed class ServerCommandRunner(ParentActions actions, Serilog.ILogger logger) : IServerCommandRunner
@@ -46,7 +47,7 @@ public sealed class ServerCommandRunner(ParentActions actions, Serilog.ILogger l
                 : new ServerCommandResult(ServerCommandResult.NotSignedIn);
         }
 
-        if (command.Kind == ServerCommandKind.EndBreak)
+        if (command.Kind is ServerCommandKind.EndBreak or ServerCommandKind.EndCategoryBreak)
         {
             // A SID has no letter case meaning: the same compare as ParentActions.SessionsOf.
             var user = UserRepository.GetBySid(command.Sid)
@@ -54,7 +55,12 @@ public sealed class ServerCommandRunner(ParentActions actions, Serilog.ILogger l
             if (user is not { IsRestricted: true })
                 return new ServerCommandResult(ServerCommandResult.Failed, "No Restricted User with this SID.");
             var start = command.BreakStartedUtc is { } s ? s.ToUnixTimeSeconds() : (long?)null;
-            return actions.EndBreak(user, start) == ParentEndOutcome.Ended
+            // category-breaks (design D8): end_category_break ends only the Category Break of its category, never the
+            // session Break. The check of the command refused System and an unknown category.
+            var outcome = command.Kind == ServerCommandKind.EndCategoryBreak
+                ? actions.EndCategoryBreak(user, command.Category!.Value, start)
+                : actions.EndBreak(user, start);
+            return outcome == ParentEndOutcome.Ended
                 ? new ServerCommandResult(ServerCommandResult.Done)
                 : new ServerCommandResult(ServerCommandResult.NoBreak);
         }

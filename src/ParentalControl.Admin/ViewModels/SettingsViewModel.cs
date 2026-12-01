@@ -214,6 +214,10 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _serverRemovedWarning = string.Empty;
 
+    /// <summary>The warnings of the policy features (category-breaks, ADR 0017); empty if none.</summary>
+    [ObservableProperty]
+    private string _serverFeatureWarning = string.Empty;
+
     [ObservableProperty]
     private bool _isRemovedByServer;
 
@@ -271,11 +275,27 @@ public partial class SettingsViewModel : ObservableObject
         ManagedText = link is null ? string.Empty : ServerLinkStatus.ReadOnlyEditors(link.ServerUrl);
         ServerRemovedWarning = ServerLinkStatus.RemovedWarning(link) ?? string.Empty;
         IsRemovedByServer = ServerRemovedWarning.Length > 0;
+        RefreshFeatureWarnings(link);
         if (_actionShowsPairing)
         {
             // The line under the button follows the applied revision of the status block, or goes after an unpair.
             ServerActionStatus = link is null ? string.Empty : ServerLinkStatus.Connected(link.AppliedRevision);
             _actionShowsPairing = link is not null;
+        }
+    }
+
+    /// <summary>The warnings of the policy features (category-breaks, ADR 0017): a refused revision, a server without category breaks.</summary>
+    private void RefreshFeatureWarnings(ServerLink? link)
+    {
+        try
+        {
+            var hasRule = link is not null && UserRepository.GetAll().Where(u => u.IsRestricted)
+                .Any(u => CategoryBreakRepository.GetRules(u.Id).Values.Any(r => r.Enabled));
+            ServerFeatureWarning = ServerLinkStatus.FeatureWarnings(link, ServerLinkRepository.GetFeatures(), hasRule);
+        }
+        catch (Exception ex)
+        {
+            ServerFeatureWarning = "The policy features could not be read: " + ex.Message;
         }
     }
 
