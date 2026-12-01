@@ -336,7 +336,7 @@ static class ServerPairingChecks
 
         // A wrong code: the server refuses, nothing stays.
         var wrongCode = await PairingError(() => pairing.StartAsync(url, "ZZZZZ-ZZZZZ", probe.SpkiPin, CancellationToken.None));
-        Debug.Assert(wrongCode is not null && wrongCode.Message.Contains("Pairing-Code") && NothingSaved(), "5.2: a wrong code should leave no key and no row: " + wrongCode?.Message);
+        Debug.Assert(wrongCode is not null && wrongCode.Message.Contains("Pairing Code") && NothingSaved(), "5.2: a wrong code should leave no key and no row: " + wrongCode?.Message);
 
         // Accept: the key exists and the row does not until the confirmation.
         var policyBefore = ReadPolicyBytes();
