@@ -26,6 +26,9 @@ public static class ServerApp
         });
         // One line per request is too much for the container log; the server logs its own decisions.
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+        // The URL of the Bot API contains the token: no HTTP client log line below Warning (server-telegram, design D2).
+        builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+        builder.Logging.AddFilter("Microsoft.Extensions.Http", LogLevel.Warning);
 
         // The settings are read when a service first needs them, so a test can change them in configure.
         builder.Services.AddSingleton(sp => ServerOptions.From(sp.GetRequiredService<IConfiguration>()));
@@ -41,6 +44,13 @@ public static class ServerApp
         builder.Services.AddSingleton<PolicyService>();
         builder.Services.AddSingleton<PairingService>();
         builder.Services.AddSingleton<CommandService>();
+        builder.Services.AddSingleton(_ => Telegram.TelegramTransport.Default());
+        builder.Services.AddSingleton<Telegram.TelegramApi>();
+        builder.Services.AddSingleton<Telegram.TelegramBot>();
+        builder.Services.AddSingleton<Telegram.TelegramSender>();
+        builder.Services.AddSingleton(new Telegram.TelegramLoopSettings());
+        builder.Services.AddHostedService<Telegram.TelegramPollerService>();
+        builder.Services.AddHostedService<Telegram.TelegramSenderService>();
         builder.Services.AddHostedService<CertificateRenewalService>();
         builder.Services.AddHostedService<RetentionService>();
 
@@ -65,6 +75,7 @@ public static class ServerApp
 
         var options = app.Services.GetRequiredService<ServerOptions>();
         app.UseServerDate(app.Services.GetRequiredService<TimeProvider>());
+        app.UseServerFeatures();
         app.UseHttpsOnlyGate(options);
         // The gate runs after routing, so it sees the selected endpoint, and before the endpoints.
         app.UseRouting();
@@ -73,6 +84,8 @@ public static class ServerApp
         DeviceApi.Map(groups);
         AdminPolicyApi.Map(groups);
         AdminDevicesApi.Map(groups);
+        TelegramDeviceApi.Map(groups);
+        TelegramAdminApi.Map(groups);
         mapRoutes?.Invoke(groups);
         return app;
     }
@@ -106,6 +119,26 @@ public static class ServerApp
 
 public static class ServerDateExtensions
 {
+    /// <summary>
+    /// Sends the features of the server on each answer of a device route, also on 204 and on a refusal
+    /// (server-telegram, design D14). A PC holds its alerts and requests until it sees <c>telegram</c>.
+    /// </summary>
+    public static IApplicationBuilder UseServerFeatures(this IApplicationBuilder app) => app.Use((ctx, next) =>
+    {
+        if (ctx.Request.Path.StartsWithSegments("/api/device") || ctx.Request.Path.StartsWithSegments(ParentalControl.Domain.PolicySync.DeviceRoutes.Pair))
+        {
+            ctx.Response.OnStarting(() =>
+            {
+                ctx.Response.Headers[ParentalControl.Domain.PolicySync.TelegramRoutes.FeaturesHeader] = ServerFeatures;
+                return Task.CompletedTask;
+            });
+        }
+        return next(ctx);
+    });
+
+    /// <summary>The value of the features header.</summary>
+    public const string ServerFeatures = ParentalControl.Domain.PolicySync.TelegramRoutes.FeatureTelegram;
+
     /// <summary>
     /// Sends the <c>Date</c> header on each answer, from the clock of the server (design D5). The PC takes the request
     /// time of its signatures from this header, also from a refusal, so the header must be on each answer.

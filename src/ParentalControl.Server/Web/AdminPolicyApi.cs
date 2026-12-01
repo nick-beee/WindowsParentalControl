@@ -437,6 +437,8 @@ public static class AdminPolicyApi
     private const string True = "true";
     private const string False = "false";
 
+    private static bool TelegramConfigured(ServerDatabase database) => database.Read(Telegram.TelegramStore.Bot).IsReady;
+
     private static IResult Settings(string deviceId, ServerDatabase database)
     {
         if (Find(database, deviceId) is null)
@@ -448,7 +450,8 @@ public static class AdminPolicyApi
 
         return Results.Ok(new
         {
-            telegramConfigured = false, // a local setting of the PC
+            // server-telegram task 7.3: the bot of the server with a token and a Parent Chat.
+            telegramConfigured = TelegramConfigured(database),
             telegramNotifySignIn = Get("telegram_notify_sign_in", True) == True,
             telegramNotifySignOut = Get("telegram_notify_sign_out", True) == True,
             telegramNotifyAdminLogon = Get("telegram_notify_admin_logon", True) == True,

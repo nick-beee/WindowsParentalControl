@@ -17,6 +17,8 @@ public sealed record ServerOptions
     public const string TlsKeyKey = "PCS_TLS_KEY";
     public const string TlsNamesKey = "PCS_TLS_NAMES";
     public const string SpaDirKey = "PCS_SPA_DIR";
+    public const string TelegramApiBaseKey = "PCS_TELEGRAM_API_BASE";
+    public const string DefaultTelegramApiBase = "https://api.telegram.org/";
 
     public const string DefaultDataDir = "/data";
     public const int DefaultHttpsPort = 8443;
@@ -45,6 +47,12 @@ public sealed record ServerOptions
     /// <summary>The folder with the build of the web admin (<c>web/admin/dist</c>).</summary>
     public required string SpaDir { get; init; }
 
+    /// <summary>
+    /// The base URL of the Telegram Bot API, with a slash at the end (server-telegram, design D2). Tests set a fake Bot
+    /// API, so no real token goes into CI.
+    /// </summary>
+    public Uri TelegramApiBase { get; init; } = new(DefaultTelegramApiBase);
+
     public string DatabasePath => Path.Combine(DataDir, "server.db");
     public string KeysDir => Path.Combine(DataDir, "keys");
 
@@ -63,6 +71,7 @@ public sealed record ServerOptions
             TlsNames = (NonEmpty(configuration[TlsNamesKey]) ?? "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             SpaDir = Path.GetFullPath(NonEmpty(configuration[SpaDirKey]) ?? Path.Combine(AppContext.BaseDirectory, "admin")),
+            TelegramApiBase = ApiBase(NonEmpty(configuration[TelegramApiBaseKey])),
         };
     }
 
@@ -96,6 +105,17 @@ public sealed record ServerOptions
         if (network.PrefixLength == 0)
             throw new InvalidOperationException($"{TrustedProxyKey} must not be a /0 network ('{value}'). Name the address of the TLS proxy.");
         return network;
+    }
+
+    /// <summary>An absolute http or https URL without a query; the result ends with a slash.</summary>
+    public static Uri ApiBase(string? value)
+    {
+        if (value is null)
+            return new Uri(DefaultTelegramApiBase);
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http") || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.UserInfo))
+            throw new InvalidOperationException($"{TelegramApiBaseKey} must be an http or https URL without a query, not '{value}'.");
+        return uri.AbsoluteUri.EndsWith('/') ? uri : new Uri(uri.AbsoluteUri + "/");
     }
 
     private static int Port(IConfiguration configuration, string key, int fallback)

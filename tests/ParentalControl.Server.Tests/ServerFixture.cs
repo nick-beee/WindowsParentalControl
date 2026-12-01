@@ -9,12 +9,14 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using ParentalControl.Domain.AdminAccess;
 using ParentalControl.Server.Admin;
 using ParentalControl.Server.Data;
 using ParentalControl.Server.Hosting;
 using ParentalControl.Server.Web;
+using ParentalControl.Server;
 
 namespace ParentalControl.Server.Tests;
 
@@ -68,6 +70,15 @@ public sealed class ServerFixture : IAsyncDisposable
     public string SpaDir { get; }
     public FakeTimeProvider Time { get; }
     public CapturingTokenSink Tokens { get; }
+
+    /// <summary>The fake Bot API of each server of this fixture (server-telegram). It keeps its state across a restart.</summary>
+    public FakeBotApi BotApi { get; } = new();
+
+    /// <summary>Each log line of the server, of each category and level.</summary>
+    public CapturingLoggerProvider Logs { get; } = new();
+
+    public Telegram.TelegramBot Bot => App.Services.GetRequiredService<Telegram.TelegramBot>();
+    public Telegram.TelegramSender Sender => App.Services.GetRequiredService<Telegram.TelegramSender>();
     public WebApplication App { get; private set; } = null!;
     public TestServer Server => App.GetTestServer();
     public ServerDatabase Database => App.Services.GetRequiredService<ServerDatabase>();
@@ -94,6 +105,7 @@ public sealed class ServerFixture : IAsyncDisposable
     {
         var settings = new Dictionary<string, string?>(_settings) { [ServerOptions.DataDirKey] = DataDir };
         settings.TryAdd(ServerOptions.SpaDirKey, SpaDir);
+        settings.TryAdd(ServerOptions.TelegramApiBaseKey, FakeBotApi.BaseUrl);
         App = ServerApp.Build([], builder =>
         {
             builder.WebHost.UseTestServer();
@@ -101,6 +113,11 @@ public sealed class ServerFixture : IAsyncDisposable
             builder.Services.AddSingleton<TimeProvider>(Time);
             builder.Services.AddSingleton<ISetupTokenSink>(Tokens);
             builder.Services.AddTransient<IStartupFilter, TestRemoteAddressFilter>();
+            // The bot talks only to the fake Bot API, and the test runs its rounds one at a time.
+            builder.Services.AddSingleton(new Telegram.TelegramTransport(BotApi));
+            builder.Services.AddSingleton(new Telegram.TelegramLoopSettings { Enabled = false });
+            builder.Logging.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Trace);
+            builder.Logging.AddProvider(Logs);
         }, _routes);
         await App.StartAsync();
     }

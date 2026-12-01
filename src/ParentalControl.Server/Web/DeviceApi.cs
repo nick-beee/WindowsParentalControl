@@ -5,12 +5,14 @@ using ParentalControl.Server.Admin;
 using ParentalControl.Server.Data;
 using ParentalControl.Server.Devices;
 using ParentalControl.Server.Policy;
+using ParentalControl.Server.Telegram;
 
 namespace ParentalControl.Server.Web;
 
 /// <summary>
-/// The routes of the PCs (design D4, D7, D12, D13, D14, D18): the Pairing, the long poll, the usage upload, the Device
-/// Policy Edits, the results of the Server Commands and the unpair. Each route except <c>POST /api/pair</c> needs the
+/// The routes of the PCs (design D4, D7, D12, D14, D18): the Pairing, the long poll, the usage upload, the results of
+/// the Server Commands and the unpair. server-telegram removed the Device Policy Edits (<c>/api/device/edits</c> answers
+/// 404): the bot of the server writes a schedule change itself. The routes of the bot are in <see cref="TelegramDeviceApi"/>. Each route except <c>POST /api/pair</c> needs the
 /// device signature (<see cref="DeviceAuthFilter"/>). The bodies are the records of <c>DeviceProtocol.cs</c>, read and
 /// written with <see cref="PolicyJson"/>, so the PC and the server have one contract.
 /// </summary>
@@ -22,7 +24,6 @@ namespace ParentalControl.Server.Web;
 /// expired or used code; 429 after 20 wrong codes in one hour.</item>
 /// <item><c>GET /api/device/poll?after=</c>: 200 <see cref="PollResponse"/>; 204 after the hold; 400 without a valid <c>after</c>.</item>
 /// <item><c>POST /api/device/usage</c>: 200 <see cref="UsageUploadResult"/>; 400 for a body that is not valid.</item>
-/// <item><c>POST /api/device/edits</c>: 200 <see cref="DevicePolicyEditResult"/> (<c>accepted: false</c> for a refused edit); 400 for bad JSON.</item>
 /// <item><c>POST /api/device/commands/{id}/result</c>: 200; 400 for an unknown result; 404 for a command of another device.</item>
 /// <item><c>DELETE /api/device</c> and <c>DELETE /api/pair/{deviceId}</c>: 200; 403 if the path names another device.</item>
 /// </list>
@@ -38,7 +39,6 @@ public static class DeviceApi
 
         groups.Device.MapGet("/poll", PollAsync);
         groups.Device.MapPost("/usage", Usage);
-        groups.Device.MapPost("/edits", Edit);
         groups.Device.MapPost(CommandResultPattern, CommandResult);
         groups.Device.MapDelete("", RemoveSelf);
     }
@@ -131,15 +131,20 @@ public static class DeviceApi
                         return null;
                     var revision = RevisionBuilder.NewestAfter(db, device.DeviceId, after);
                     var again = CommandService.Redeliverable(db, device.DeviceId, now);
-                    // Only a revision or a new command ends the hold early. The commands without a result go with
-                    // each answer, also at the end of the hold, so they are sent again at most once per hold.
-                    if (revision is null && !CommandService.HasWaiting(db, device.DeviceId, now) && !(holdEnded && again.Count > 0))
+                    var openDecisions = RequestDecisions.HasOpen(db, device.DeviceId, now);
+                    // Only a revision, a new command or a new Request Decision ends the hold early. The commands without
+                    // a result and the decisions without an ack go with each answer, also at the end of the hold, so
+                    // they are sent again at most once per hold (server-telegram, design D8).
+                    if (revision is null && !CommandService.HasWaiting(db, device.DeviceId, now)
+                        && !RequestDecisions.HasUndelivered(db, device.DeviceId, now)
+                        && !(holdEnded && (again.Count > 0 || openDecisions)))
                         return new PollResponse(null, []);
-                    return new PollResponse(revision, again.Concat(CommandService.TakeWaiting(db, device.DeviceId, now)).ToList());
+                    return new PollResponse(revision, again.Concat(CommandService.TakeWaiting(db, device.DeviceId, now)).ToList(),
+                        RequestDecisions.TakeOpen(db, device.DeviceId, now), [TelegramRoutes.FeatureTelegram]);
                 });
                 if (answer is null)
                     return Results.Json(new { error = "removed", message = ServerTexts.DeviceRemoved }, statusCode: DeviceRoutes.RemovedStatus);
-                if (answer.Revision is not null || answer.Commands.Count > 0)
+                if (answer.Revision is not null || answer.Commands.Count > 0 || answer.Decisions is { Count: > 0 })
                     return Protocol(answer);
                 if (holdEnded)
                     return Results.StatusCode(DeviceRoutes.NothingNewStatus);
@@ -184,51 +189,6 @@ public static class DeviceApi
         });
         return Protocol(new UsageUploadResult(confirmed));
     }
-
-    // ── POST /api/device/edits (design D13) ──
-
-    private static IResult Edit(HttpContext ctx, PolicyService policy)
-    {
-        var device = DeviceAuthFilter.Device(ctx);
-        if (!TryParse<DevicePolicyEdit>(DeviceAuthFilter.Body(ctx), out var edit, out var error))
-            return Invalid(error);
-
-        var refused = new DevicePolicyEditResult(false, null);
-        var outcome = policy.Change<bool>((db, now) =>
-        {
-            if (!edit.HasValidShape || !IsWindow(edit.DailyMinutes, edit.ScheduleStart, edit.ScheduleEnd))
-                return PolicyChange.Refuse(false);
-            var user = PolicyRepository.GetUserBySid(db, device.DeviceId, edit.Sid);
-            if (user is null || user.Removed)
-                return PolicyChange.Refuse(false);
-
-            if (edit.Kind == DevicePolicyEdit.KindScheduleException)
-            {
-                var today = DeviceClock.ZoneOf(DeviceRepository.Get(db, device.DeviceId)!.ControlTimeZone).Today(now);
-                if (edit.Date!.Value < today)
-                    return PolicyChange.Refuse(false);
-                PolicyRepository.UpsertScheduleException(db, user.Id,
-                    new PolicyScheduleException(edit.Date.Value, edit.DailyMinutes, edit.ScheduleStart, edit.ScheduleEnd), now);
-            }
-            else
-            {
-                PolicyRepository.SetScheduleDay(db, user.Id,
-                    new PolicyScheduleDay(edit.DayOfWeek!.Value, edit.DailyMinutes, edit.ScheduleStart, edit.ScheduleEnd));
-            }
-            AuditLog.Write(db, now, "device:" + device.DeviceId, "edit." + edit.Kind, device.DeviceId,
-                $"user {user.Id}, request {edit.GraceRequestId}, {edit.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "day " + edit.DayOfWeek} " +
-                $"{edit.DailyMinutes} min {edit.ScheduleStart}-{edit.ScheduleEnd}");
-            return PolicyChange.ForDevice(device.DeviceId, true);
-        });
-
-        if (outcome.Refused || outcome.InvalidPolicy is not null || !outcome.Revisions.TryGetValue(device.DeviceId, out var revision))
-            return Protocol(refused);
-        return Protocol(new DevicePolicyEditResult(true, revision));
-    }
-
-    private static bool IsWindow(int minutes, string? start, string? end) =>
-        minutes is >= 0 and <= Domain.Categories.DailyLimit.MaxMinutes
-        && PolicyContentValidator.IsTimeOfDay(start) && PolicyContentValidator.IsTimeOfDay(end);
 
     // ── POST /api/device/commands/{commandId}/result ──
 

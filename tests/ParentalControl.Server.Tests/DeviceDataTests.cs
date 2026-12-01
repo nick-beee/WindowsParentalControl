@@ -6,15 +6,15 @@ using ParentalControl.Server.Web;
 namespace ParentalControl.Server.Tests;
 
 /// <summary>
-/// Task 4.4 (Device Policy Edits, design D13), task 4.5 (dates in the Control Time Zone, design D8) and task 9.2 (the
+/// Task 4.4 (Device Policy Edits, removed by server-telegram), task 4.5 (dates in the Control Time Zone, design D8) and task 9.2 (the
 /// usage summaries, design D14).
 /// </summary>
 public class DeviceDataTests
 {
-    // ── 4.4 ──
+    // ── 4.4: server-telegram task 5.5 removed the Device Policy Edits ──
 
     [Fact]
-    public async Task An_approved_schedule_exception_and_a_day_schedule_are_accepted_with_a_new_revision()
+    public async Task The_route_of_the_Device_Policy_Edits_answers_404_and_changes_nothing()
     {
         await using var server = await ServerFixture.StartAsync();
         using var admin = await AdminSide.SignInAsync(server);
@@ -22,57 +22,10 @@ public class DeviceDataTests
 
         var exception = new DevicePolicyEdit(DevicePolicyEdit.KindScheduleException, FakePc.KidSid, new DateOnly(2026, 12, 5), null,
             200, "09:00", "21:00", 17);
-        var response = await pc.PostAsync(DeviceRoutes.Edits, exception);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = PolicyJson.Deserialize<DevicePolicyEditResult>(await response.Content.ReadAsByteArrayAsync());
-        Assert.True(result.Accepted);
-        Assert.Equal(2, result.Revision);
-        var kid = AdminSide.NewestDocument(server, pc).Policy.Users.Single(u => u.Sid == FakePc.KidSid);
-        Assert.Contains(new PolicyScheduleException(new DateOnly(2026, 12, 5), 200, "09:00", "21:00"), kid.ScheduleExceptions);
+        var response = await pc.PostAsync("/api/device/edits", exception);
 
-        var day = new DevicePolicyEdit(DevicePolicyEdit.KindScheduleDay, FakePc.KidSid, null, 3, 150, "10:00", "20:00", 18);
-        var dayResult = PolicyJson.Deserialize<DevicePolicyEditResult>(await (await pc.PostAsync(DeviceRoutes.Edits, day)).Content.ReadAsByteArrayAsync());
-        Assert.True(dayResult.Accepted);
-        Assert.Equal(3, dayResult.Revision);
-        Assert.Contains(new PolicyScheduleDay(3, 150, "10:00", "20:00"),
-            AdminSide.NewestDocument(server, pc).Policy.Users.Single(u => u.Sid == FakePc.KidSid).ScheduleDays);
-        Assert.Equal(1, AdminSide.AuditCount(server, "edit.schedule_exception"));
-        Assert.Equal(1, AdminSide.AuditCount(server, "edit.schedule_day"));
-    }
-
-    [Fact]
-    public async Task An_edit_of_another_kind_is_refused_and_the_policy_does_not_change()
-    {
-        await using var server = await ServerFixture.StartAsync();
-        using var admin = await AdminSide.SignInAsync(server);
-        using var pc = await AdminSide.PairAsync(server, admin, "PC-1");
-        using var other = await AdminSide.PairAsync(server, admin, "PC-2", FakePc.SamplePolicy(new DateOnly(2026, 12, 3)) with
-        {
-            Users = [new PolicyUser("S-1-5-21-9-9-9-1001", "Lena", true, new PolicyLimit(60, "08:00", "20:00"), [], [], null)],
-        });
-
-        DevicePolicyEdit[] refused =
-        [
-            new("category_limit", FakePc.KidSid, null, null, 0, "00:00", "00:00", 1),
-            new(DevicePolicyEdit.KindScheduleException, FakePc.KidSid, new DateOnly(2026, 12, 5), 2, 100, "09:00", "21:00", 2),
-            new(DevicePolicyEdit.KindScheduleDay, FakePc.KidSid, null, 7, 100, "09:00", "21:00", 3),
-            new(DevicePolicyEdit.KindScheduleException, FakePc.KidSid, new DateOnly(2026, 11, 30), null, 100, "09:00", "21:00", 4),
-            new(DevicePolicyEdit.KindScheduleException, FakePc.KidSid, new DateOnly(2026, 12, 5), null, 2000, "09:00", "21:00", 5),
-            new(DevicePolicyEdit.KindScheduleException, FakePc.KidSid, new DateOnly(2026, 12, 5), null, 100, "9 Uhr", "21:00", 6),
-            // A user of another device.
-            new(DevicePolicyEdit.KindScheduleDay, "S-1-5-21-9-9-9-1001", null, 3, 100, "09:00", "21:00", 7),
-        ];
-        foreach (var edit in refused)
-        {
-            var response = await pc.PostAsync(DeviceRoutes.Edits, edit);
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            var result = PolicyJson.Deserialize<DevicePolicyEditResult>(await response.Content.ReadAsByteArrayAsync());
-            Assert.False(result.Accepted, edit.ToString());
-            Assert.Null(result.Revision);
-        }
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal(1, AdminSide.NewestRevision(server, pc));
-        Assert.Equal(1, AdminSide.NewestRevision(server, other));
-        Assert.Equal(HttpStatusCode.BadRequest, (await pc.SendAsync(HttpMethod.Post, DeviceRoutes.Edits, "{"u8.ToArray())).StatusCode);
     }
 
     // ── 4.5 ──

@@ -239,6 +239,166 @@ public static class ServerSchema
         );
         CREATE INDEX ix_audit_log_time ON audit_log (at_utc);
         """,
+
+        // Version 2: server-telegram (design "New tables and columns"). SQLite cannot change a CHECK, so the step
+        // rebuilds commands with the kind security_lock and keeps each row.
+        """
+        CREATE TABLE commands_v2 (
+            command_id TEXT PRIMARY KEY,
+            device_id TEXT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('lock', 'sign_out', 'end_break', 'security_lock')),
+            sid TEXT NOT NULL,
+            parameters TEXT NOT NULL DEFAULT '{}',
+            document BLOB NOT NULL,
+            signature BLOB NOT NULL,
+            created_at_utc TEXT NOT NULL,
+            not_after_utc TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'delivered', 'done', 'failed', 'expired')),
+            delivered_at_utc TEXT NULL,
+            result TEXT NULL,
+            result_detail TEXT NULL,
+            result_at_utc TEXT NULL
+        );
+        INSERT INTO commands_v2 SELECT command_id, device_id, kind, sid, parameters, document, signature, created_at_utc,
+            not_after_utc, state, delivered_at_utc, result, result_detail, result_at_utc FROM commands;
+        DROP TABLE commands;
+        ALTER TABLE commands_v2 RENAME TO commands;
+        CREATE INDEX ix_commands_device_state ON commands (device_id, state);
+
+        -- The bot of the server, at most one row. bot_token is a secret: no route returns it and no log line has it
+        -- (design D2). chat_id is the bound Parent Chat (design D3). update_offset is the last handled update_id.
+        CREATE TABLE telegram_bot (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            bot_token TEXT NULL,
+            bot_id INTEGER NULL,
+            bot_username TEXT NULL,
+            chat_id INTEGER NULL,
+            chat_title TEXT NULL,
+            chat_bound_at_utc TEXT NULL,
+            update_offset INTEGER NOT NULL DEFAULT 0,
+            last_ok_at_utc TEXT NULL,
+            last_error TEXT NULL,
+            last_error_at_utc TEXT NULL,
+            retry_after_utc TEXT NULL
+        );
+        INSERT INTO telegram_bot (id) VALUES (1);
+
+        -- A Chat Binding Code: only its SHA-256, one use, 10 minutes.
+        CREATE TABLE telegram_binding_codes (
+            code_hash BLOB PRIMARY KEY,
+            created_at_utc TEXT NOT NULL,
+            expires_at_utc TEXT NOT NULL
+        );
+
+        -- Each wrong Chat Binding Code, for the limit of 20 per hour from all chats.
+        CREATE TABLE telegram_binding_failures (
+            id INTEGER PRIMARY KEY,
+            at_utc TEXT NOT NULL
+        );
+
+        -- A bot token that a device offered (design D11). The server uses it only after the parent confirms it.
+        CREATE TABLE telegram_bot_offers (
+            device_id TEXT PRIMARY KEY REFERENCES devices(device_id) ON DELETE CASCADE,
+            bot_token TEXT NOT NULL,
+            bot_id INTEGER NOT NULL,
+            bot_username TEXT NOT NULL,
+            offered_at_utc TEXT NOT NULL,
+            expires_at_utc TEXT NOT NULL
+        );
+
+        -- The server side of a button (design D5): the callback data is t:<ticket_id>:<option>. No value from a device is
+        -- in the callback data. command_id is the Server Command that a tap sent; the card shows its result. card_text is
+        -- the HTML of the sent card, so an edit can add the answer below it.
+        CREATE TABLE telegram_tickets (
+            ticket_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id TEXT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            sid TEXT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('grace', 'break', 'admin_verify', 'device_pick')),
+            ref_id TEXT NULL,
+            options TEXT NOT NULL DEFAULT '[]',
+            state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'awaiting_reason', 'awaiting_command', 'done', 'expired')),
+            chat_id INTEGER NULL,
+            chat_message_id INTEGER NULL,
+            card_text TEXT NULL,
+            command_id TEXT NULL,
+            reason_until_utc TEXT NULL,
+            created_at_utc TEXT NOT NULL,
+            expires_at_utc TEXT NOT NULL,
+            result TEXT NULL
+        );
+        CREATE INDEX ix_telegram_tickets_state ON telegram_tickets (state);
+
+        -- A Parent Alert of a device (design D6). payload is the typed data as JSON; it is untrusted. dropped = 1: the
+        -- alert came above the cap of 60 per hour and is never sent.
+        CREATE TABLE parent_alerts (
+            device_id TEXT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            alert_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            event_time TEXT NOT NULL,
+            received_at_utc TEXT NOT NULL,
+            sent_at_utc TEXT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            dropped INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (device_id, alert_id)
+        );
+        CREATE INDEX ix_parent_alerts_unsent ON parent_alerts (sent_at_utc, dropped);
+
+        CREATE TABLE alert_rate (
+            device_id TEXT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            hour_utc TEXT NOT NULL,
+            count INTEGER NOT NULL DEFAULT 0,
+            notice_sent INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (device_id, hour_utc)
+        );
+
+        -- A Grace Request of a device (design D7). reason is the text of the child: untrusted, only for the card.
+        CREATE TABLE grace_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id TEXT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            local_id INTEGER NOT NULL,
+            sid TEXT NOT NULL,
+            username TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('extension', 'schedule_change')),
+            minutes INTEGER NOT NULL,
+            date TEXT NOT NULL,
+            target_date TEXT NULL,
+            requested_start TEXT NULL,
+            requested_end TEXT NULL,
+            reason TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            received_at_utc TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'approved', 'declined')),
+            decided_at_utc TEXT NULL,
+            card_sent_at_utc TEXT NULL,
+            card_attempts INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (device_id, local_id)
+        );
+
+        -- A signed Request Decision (design D8), delivered on the poll until the device confirms it, at most 7 days.
+        CREATE TABLE request_decisions (
+            decision_id TEXT PRIMARY KEY,
+            device_id TEXT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            grace_request_id INTEGER NOT NULL REFERENCES grace_requests(id) ON DELETE CASCADE,
+            document BLOB NOT NULL,
+            signature BLOB NOT NULL,
+            created_at_utc TEXT NOT NULL,
+            not_after_utc TEXT NOT NULL,
+            delivered_at_utc TEXT NULL,
+            acked_at_utc TEXT NULL
+        );
+        CREATE INDEX ix_request_decisions_device ON request_decisions (device_id, acked_at_utc);
+
+        -- The Breaks that the server knows from the start notices (design D9).
+        CREATE TABLE break_notices (
+            device_id TEXT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            sid TEXT NOT NULL,
+            username TEXT NOT NULL,
+            started_utc TEXT NOT NULL,
+            ends_utc TEXT NOT NULL,
+            PRIMARY KEY (device_id, sid, started_utc)
+        );
+        """,
     ];
 
     public static int CurrentVersion => Steps.Length;
@@ -251,7 +411,8 @@ public static class ServerSchema
     }
 
     /// <summary>Brings the schema to <see cref="CurrentVersion"/>. Each step and its version number commit together.</summary>
-    public static void Migrate(SqliteConnection connection)
+    /// <param name="targetVersion">A lower version for a test of a later step; null for the current version.</param>
+    public static void Migrate(SqliteConnection connection, int? targetVersion = null)
     {
         using (var wal = connection.CreateCommand())
         {
@@ -264,7 +425,7 @@ public static class ServerSchema
             throw new InvalidOperationException(
                 $"server.db has schema version {version}, but this server knows only up to {CurrentVersion}. Use a newer image.");
 
-        for (var next = version + 1; next <= CurrentVersion; next++)
+        for (var next = version + 1; next <= (targetVersion ?? CurrentVersion); next++)
         {
             using var transaction = connection.BeginTransaction(deferred: false);
             using var command = connection.CreateCommand();

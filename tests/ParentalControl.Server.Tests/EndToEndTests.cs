@@ -72,18 +72,13 @@ public class EndToEndTests
         var result = await pc.PostAsync(DeviceRoutes.CommandResult(check.Command.CommandId), new ServerCommandResult(ServerCommandResult.Done));
         Assert.Equal(HttpStatusCode.OK, result.StatusCode);
 
-        // A Device Policy Edit from an approved request, then the unpair.
-        var edit = await pc.PostAsync(DeviceRoutes.Edits,
+        // The route of the Device Policy Edits is gone (server-telegram task 5.5), then the unpair.
+        var edit = await pc.PostAsync("/api/device/edits",
             new DevicePolicyEdit(DevicePolicyEdit.KindScheduleException, FakePc.KidSid, new DateOnly(2026, 12, 6), null, 180, "09:00", "21:00", 9));
-        var editResult = PolicyJson.Deserialize<DevicePolicyEditResult>(await edit.Content.ReadAsByteArrayAsync());
-        Assert.True(editResult.Accepted);
-        var third = await FakePc.ReadPollAsync(await pc.PollAsync(applied));
-        var thirdCheck = PolicyRevisionCheck.Check(third.Revision!.Document, third.Revision.Signature, pc.ServerKey, pc.DeviceId, applied);
-        Assert.True(thirdCheck.IsValid, thirdCheck.Detail);
-        Assert.Equal(editResult.Revision, thirdCheck.Document!.Revision);
+        Assert.Equal(HttpStatusCode.NotFound, edit.StatusCode);
 
         Assert.Equal(HttpStatusCode.OK, (await pc.SendAsync(HttpMethod.Delete, DeviceRoutes.Device)).StatusCode);
-        Assert.Equal(HttpStatusCode.Gone, (await pc.PollAsync(thirdCheck.Document.Revision)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await pc.PollAsync(applied)).StatusCode);
     }
 
     [Fact]

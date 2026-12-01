@@ -31,6 +31,7 @@ public static class ServerTexts
     public const string RuleExists = "Eine Regel mit diesem Typ und diesem Muster gibt es schon.";
     public const string ExceptionNotFound = "Diese Ausnahme gibt es nicht.";
     public const string CommandNotFound = "Diesen Befehl gibt es nicht.";
+    public const string DecisionNotFound = "Diese Entscheidung gibt es nicht.";
     public const string InvalidPolicy = "Die Änderung ergibt keine gültige Richtlinie für den PC: ";
     public const string InvalidDate = "Das Datum ist nicht gültig (Format JJJJ-MM-TT).";
     public const string InvalidTimes = "Die Uhrzeiten sind nicht gültig (Format HH:mm, der Beginn muss vor dem Ende liegen).";
