@@ -57,30 +57,32 @@ internal static class CategoryBreakChecks
             SqliteConnection.ClearAllPools();
 
             DatabaseManager.Initialize();
-            Debug.Assert(CategoryBreakRepository.GetRules(1).Count == 0, "4.1: an upgraded database should have no Category Break Rule");
-            Debug.Assert(CategoryBreakRepository.GetState(1, AppCategory.Games) == CategoryBreakState.Empty, "4.1: an upgraded database should have no state");
+            // The tables reference users(id), and the database checks the foreign keys.
+            var uid = UserRepository.Upsert("S-1-5-21-999999999-999999999-999999999-9994", "UpgradeKid", true).Id;
+            Debug.Assert(CategoryBreakRepository.GetRules(uid).Count == 0, "4.1: an upgraded database should have no Category Break Rule");
+            Debug.Assert(CategoryBreakRepository.GetState(uid, AppCategory.Games) == CategoryBreakState.Empty, "4.1: an upgraded database should have no state");
             var record = SuspensionRepository.GetAll().Single(r => r.Pid == 4242);
             Debug.Assert(record.Reason == SuspensionReason.Limit && record.StartTimeUtc == start, "4.1: an old limit record should keep its reason");
 
             // The repository round trip.
             var rule = new CategoryBreakRule(true, 60, 15);
-            CategoryBreakRepository.SetRule(1, AppCategory.Games, rule);
-            Debug.Assert(CategoryBreakRepository.GetRule(1, AppCategory.Games) == rule, "4.1: a rule should round-trip");
+            CategoryBreakRepository.SetRule(uid, AppCategory.Games, rule);
+            Debug.Assert(CategoryBreakRepository.GetRule(uid, AppCategory.Games) == rule, "4.1: a rule should round-trip");
             var refused = false;
-            try { CategoryBreakRepository.SetRule(1, AppCategory.System, rule); }
+            try { CategoryBreakRepository.SetRule(uid, AppCategory.System, rule); }
             catch (ArgumentException) { refused = true; }
-            Debug.Assert(refused && CategoryBreakRepository.GetRule(1, AppCategory.System) is null, "4.1: a rule for System should be refused");
+            Debug.Assert(refused && CategoryBreakRepository.GetRule(uid, AppCategory.System) is null, "4.1: a rule for System should be refused");
             var state = new CategoryBreakState(12, start, start, start.AddMinutes(15), true, true, false);
-            CategoryBreakRepository.SaveState(1, AppCategory.Games, state);
-            Debug.Assert(CategoryBreakRepository.GetState(1, AppCategory.Games) == state, "4.1: a state should round-trip");
-            Debug.Assert(CategoryBreakRepository.GetRunning(start.AddMinutes(5)).Single() == (1, AppCategory.Games, start, start.AddMinutes(15)),
+            CategoryBreakRepository.SaveState(uid, AppCategory.Games, state);
+            Debug.Assert(CategoryBreakRepository.GetState(uid, AppCategory.Games) == state, "4.1: a state should round-trip");
+            Debug.Assert(CategoryBreakRepository.GetRunning(start.AddMinutes(5)).Single() == (uid, AppCategory.Games, start, start.AddMinutes(15)),
                 "4.1: GetRunning should list the running Category Break");
             Debug.Assert(CategoryBreakRepository.GetRunning(start.AddMinutes(15)).Count == 0, "4.1: an ended Category Break is not running");
-            CategoryBreakRepository.DeleteRule(1, AppCategory.Games);
-            Debug.Assert(CategoryBreakRepository.GetRule(1, AppCategory.Games) is null, "4.1: DeleteRule should remove the rule");
+            CategoryBreakRepository.DeleteRule(uid, AppCategory.Games);
+            Debug.Assert(CategoryBreakRepository.GetRule(uid, AppCategory.Games) is null, "4.1: DeleteRule should remove the rule");
 
             DatabaseManager.Initialize();
-            Debug.Assert(CategoryBreakRepository.GetState(1, AppCategory.Games) == state, "4.1: a second start should keep the state");
+            Debug.Assert(CategoryBreakRepository.GetState(uid, AppCategory.Games) == state, "4.1: a second start should keep the state");
         }
         finally
         {
