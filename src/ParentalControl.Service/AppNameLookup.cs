@@ -49,7 +49,8 @@ public static class AppNameLookup
             path => Remember(() => VersionNames(path), ref error));
         watch.Stop();
         // design D4: the first lookup of a path runs on the sample thread; a measurement on the VM checks the 50 ms limit.
-        _logger.Debug("App Name lookup of {ExePath}: {AppName} in {Milliseconds} ms", canonicalPath, name, watch.Elapsed.TotalMilliseconds);
+        // The service logs at Information and up, and a lookup runs only for a new or changed exe, so the line is rare.
+        _logger.Information("App Name lookup of {ExePath}: {AppName} in {Milliseconds:F1} ms", canonicalPath, name, watch.Elapsed.TotalMilliseconds);
         return new AppNameLookupResult(name, error);
     }
 
