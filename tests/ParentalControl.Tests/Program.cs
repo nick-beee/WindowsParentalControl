@@ -350,6 +350,11 @@ Console.WriteLine("✅ Schedule Exception Precedence & Extended Grace Requests V
 // 15. Test AppVersion & UpdateService SemVer Logic
 Debug.Assert(AppVersion.Current == "1.6.0", "Current version should be 1.6.0");
 Debug.Assert(AppVersion.DisplayName == "v1.6.0", "Display name should be v1.6.0");
+// Issue #83: the file version of the service and of Core is the app version (Directory.Build.props).
+Debug.Assert(FileVersionInfo.GetVersionInfo(typeof(ParentalControl.Service.ServiceStartup).Assembly.Location).FileVersion == AppVersion.Current + ".0",
+    "The file version of ParentalControl.Service should be the app version");
+Debug.Assert(FileVersionInfo.GetVersionInfo(typeof(AppVersion).Assembly.Location).FileVersion == AppVersion.Current + ".0",
+    "The file version of ParentalControl.Core should be the app version");
 // The fork must never offer the upstream installer as an update.
 Debug.Assert(AppVersion.GitHubRepo == "nick-beee/WindowsParentalControl", "Updates must come from the fork");
 
