@@ -12,10 +12,13 @@ public class SchemaTests
         "devices", "device_users", "policy_users", "limits", "schedule_days", "schedule_exceptions", "break_rules",
         "app_categories", "app_rules", "settings", "bonus_grants", "revisions", "commands", "pairing_codes",
         "pairing_failures", "seen_nonces", "usage_days", "admin", "admin_login_failures", "audit_log",
+        // Version 2: server-telegram.
+        "telegram_bot", "telegram_binding_codes", "telegram_binding_failures", "telegram_bot_offers", "telegram_tickets", "parent_alerts",
+        "alert_rate", "grace_requests", "request_decisions", "break_notices",
     ];
 
     [Fact]
-    public async Task A_fresh_start_creates_version_1_with_all_tables()
+    public async Task A_fresh_start_creates_the_current_version_with_all_tables()
     {
         await using var server = await ServerFixture.StartAsync();
 
@@ -23,8 +26,8 @@ public class SchemaTests
         var (version, tables) = server.Database.Read(db => (
             db.ScalarLong("PRAGMA user_version;"),
             db.Query("SELECT name FROM sqlite_master WHERE type = 'table'", r => r.GetString(0))));
-        Assert.Equal(1, version);
-        Assert.Equal(1, ServerSchema.CurrentVersion);
+        Assert.Equal(2, version);
+        Assert.Equal(2, ServerSchema.CurrentVersion);
         foreach (var table in Tables)
             Assert.Contains(table, tables);
     }
@@ -45,9 +48,50 @@ public class SchemaTests
             db.ScalarLong("PRAGMA user_version;"),
             db.Scalar("SELECT name FROM devices WHERE device_id = 'dev-1'"),
             db.Scalar("SELECT value FROM settings WHERE key = 'language_preset'")));
-        Assert.Equal(1, version);
+        Assert.Equal(2, version);
         Assert.Equal("Kinder-PC", name);
         Assert.Equal("de", preset);
+    }
+
+    [Fact]
+    public void Step_2_keeps_the_commands_of_version_1_and_allows_security_lock()
+    {
+        var dir = TempFolder.Create();
+        var path = Path.Combine(dir, "server.db");
+        var cs = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString();
+        using (var connection = new SqliteConnection(cs))
+        {
+            connection.Open();
+            ServerSchema.Migrate(connection, targetVersion: 1);
+            using var insert = connection.CreateCommand();
+            insert.CommandText =
+                """
+                INSERT INTO devices (device_id, name, public_key, paired_at_utc) VALUES ('dev-1', 'PC', x'01', '2026-12-01T10:00:00.0000000Z');
+                INSERT INTO commands (command_id, device_id, kind, sid, document, signature, created_at_utc, not_after_utc, state, result)
+                VALUES ('c1', 'dev-1', 'lock', 'S-1', x'01', x'02', '2026-12-01T10:00:00.0000000Z', '2026-12-01T10:02:00.0000000Z', 'done', 'done');
+                """;
+            insert.ExecuteNonQuery();
+            Assert.Equal(1, ServerSchema.ReadVersion(connection));
+            using var refused = connection.CreateCommand();
+            refused.CommandText = "INSERT INTO commands (command_id, device_id, kind, sid, document, signature, created_at_utc, not_after_utc) " +
+                                  "VALUES ('c2', 'dev-1', 'security_lock', 'S-1', x'01', x'02', 'x', 'x')";
+            Assert.Throws<SqliteException>(() => refused.ExecuteNonQuery());
+
+            ServerSchema.Migrate(connection);
+
+            Assert.Equal(2, ServerSchema.ReadVersion(connection));
+            using var read = connection.CreateCommand();
+            read.CommandText = "SELECT kind, state, result FROM commands WHERE command_id = 'c1'";
+            using (var reader = read.ExecuteReader())
+            {
+                Assert.True(reader.Read());
+                Assert.Equal(("lock", "done", "done"), (reader.GetString(0), reader.GetString(1), reader.GetString(2)));
+            }
+            refused.ExecuteNonQuery();
+            using var index = connection.CreateCommand();
+            index.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'ix_commands_device_state'";
+            Assert.Equal(1L, (long)index.ExecuteScalar()!);
+        }
     }
 
     [Fact]

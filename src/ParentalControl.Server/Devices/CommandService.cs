@@ -48,32 +48,57 @@ public sealed class CommandService(ServerDatabase database, ServerSigningKey key
     public CommandRow Send(string deviceId, ServerCommandKind kind, string sid, ServerCommandParameters? parameters, string actor)
     {
         var now = time.GetUtcNow();
+        var row = database.Write(db => Insert(db, key, now, deviceId, kind, sid, parameters, actor));
+        signals.Wake(deviceId);
+        return row;
+    }
+
+    /// <summary>
+    /// Signs and stores a command in the transaction of the caller (the bot of the server, which saves the Telegram
+    /// offset in the same transaction). The caller wakes the poll of the device after the commit. Each kind keeps only
+    /// its own parameters: <c>lock</c> the countdown and the message, <c>end_break</c> the Break start,
+    /// <c>security_lock</c> the session.
+    /// </summary>
+    public static CommandRow Insert(DbSession db, ServerSigningKey key, DateTimeOffset now, string deviceId, ServerCommandKind kind, string sid,
+        ServerCommandParameters? parameters, string actor)
+    {
         var wire = ServerCommandCheck.WireName(kind);
-        if (kind == ServerCommandKind.Lock
-            && parameters?.LockSeconds is not (>= ServerCommandCheck.MinLockSeconds and <= ServerCommandCheck.MaxLockSeconds))
-            throw new ArgumentException("A lock needs a countdown of 5 to 60 seconds.", nameof(parameters));
-        var effective = kind == ServerCommandKind.Lock ? parameters : null;
+        ServerCommandParameters? effective;
+        switch (kind)
+        {
+            case ServerCommandKind.Lock:
+                if (parameters?.LockSeconds is not (>= ServerCommandCheck.MinLockSeconds and <= ServerCommandCheck.MaxLockSeconds))
+                    throw new ArgumentException("A lock needs a countdown of 5 to 60 seconds.", nameof(parameters));
+                effective = new ServerCommandParameters(parameters.LockSeconds, parameters.Message);
+                break;
+            case ServerCommandKind.EndBreak:
+                effective = parameters?.BreakStartedUtc is { } start ? new ServerCommandParameters(BreakStartedUtc: start) : null;
+                break;
+            case ServerCommandKind.SecurityLock:
+                if (parameters?.SessionId is not (>= 1))
+                    throw new ArgumentException("A security lock needs a session id.", nameof(parameters));
+                effective = new ServerCommandParameters(SessionId: parameters.SessionId);
+                break;
+            default:
+                effective = null;
+                break;
+        }
 
         var document = new ServerCommandDocument(ServerCommandCheck.NewCommandId(), deviceId, wire, sid, effective,
             now + ServerCommandCheck.Lifetime);
         var bytes = PolicyJson.Serialize(document);
         var signature = key.Sign(bytes);
-        var parametersJson = effective is null ? "{}" : JsonSerializer.Serialize(effective);
+        var parametersJson = effective is null ? "{}" : System.Text.Encoding.UTF8.GetString(PolicyJson.Serialize(effective));
 
-        var row = database.Write(db =>
-        {
-            db.Execute(
-                """
-                INSERT INTO commands (command_id, device_id, kind, sid, parameters, document, signature, created_at_utc, not_after_utc, state)
-                VALUES ($id, $device, $kind, $sid, $parameters, $document, $signature, $now, $notAfter, 'waiting')
-                """,
-                ("$id", document.CommandId), ("$device", deviceId), ("$kind", wire), ("$sid", sid), ("$parameters", parametersJson),
-                ("$document", bytes), ("$signature", signature), ("$now", DbSession.Time(now)), ("$notAfter", DbSession.Time(document.NotAfter)));
-            AuditLog.Write(db, now, actor, "command." + wire, deviceId, $"{document.CommandId} {sid}");
-            return Get(db, document.CommandId)!;
-        });
-        signals.Wake(deviceId);
-        return row;
+        db.Execute(
+            """
+            INSERT INTO commands (command_id, device_id, kind, sid, parameters, document, signature, created_at_utc, not_after_utc, state)
+            VALUES ($id, $device, $kind, $sid, $parameters, $document, $signature, $now, $notAfter, 'waiting')
+            """,
+            ("$id", document.CommandId), ("$device", deviceId), ("$kind", wire), ("$sid", sid), ("$parameters", parametersJson),
+            ("$document", bytes), ("$signature", signature), ("$now", DbSession.Time(now)), ("$notAfter", DbSession.Time(document.NotAfter)));
+        AuditLog.Write(db, now, actor, "command." + wire, deviceId, $"{document.CommandId} {sid}");
+        return Get(db, document.CommandId)!;
     }
 
     /// <summary>

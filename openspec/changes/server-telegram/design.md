@@ -212,3 +212,17 @@ No new WinAPI call. The change uses these existing calls:
 ## Open Questions
 
 None. Each question was decided above by the orchestrator under the user's delegation.
+
+## Notes from the build
+
+Deviations from the decisions above, recorded during `/opsx:apply`:
+
+- **D14, the features.** The server sends its features in the header `X-PC-Server-Features: telegram` on each answer of a device route, also on 204 and on a refusal, and in the field `features` of a poll answer with content. A poll without a new revision ends with 204 and no body, so a PC that has nothing new would never see the field.
+- **D5, the callback data.** A button has `t:<ticketId>:<option>` with a short option code (`m30`, `day`, `week`, `dm`, `p1`, `cu`, `end`, `self`, `lock`, or the index of a device) instead of an integer. The server accepts only the options of the ticket (and the decline options of a card that has "Ablehnen"). No value from a device is in the data.
+- **New tables and columns.** More columns than listed: `telegram_bot.retry_after_utc`; `telegram_bot_offers.bot_id`; `telegram_tickets.chat_id`, `card_text` (the HTML of a sent card, so the result of a command goes below it), `command_id`, `reason_until_utc`, and the state `awaiting_command`; `parent_alerts.dropped`; `grace_requests.username`, `card_sent_at_utc`, `card_attempts`; `request_decisions.delivered_at_utc` (only an undelivered decision ends a held poll early, as with the Server Commands); `break_notices.username`; and the table `alert_rate` counts per UTC hour.
+- **D6, the cap.** The server answers an alert above the cap of 60 per hour as accepted and keeps it as dropped, so the PC does not send it again for 7 days. A known alert id does not count toward the cap. The answer of `POST /api/device/alerts` also lists the refused ids (a bad shape); the PC deletes them too.
+- **D6, `admin_sign_in`.** The alert needs the SID of the administrator, because a Server Command needs a SID. The target of `security_lock` stays the session id.
+- **D9, the labels.** The buttons of the administrator sign-in alert of the server are "✅ Das bin ich" and "🔒 Nicht ich — PC sperren" (the words of the spec). The PC bot in Local Mode keeps its labels.
+- **D8, a past day.** "Für jede Woche erlauben" also refuses a request whose day is past, as "Nur für diesen Tag erlauben".
+- **D2, the routes.** `DELETE /api/admin/telegram/chat` unbinds the Parent Chat (for the card of task 7.2). `PUT /api/admin/telegram/token` checks the form of a token (`<digits>:<30 to 64 characters>`) before `getMe`, so a token can never change the path or the host of the Bot API URL. A token of another bot ends the chat binding.
+- **Domain records of the Device Policy Edits.** The server removes the route in the server PR. `DevicePolicyEdit` and `DeviceRoutes.Edits` stay in the Domain until the PC PR removes their last caller.

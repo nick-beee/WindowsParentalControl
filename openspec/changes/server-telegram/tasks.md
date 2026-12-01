@@ -9,43 +9,43 @@
 
 ## 2. Server: storage, token and logs
 
-- [ ] 2.1 Add schema step 2 to `ServerSchema`: the tables of design "New tables and columns" and the rebuild of `commands` with `security_lock`. Verify with a server test that upgrades a version-1 database with commands and keeps them, and that the `0.1.0` check refuses version 2.
-- [ ] 2.2 Add the Telegram client with the base URL `PCS_TELEGRAM_API_BASE`, `TelegramRedaction.Redact`, and the log levels of D2. Verify with a server test against a fake Bot API that captures all logs of a run with a 400, a 401, a 409 and a network error, and finds no token in them.
-- [ ] 2.3 Add the admin routes `GET /api/admin/telegram`, `PUT /api/admin/telegram/token` (with `getMe`), `DELETE /api/admin/telegram/token` and `POST /api/admin/telegram/test`, with the Admin Session and the Origin check. Verify with server tests that no response contains the token, that a refused token saves nothing, and that a request without a session gets 401.
-- [ ] 2.4 Add the retention rules of design "New tables and columns" to `RetentionService`. Verify with a server test that runs the retention with a fixed clock.
+- [x] 2.1 Add schema step 2 to `ServerSchema`: the tables of design "New tables and columns" and the rebuild of `commands` with `security_lock`. Verify with a server test that upgrades a version-1 database with commands and keeps them, and that the `0.1.0` check refuses version 2.
+- [x] 2.2 Add the Telegram client with the base URL `PCS_TELEGRAM_API_BASE`, `TelegramRedaction.Redact`, and the log levels of D2. Verify with a server test against a fake Bot API that captures all logs of a run with a 400, a 401, a 409 and a network error, and finds no token in them.
+- [x] 2.3 Add the admin routes `GET /api/admin/telegram`, `PUT /api/admin/telegram/token` (with `getMe`), `DELETE /api/admin/telegram/token` and `POST /api/admin/telegram/test`, with the Admin Session and the Origin check. Verify with server tests that no response contains the token, that a refused token saves nothing, and that a request without a session gets 401.
+- [x] 2.4 Add the retention rules of design "New tables and columns" to `RetentionService`. Verify with a server test that runs the retention with a fixed clock.
 
 ## 3. Server: poller and Parent Chat
 
-- [ ] 3.1 Add `TelegramPoller` with the saved offset and the error handling of D4 (409, 401, network). Verify with server tests against the fake Bot API: one update is handled one time across a restart, a 409 sets the German error and waits at least 60 seconds, and nothing calls `deleteWebhook`.
-- [ ] 3.2 Add the Chat Binding Code (`POST /api/admin/telegram/binding-code`) and the `/start <code>` binding of D3. Verify with server tests: a private chat binds, a group chat does not, an expired or used code does not, the 21st wrong code in one hour is ignored, and a new binding replaces the old chat and tells it.
-- [ ] 3.3 Accept commands, text answers and taps only from the Parent Chat (spec "Only the Parent Chat controls the bot"). Verify with a server test that a tap from another chat gets "Nicht erlaubt." and changes nothing.
-- [ ] 3.4 Add `/start`, `/help`, and the answers to `/capture` and `/ask` of D9. Verify with server tests for the German texts and that no device gets a request.
+- [x] 3.1 Add `TelegramPoller` with the saved offset and the error handling of D4 (409, 401, network). Verify with server tests against the fake Bot API: one update is handled one time across a restart, a 409 sets the German error and waits at least 60 seconds, and nothing calls `deleteWebhook`.
+- [x] 3.2 Add the Chat Binding Code (`POST /api/admin/telegram/binding-code`) and the `/start <code>` binding of D3. Verify with server tests: a private chat binds, a group chat does not, an expired or used code does not, the 21st wrong code in one hour is ignored, and a new binding replaces the old chat and tells it.
+- [x] 3.3 Accept commands, text answers and taps only from the Parent Chat (spec "Only the Parent Chat controls the bot"). Verify with a server test that a tap from another chat gets "Nicht erlaubt." and changes nothing.
+- [x] 3.4 Add `/start`, `/help`, and the answers to `/capture` and `/ask` of D9. Verify with server tests for the German texts and that no device gets a request.
 
 ## 4. Server: Parent Alerts
 
-- [ ] 4.1 Add `POST /api/device/alerts` with the signature check, the 20-item limit, the unique `(device_id, alert_id)` and the cap of 60 per device and hour with one notice. Verify with server tests for a second send of an id, the 61st alert, and a removed device.
-- [ ] 4.2 Add the sender: the render of each kind with the device header, HTML escape, the event time and the send time after 60 seconds, the wait without a bot or chat, the order by event time, and the plain-text retry after a 400. Verify with server tests against the fake Bot API, also for an exe name with markup and a `text` alert with `<a href>`.
+- [x] 4.1 Add `POST /api/device/alerts` with the signature check, the 20-item limit, the unique `(device_id, alert_id)` and the cap of 60 per device and hour with one notice. Verify with server tests for a second send of an id, the 61st alert, and a removed device.
+- [x] 4.2 Add the sender: the render of each kind with the device header, HTML escape, the event time and the send time after 60 seconds, the wait without a bot or chat, the order by event time, and the plain-text retry after a 400. Verify with server tests against the fake Bot API, also for an exe name with markup and a `text` alert with `<a href>`.
 
 ## 5. Server: Grace Requests and Request Decisions
 
-- [ ] 5.1 Add `POST /api/device/grace-requests` and the card with its ticket (D7, D5). Verify with server tests: the buttons for 30 minutes are "+30", "+15" and "Ablehnen"; a second send of the same local id makes no second card; the reason of the child is escaped and cut at 500 characters.
-- [ ] 5.2 Add the approval of minutes (Bonus Grant, revision, decision `approved_minutes`) and the approval of a schedule change (exception or day schedule with the checks of the old Device Policy Edit, revision, decision). Verify with server tests for a second tap, a past day, a removed user, and the line for an offline PC.
-- [ ] 5.3 Add the decline with the presets 1 to 4, without a reason, and with a custom reason (ticket state `awaiting_reason`, 3 minutes, 200 characters, kept across a restart). Verify with server tests.
-- [ ] 5.4 Sign the Request Decisions, deliver them in the poll answer with `features: ["telegram"]`, and add `POST /api/device/decisions/{id}/ack`. Verify with server tests that a decision is delivered until its ack or for 7 days, and only to its device.
-- [ ] 5.5 Remove `POST /api/device/edits` and its code. Verify with a server test that the route answers 404.
+- [x] 5.1 Add `POST /api/device/grace-requests` and the card with its ticket (D7, D5). Verify with server tests: the buttons for 30 minutes are "+30", "+15" and "Ablehnen"; a second send of the same local id makes no second card; the reason of the child is escaped and cut at 500 characters.
+- [x] 5.2 Add the approval of minutes (Bonus Grant, revision, decision `approved_minutes`) and the approval of a schedule change (exception or day schedule with the checks of the old Device Policy Edit, revision, decision). Verify with server tests for a second tap, a past day, a removed user, and the line for an offline PC.
+- [x] 5.3 Add the decline with the presets 1 to 4, without a reason, and with a custom reason (ticket state `awaiting_reason`, 3 minutes, 200 characters, kept across a restart). Verify with server tests.
+- [x] 5.4 Sign the Request Decisions, deliver them in the poll answer with `features: ["telegram"]`, and add `POST /api/device/decisions/{id}/ack`. Verify with server tests that a decision is delivered until its ack or for 7 days, and only to its device.
+- [x] 5.5 Remove `POST /api/device/edits` and its code. Verify with a server test that the route answers 404.
 
 ## 6. Server: commands and Breaks from Telegram
 
-- [ ] 6.1 Add the device selection (`device_pick`) and `/status` from the server data (D9). Verify with server tests for one device (no selection), two devices ("Alle" and one button each), and an offline device (time of the last contact).
-- [ ] 6.2 Add `break_notices`, the Break start notice with its end button (`end_break` with `breakStartedUtc`), and `/break`. Verify with server tests that `/break` lists only Breaks with a planned end in the future.
-- [ ] 6.3 Add the buttons of the administrator sign-in alert; "Nicht ich — PC sperren" sends `security_lock` with `sessionId`. Accept `security_lock` only from this button, not from the admin routes. Verify with server tests.
-- [ ] 6.4 Edit each card with the result of its command, and with "Der PC war nicht erreichbar. Es ist nichts passiert." after the expiry. Verify with server tests with a fixed clock.
+- [x] 6.1 Add the device selection (`device_pick`) and `/status` from the server data (D9). Verify with server tests for one device (no selection), two devices ("Alle" and one button each), and an offline device (time of the last contact).
+- [x] 6.2 Add `break_notices`, the Break start notice with its end button (`end_break` with `breakStartedUtc`), and `/break`. Verify with server tests that `/break` lists only Breaks with a planned end in the future.
+- [x] 6.3 Add the buttons of the administrator sign-in alert; "Nicht ich — PC sperren" sends `security_lock` with `sessionId`. Accept `security_lock` only from this button, not from the admin routes. Verify with server tests.
+- [x] 6.4 Edit each card with the result of its command, and with "Der PC war nicht erreichbar. Es ist nichts passiert." after the expiry. Verify with server tests with a fixed clock.
 
 ## 7. Server: web admin and bot offer
 
-- [ ] 7.1 Add `POST /api/device/telegram-offer` and the admin routes to confirm or reject an offer (D11). Verify with server tests: an offer while the server has a bot or an open offer is refused, the token is not used before the confirmation, and the offer goes after 24 hours.
+- [x] 7.1 Add `POST /api/device/telegram-offer` and the admin routes to confirm or reject an offer (D11). Verify with server tests: an offer while the server has a bot or an open offer is refused, the token is not used before the confirmation, and the offer goes after 24 hours.
 - [ ] 7.2 Add the German Telegram card to the web admin on the server host (`web/admin`, texts in `src/i18n/de.ts`): token field (write-only), bot name, status and last error, binding code with the deep link, bound chat, unbind, test message, and the open offer. Hide the card on the PC host. Verify with `npm run lint`, `npm run typecheck` and Vitest tests in `web/admin`, also that no raw HTML is set.
-- [ ] 7.3 Set `telegramConfigured` of the dashboard parity to true when the server has a token and a Parent Chat. Verify with a server test.
+- [x] 7.3 Set `telegramConfigured` of the dashboard parity to true when the server has a token and a Parent Chat. Verify with a server test.
 
 ## 8. PC: no bot in Server Mode, alerts through the server
 
