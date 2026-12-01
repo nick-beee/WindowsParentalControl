@@ -14,11 +14,29 @@ function dayCount(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
 }
 
-/** The minutes of each process of the day (the sum of its hours), the largest first. */
-export function appTotals(day: UsageDayItem): { processName: string; minutes: number }[] {
-  const totals = new Map<string, number>()
-  for (const row of day.summary.appActivity ?? []) totals.set(row.processName, (totals.get(row.processName) ?? 0) + row.minutes)
-  return [...totals.entries()].map(([processName, minutes]) => ({ processName, minutes })).sort((a, b) => b.minutes - a.minutes)
+export interface AppTotal {
+  processName: string
+  appName: string | null
+  /** The last exe path of the day, or null (an older PC sends none). */
+  exePath: string | null
+  minutes: number
+}
+
+/**
+ * The minutes of each exe name and App Name of the day (the sum of its hours), the largest first (app-identity,
+ * design D6). The exe name ignores case; a row without an App Name is its own row.
+ */
+export function appTotals(day: UsageDayItem): AppTotal[] {
+  const totals = new Map<string, AppTotal>()
+  for (const row of day.summary.appActivity ?? []) {
+    const appName = row.appName || null
+    const key = `${row.processName.toLowerCase()}\u0000${appName ?? ''}`
+    const total = totals.get(key) ?? { processName: row.processName, appName, exePath: null, minutes: 0 }
+    total.minutes += row.minutes
+    if (row.exePath) total.exePath = row.exePath
+    totals.set(key, total)
+  }
+  return [...totals.values()].sort((a, b) => b.minutes - a.minutes)
 }
 
 function categoryLabel(name: string): string {
@@ -44,8 +62,8 @@ function UsageDay({ day }: { day: UsageDayItem }) {
         {apps.length > 0 && (
           <ul className="usage-list">
             {apps.map((a) => (
-              <li key={a.processName}>
-                <code>{a.processName}</code> {formatMinutes(a.minutes)}
+              <li key={`${a.processName.toLowerCase()}:${a.appName ?? ''}`} title={t.exePathTooltip(a.exePath)}>
+                {a.appName && <strong>{a.appName}</strong>} <code>{a.processName}</code> {formatMinutes(a.minutes)}
               </li>
             ))}
           </ul>

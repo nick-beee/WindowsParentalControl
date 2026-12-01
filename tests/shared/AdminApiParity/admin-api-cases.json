@@ -862,13 +862,19 @@
         ],
         "appUsage": [
           {
-            "fileRuleCategory": "Games",
             "userId": 1,
             "username": "Kid",
-            "processName": "x",
+            "processName": "Game_x64.exe",
+            "appName": "Beach Buggy Racing 2",
+            "exePath": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Beach Buggy Racing 2\\Game_x64.exe",
             "windowTitle": "X",
             "minutes": 10,
-            "percentage": 50
+            "percentage": 50,
+            "ruleTarget": {
+              "matchType": "folder",
+              "pattern": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Beach Buggy Racing 2\\"
+            },
+            "ruleCategory": "Games"
           }
         ],
         "hourlyTimeline": [
@@ -935,13 +941,19 @@
         ],
         "appUsage": [
           {
-            "fileRuleCategory": "Games",
             "userId": 1,
             "username": "Kid",
-            "processName": "x",
+            "processName": "Game_x64.exe",
+            "appName": "Beach Buggy Racing 2",
+            "exePath": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Beach Buggy Racing 2\\Game_x64.exe",
             "windowTitle": "X",
             "minutes": 10,
-            "percentage": 50
+            "percentage": 50,
+            "ruleTarget": {
+              "matchType": "folder",
+              "pattern": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Beach Buggy Racing 2\\"
+            },
+            "ruleCategory": "Games"
           }
         ],
         "hourlyTimeline": [

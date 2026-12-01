@@ -415,8 +415,11 @@ export const de = {
   colWindowTitle: 'Fenstertitel',
   colShare: 'Anteil',
   colDuration: 'Dauer',
-  noFileRule: '(keine Dateinamen-Regel)',
-  assignCategory: (processName: string) => `Kategorie für ${processName}`,
+  noFileRule: '(keine eigene Regel)',
+  assignCategory: (app: string) => `Kategorie für ${app}`,
+  // app-identity: the App Name first, the exe name next to it, the path as a tooltip.
+  appLabel: (appName: string | null | undefined, processName: string) => (appName ? `${appName} (${processName})` : processName),
+  exePathTooltip: (path: string | null | undefined) => (path ? `Pfad: ${path}` : 'Pfad unbekannt'),
   footer: 'Parental Control Fernverwaltung • Nutzungsanzeige nach dem Vorbild von ActivityWatch',
 
   // ── Lock dialog ──

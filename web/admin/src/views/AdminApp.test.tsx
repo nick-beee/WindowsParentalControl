@@ -117,6 +117,94 @@ describe('AdminApp', () => {
     expect(last(calls, 'POST /api/admin/app-rules')?.body).toEqual({ matchType: 'file', pattern: 'roblox.exe', category: 'Games' })
   })
 
+  // app-identity task 4.2: the App Name first, the exe name next to it, the path as a tooltip, the rule of the row.
+  const STEAM = 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Beach Buggy Racing 2\\Game_x64.exe'
+  const STEAM_FOLDER = 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Beach Buggy Racing 2\\'
+  function gameRows() {
+    const data = dashboard()
+    data.appUsage = [
+      {
+        userId: 7,
+        username: 'Kid',
+        processName: 'Game_x64.exe',
+        appName: 'Beach Buggy Racing 2',
+        exePath: STEAM,
+        windowTitle: 'Beach Buggy Racing 2: Island Adventure',
+        minutes: 76,
+        percentage: 80,
+        ruleTarget: { matchType: 'folder', pattern: STEAM_FOLDER },
+        ruleCategory: null,
+      },
+      {
+        userId: 7,
+        username: 'Kid',
+        processName: 'Game_x64.exe',
+        appName: 'OtherGame',
+        exePath: 'C:\\Program Files\\Epic Games\\OtherGame\\Game_x64.exe',
+        windowTitle: null,
+        minutes: 10,
+        percentage: 10,
+        ruleTarget: { matchType: 'folder', pattern: 'C:\\Program Files\\Epic Games\\OtherGame\\' },
+        ruleCategory: 'Video',
+      },
+      ...data.appUsage,
+    ]
+    return data
+  }
+
+  it('shows the App Name with the exe name and the path as a tooltip', async () => {
+    mockFetch(routes({ 'GET /api/admin/dashboard': gameRows() }))
+    render(<AdminApp version="" />)
+    const cell = (await screen.findByText('Beach Buggy Racing 2')).closest('td')!
+    expect(within(cell).getByText('Game_x64.exe').tagName).toBe('CODE')
+    expect(cell).toHaveAttribute('title', t.exePathTooltip(STEAM))
+    // Two games with the same exe name are two rows, each with its own category.
+    expect(screen.getAllByText('Game_x64.exe')).toHaveLength(2)
+    expect(screen.getByLabelText(t.assignCategory(t.appLabel('OtherGame', 'Game_x64.exe')))).toHaveValue('Video')
+    expect(screen.getByLabelText(t.assignCategory(t.appLabel('Beach Buggy Racing 2', 'Game_x64.exe')))).toHaveValue('')
+  })
+
+  it('shows the exe name only for a row without an App Name', async () => {
+    mockFetch(routes())
+    render(<AdminApp version="" />)
+    const cell = (await screen.findByText('roblox')).closest('td')!
+    expect(cell.querySelector('strong')).toBeNull()
+    expect(cell).toHaveAttribute('title', t.exePathTooltip(null))
+    expect(screen.getByLabelText(t.assignCategory('roblox'))).toBeInTheDocument()
+  })
+
+  it('renders an App Name with markup as text', async () => {
+    const data = gameRows()
+    data.appUsage[0]!.appName = XSS
+    data.appUsage[0]!.exePath = `C:\\${XSS}\\x.exe`
+    mockFetch(routes({ 'GET /api/admin/dashboard': data }))
+    const { container } = render(<AdminApp version="" />)
+    expect(await screen.findByText(XSS)).toBeInTheDocument()
+    expect(container.querySelector('img[src="x"]')).toBeNull()
+  })
+
+  it('assigns a Steam row with a folder rule for its game folder', async () => {
+    const calls = mockFetch(routes({ 'GET /api/admin/dashboard': gameRows(), 'POST /api/admin/app-rules': { success: true, id: 9 } }))
+    render(<AdminApp version="" />)
+    await userEvent.selectOptions(await screen.findByLabelText(t.assignCategory(t.appLabel('Beach Buggy Racing 2', 'Game_x64.exe'))), 'Games')
+    expect(last(calls, 'POST /api/admin/app-rules')?.body).toEqual({ matchType: 'folder', pattern: STEAM_FOLDER, category: 'Games' })
+  })
+
+  it('changes the existing rule with the same match type and pattern', async () => {
+    const folderRule = { id: 12, matchType: 'folder' as const, pattern: 'C:\\Program Files\\Epic Games\\OtherGame\\', category: 'Video' as const, weekdayMinutes: 30, weekendMinutes: null, isDefault: false, blocked: false, defaultBrowser: false }
+    const calls = mockFetch(routes({
+      'GET /api/admin/dashboard': gameRows(),
+      'GET /api/admin/app-rules': { rules: [...rules, folderRule] },
+      'PUT /api/admin/app-rules/12': { success: true },
+    }))
+    render(<AdminApp version="" />)
+    await userEvent.selectOptions(await screen.findByLabelText(t.assignCategory(t.appLabel('OtherGame', 'Game_x64.exe'))), 'Games')
+    expect(last(calls, 'PUT /api/admin/app-rules/12')?.body).toEqual({
+      matchType: 'folder', pattern: folderRule.pattern, category: 'Games', weekdayMinutes: 30, weekendMinutes: null,
+    })
+    expect(last(calls, 'POST /api/admin/app-rules')).toBeUndefined()
+  })
+
   it('reloads the dashboard with the user and date filters', async () => {
     const calls = mockFetch(routes())
     render(<AdminApp version="" />)
