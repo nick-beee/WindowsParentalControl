@@ -580,20 +580,38 @@ public static class DatabaseManager
     /// <summary>
     /// Copies the rows of <c>app_usage</c> and <c>app_activity_hourly</c> one time into the new tables, without an App
     /// Name and without a path (app-identity, design D3). The process name of the new tables ignores case, so two old
-    /// rows that differ only in case become one row with the sum of their minutes. One transaction: the copy and its
-    /// mark are both done or both not done.
+    /// rows that differ only in case become one row with the sum of their minutes. One <c>BEGIN IMMEDIATE</c>
+    /// transaction: the mark goes in first with <c>INSERT OR IGNORE</c>, and the copy runs only if that insert added the
+    /// row. So if two processes start at the same time (the Admin app and the service at install), the second waits for
+    /// the lock, finds the mark and copies nothing. The copy and its mark are both done or both not done.
     /// </summary>
-    private static void CopyAppUsageToNamedTablesIfNeeded(SqliteConnection connection)
+    /// <returns>True if this call did the copy.</returns>
+    internal static bool CopyAppUsageToNamedTablesIfNeeded(SqliteConnection connection)
     {
+        // A fast path for each start after the copy: no write lock.
         using (var check = connection.CreateCommand())
         {
             check.CommandText = "SELECT COUNT(*) FROM app_settings WHERE key = @key";
             check.Parameters.AddWithValue("@key", AppUsageNamedCopiedKey);
             if (Convert.ToInt32(check.ExecuteScalar()) > 0)
-                return;
+                return false;
         }
 
-        using var transaction = connection.BeginTransaction();
+        using var transaction = connection.BeginTransaction(deferred: false); // BEGIN IMMEDIATE
+        using (var mark = connection.CreateCommand())
+        {
+            mark.Transaction = transaction;
+            mark.CommandText = "INSERT OR IGNORE INTO app_settings (key, value) VALUES (@key, @now)";
+            mark.Parameters.AddWithValue("@key", AppUsageNamedCopiedKey);
+            mark.Parameters.AddWithValue("@now", DateTime.UtcNow.ToString("o"));
+            if (mark.ExecuteNonQuery() != 1)
+            {
+                // Another process did the copy between the check above and this transaction.
+                transaction.Rollback();
+                return false;
+            }
+        }
+
         using var copy = connection.CreateCommand();
         copy.Transaction = transaction;
         // "WHERE true" lets SQLite parse the ON CONFLICT clause of an INSERT ... SELECT.
@@ -607,12 +625,10 @@ public static class DatabaseManager
                 SELECT user_id, date, hour, process_name, minutes FROM app_activity_hourly WHERE true ORDER BY id
                 ON CONFLICT(user_id, date, hour, process_name, app_name) DO UPDATE SET
                     minutes = minutes + excluded.minutes;
-            INSERT INTO app_settings (key, value) VALUES (@key, @now);
             """;
-        copy.Parameters.AddWithValue("@key", AppUsageNamedCopiedKey);
-        copy.Parameters.AddWithValue("@now", DateTime.UtcNow.ToString("o"));
         copy.ExecuteNonQuery();
         transaction.Commit();
+        return true;
     }
 
     /// <summary>

@@ -35,9 +35,10 @@ public static class UsageUploadCheck
     public const int MaxGraceRequests = 1000;
     /// <summary>A process or file name: the longest file name of Windows.</summary>
     public const int MaxNameLength = 260;
-    public const int MaxPathLength = 1024;
+    /// <summary>An exe path: the same limit as the PC (<see cref="AppActivityHour.MaxExePathLength"/>).</summary>
+    public const int MaxPathLength = AppActivityHour.MaxExePathLength;
     /// <summary>An App Name (app-identity, design D5): the PC cuts it to 128 characters.</summary>
-    public const int MaxAppNameLength = 128;
+    public const int MaxAppNameLength = AppActivityHour.MaxAppNameLength;
     public const int MaxShortText = 64;
 
     /// <summary>The reason why the upload is refused, or null if it is valid.</summary>

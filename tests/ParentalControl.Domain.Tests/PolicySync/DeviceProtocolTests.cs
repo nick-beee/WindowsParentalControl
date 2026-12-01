@@ -186,4 +186,25 @@ public class DeviceProtocolTests
     {
         public bool TryRecord(ServerCommand command) => true;
     }
+
+    // Review of app-identity: the PC never sends an exe path or an App Name over the limits of the server, because one
+    // such value refuses the whole upload, and the PC sends the same batch again and again.
+    [Fact]
+    public void ForUpload_sends_a_long_path_as_null_and_cuts_a_long_App_Name()
+    {
+        Assert.Equal(1024, AppActivityHour.MaxExePathLength);
+        Assert.Equal(128, AppActivityHour.MaxAppNameLength);
+
+        var longest = @"C:\" + new string('a', AppActivityHour.MaxExePathLength - 3);
+        Assert.Equal(longest, AppActivityHour.ForUpload("x.exe", 3, 7, "X", longest).ExePath);
+        var tooLong = AppActivityHour.ForUpload("x.exe", 3, 7, new string('N', 300), longest + "a");
+        Assert.Null(tooLong.ExePath);
+        Assert.Equal(new string('N', AppActivityHour.MaxAppNameLength), tooLong.AppName);
+        Assert.Equal(("x.exe", 3, 7), (tooLong.ProcessName, tooLong.Hour, tooLong.Minutes));
+
+        var empty = AppActivityHour.ForUpload("x.exe", 3, 7, "", "");
+        Assert.Null(empty.AppName);
+        Assert.Null(empty.ExePath);
+        Assert.Equal(new AppActivityHour("x.exe", 3, 7, "Game", @"C:\Games\x.exe"), AppActivityHour.ForUpload("x.exe", 3, 7, "Game", @"C:\Games\x.exe"));
+    }
 }

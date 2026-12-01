@@ -89,8 +89,9 @@ public static class UsageSummaryReader
             """, userId, date);
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
-            list.Add(new AppActivityHour(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2),
-                NullIfEmpty(reader.GetString(3)), NullIfEmpty(reader.GetString(4))));
+            // A path over the limit of the server goes up as null: one long path must not refuse the whole batch.
+            list.Add(AppActivityHour.ForUpload(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2),
+                reader.GetString(3), reader.GetString(4)));
         return list;
     }
 
@@ -146,8 +147,6 @@ public static class UsageSummaryReader
         && DateTimeOffset.TryParse(stored, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var value)
             ? value
             : null;
-
-    private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
 
     private static DateTimeOffset StartOf(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
 

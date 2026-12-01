@@ -202,7 +202,7 @@ public static class AdminPolicyApi
             {
                 names.TryGetValue(kv.Key.Sid, out var user);
                 var row = kv.Value;
-                var target = AppRuleTarget.For(row.ProcessName, row.ExePath, AppFolders.Defaults);
+                var target = AppRuleTarget.For(row.ProcessName, row.ExePath, AppFolders.Defaults, rules);
                 return new
                 {
                     userId = user?.Id ?? 0,

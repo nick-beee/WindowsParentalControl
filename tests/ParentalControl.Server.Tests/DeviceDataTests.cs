@@ -221,6 +221,27 @@ public class DeviceDataTests
         Assert.Equal("package", store.GetProperty("ruleTarget").GetProperty("matchType").GetString());
         Assert.Equal("Microsoft.MinecraftUWP_8wekyb3d8bbwe", store.GetProperty("ruleTarget").GetProperty("pattern").GetString());
         Assert.Equal(76 + 10 + 5 + 3 + 2, dashboard.GetProperty("totalMinutes").GetInt32());
+
+        // Scenario "A file-name rule for the exe exists": a file rule decides before each folder and Package Rule, so it
+        // is the target of each row with that exe name, and the rows show its category.
+        foreach (var pattern in new[] { "game_x64.exe", "Minecraft.Windows.exe" })
+        {
+            var fileRule = await admin.PostAsync(AdminSide.DevicePath(pc, "/app-rules"), ServerFixture.Json(new { matchType = "file", pattern, category = "Study" }));
+            Assert.True(fileRule.IsSuccessStatusCode, await fileRule.Content.ReadAsStringAsync());
+        }
+        var after = (await AdminSide.GetJsonAsync(admin, AdminSide.DevicePath(pc, "/dashboard?date=2026-12-01&range=week")))
+            .GetProperty("appUsage").EnumerateArray().ToList();
+        foreach (var row in after.Where(r => r.GetProperty("processName").GetString()!.Equals("game_x64.exe", StringComparison.OrdinalIgnoreCase)))
+        {
+            Assert.Equal("file", row.GetProperty("ruleTarget").GetProperty("matchType").GetString());
+            Assert.Equal("game_x64.exe", row.GetProperty("ruleTarget").GetProperty("pattern").GetString());
+            Assert.Equal("Study", row.GetProperty("ruleCategory").GetString());
+        }
+        Assert.Equal(3, after.Count(r => r.GetProperty("processName").GetString()!.Equals("game_x64.exe", StringComparison.OrdinalIgnoreCase)));
+        var minecraft = after.Single(r => r.GetProperty("processName").GetString() == "Minecraft.Windows.exe");
+        Assert.Equal("file", minecraft.GetProperty("ruleTarget").GetProperty("matchType").GetString());
+        Assert.Equal("Minecraft.Windows.exe", minecraft.GetProperty("ruleTarget").GetProperty("pattern").GetString());
+        Assert.Equal("Study", minecraft.GetProperty("ruleCategory").GetString());
     }
 
     private static UsageDay UsageWith(DateOnly date, params AppActivityHour[] rows) => new(

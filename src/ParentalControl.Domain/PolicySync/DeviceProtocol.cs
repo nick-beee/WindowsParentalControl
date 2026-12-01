@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ParentalControl.Domain.Categories;
 
 namespace ParentalControl.Domain.PolicySync;
 
@@ -194,7 +195,24 @@ public sealed record AppActivityHour(
     [property: JsonPropertyName("hour")] int Hour,
     [property: JsonPropertyName("minutes")] int Minutes,
     [property: JsonPropertyName("appName")] string? AppName = null,
-    [property: JsonPropertyName("exePath")] string? ExePath = null);
+    [property: JsonPropertyName("exePath")] string? ExePath = null)
+{
+    /// <summary>The longest App Name that the Policy Server takes (the length that <see cref="AppNameResolver"/> cuts to).</summary>
+    public const int MaxAppNameLength = AppNameResolver.MaxLength;
+
+    /// <summary>The longest exe path that the Policy Server takes. One longer value refuses the whole upload.</summary>
+    public const int MaxExePathLength = 1024;
+
+    /// <summary>
+    /// The row as the PC sends it (app-identity, design D5): an empty App Name or path becomes null, a path over
+    /// <see cref="MaxExePathLength"/> becomes null, and an App Name over <see cref="MaxAppNameLength"/> is cut. So one
+    /// long value never makes the server refuse the batch again and again. The row keeps its minutes.
+    /// </summary>
+    public static AppActivityHour ForUpload(string processName, int hour, int minutes, string? appName, string? exePath) =>
+        new(processName, hour, minutes,
+            string.IsNullOrEmpty(appName) ? null : appName.Length > MaxAppNameLength ? appName[..MaxAppNameLength] : appName,
+            string.IsNullOrEmpty(exePath) || exePath.Length > MaxExePathLength ? null : exePath);
+}
 
 /// <summary>A row of <c>blocked_starts</c>: the starts of one Blocked Program on the day.</summary>
 /// <param name="ClosedCount">The starts that the service closed.</param>
