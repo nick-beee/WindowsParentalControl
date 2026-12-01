@@ -72,7 +72,7 @@ Run only one VM at a time. Before each run, check that the snapshot `test-base-n
 
 ## 9. Docs
 
-- [ ] 9.1 Set ADR 0017 (`docs/adr/0017-policy-features-between-pc-and-server.md`, written with this proposal) to "Accepted for the build" with the PR numbers, and name the VM runs of group 8 when they pass. Verify that the status line names the PRs.
+- [x] 9.1 Set ADR 0017 (`docs/adr/0017-policy-features-between-pc-and-server.md`, written with this proposal) to "Accepted for the build" with the PR numbers, and name the VM runs of group 8 when they pass. Verify that the status line names the PRs.
 - [x] 9.2 Add the release notes draft `docs/releases/category-breaks.md`: Category Breaks are off after the update; update the Policy Server before the PCs; a PC needs this version before a rule can be turned on for it. Verify that `docs/ROADMAP.md` names the draft.
 
 ## Workflow follow-up
