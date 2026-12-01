@@ -255,6 +255,15 @@ public sealed class UsageMonitorWorker : BackgroundService
                 $"Wall clock drifted {wallDeltaSec - monotonicDeltaSec:F0}s (wall: {wallDeltaSec:F0}s, mono: {monotonicDeltaSec:F0}s)"),
                 "clock tamper event", _logger);
 
+            // Server Mode (server-telegram, design D1, D6): a text alert in memory for the server, no request to Telegram.
+            if (ServerMode.IsServerMode)
+            {
+                ParentalControl.Core.ServerSync.ServerAlertQueue.PostText(
+                    $"⚠️ SICHERHEITSWARNUNG: Die Systemuhr wurde verstellt\nVerschiebung: {wallDeltaSec - monotonicDeltaSec:F0} Sekunden.\n"
+                    + "Die Bildschirmzeit und die Computerzeit gelten weiter.");
+                return;
+            }
+
             _ = Task.Run(async () =>
             {
                 try
@@ -263,7 +272,8 @@ public sealed class UsageMonitorWorker : BackgroundService
                     var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
                     if (!string.IsNullOrWhiteSpace(botToken) && !string.IsNullOrWhiteSpace(chatId))
                     {
-                        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                        using var http = new HttpClient(new ParentalControl.Core.ServerSync.TelegramServerModeGate(new HttpClientHandler()))
+                            { Timeout = TimeSpan.FromSeconds(10) };
                         var payload = new
                         {
                             chat_id = chatId,

@@ -177,7 +177,8 @@ public partial class SettingsViewModel : ObservableObject
 
     // Server Mode (central-policy-server, design D12, spec "Server status in the Admin app"). In Server Mode the policy
     // keys of this view (warning intervals, request limit, messages, Language Preset, Telegram notices) are read-only.
-    // The bot token, the chat ID, the Control Time Zone, the TOTP setup and the data folder stay editable.
+    // The Control Time Zone, the TOTP setup and the data folder stay editable. server-telegram (design D11): the bot
+    // runs on the server, so the bot token and the chat ID are read-only too, and "Move bot to server" offers a local token.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPolicyEditable))]
     [NotifyPropertyChangedFor(nameof(IsLocalMode))]
@@ -186,6 +187,23 @@ public partial class SettingsViewModel : ObservableObject
     public bool IsPolicyEditable => !IsServerMode;
 
     public bool IsLocalMode => !IsServerMode;
+
+    /// <summary>The text of the Telegram section in Server Mode.</summary>
+    public string TelegramServerText => ServerLinkStatus.TelegramOnServer;
+
+    /// <summary>The line next to "Move bot to server".</summary>
+    public string LocalTokenText => ServerLinkStatus.LocalTokenUnused;
+
+    /// <summary>True in Server Mode while the PC has a local bot token (design D11: also right after a Pairing).</summary>
+    [ObservableProperty]
+    private bool _canMoveBot;
+
+    [ObservableProperty]
+    private string _botMoveStatus = string.Empty;
+
+    /// <summary>The line while the server named no Telegram support (design D14).</summary>
+    [ObservableProperty]
+    private string _serverTelegramWarning = string.Empty;
 
     [ObservableProperty]
     private string _serverStatusText = string.Empty;
@@ -249,6 +267,7 @@ public partial class SettingsViewModel : ObservableObject
         if (modeChanged)
             RefreshSignInState();
         ServerStatusText = ServerLinkStatus.Describe(link, DateTime.UtcNow, TimeZoneInfo.Local);
+        RefreshTelegramState(link);
         ManagedText = link is null ? string.Empty : ServerLinkStatus.ReadOnlyEditors(link.ServerUrl);
         ServerRemovedWarning = ServerLinkStatus.RemovedWarning(link) ?? string.Empty;
         IsRemovedByServer = ServerRemovedWarning.Length > 0;
@@ -257,6 +276,47 @@ public partial class SettingsViewModel : ObservableObject
             // The line under the button follows the applied revision of the status block, or goes after an unpair.
             ServerActionStatus = link is null ? string.Empty : ServerLinkStatus.Connected(link.AppliedRevision);
             _actionShowsPairing = link is not null;
+        }
+    }
+
+    /// <summary>The Telegram state of Server Mode: the move button and the warning of a server without the bot.</summary>
+    private void RefreshTelegramState(ServerLink? link)
+    {
+        try
+        {
+            CanMoveBot = link is not null && !string.IsNullOrWhiteSpace(SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken));
+            ServerTelegramWarning = link is { LastContactUtc: not null }
+                && !ServerLinkRepository.GetFeatures().Contains(Domain.PolicySync.TelegramRoutes.FeatureTelegram)
+                ? ServerLinkStatus.ServerHasNoTelegram
+                : string.Empty;
+        }
+        catch (Exception ex)
+        {
+            ServerTelegramWarning = "The Telegram state could not be read: " + ex.Message;
+        }
+    }
+
+    /// <summary>"Move bot to server" (server-telegram, design D11): the signed offer of the local token.</summary>
+    [RelayCommand]
+    private async Task MoveBotToServerAsync()
+    {
+        IsServerActionRunning = true;
+        BotMoveStatus = "The PC offers its bot to the server ...";
+        try
+        {
+            var (outcome, error) = await new ServerPairing().OfferBotAsync(CancellationToken.None);
+            BotMoveStatus = ServerLinkStatus.BotOffer(outcome, error);
+            if (outcome == BotOfferOutcome.Moved)
+                TelegramBotToken = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            BotMoveStatus = ServerLinkStatus.BotOffer(BotOfferOutcome.Failed, ex.Message);
+        }
+        finally
+        {
+            IsServerActionRunning = false;
+            RefreshServerStatus();
         }
     }
 
@@ -293,7 +353,8 @@ public partial class SettingsViewModel : ObservableObject
         var answer = MessageBox.Show(
             $"Disconnect this PC from the server {link.ServerUrl}?\n\n" +
             "The PC keeps the last applied policy and is then in Local Mode: you change the limits here again " +
-            "and in the local web admin. The Device Key is deleted. A new connection needs a new Pairing Code.",
+            "and in the local web admin. The Device Key is deleted. A new connection needs a new Pairing Code.\n\n" +
+            ServerLinkStatus.UnpairTelegramWarning,
             "Disconnect from server", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes)
             return;
@@ -544,6 +605,12 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task TestTelegram()
     {
+        // Server Mode (server-telegram, design D1): this PC sends nothing to Telegram; the server web admin has the test.
+        if (ServerMode.Refresh() is not null)
+        {
+            TestStatus = ServerLinkStatus.TelegramOnServer;
+            return;
+        }
         TestStatus = "Checking connectivity...";
         var isOnline = await TelegramBotService.CheckConnectivityAsync();
         if (!isOnline)
@@ -606,6 +673,11 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task DetectChatId()
     {
+        if (ServerMode.Refresh() is not null)
+        {
+            TestStatus = ServerLinkStatus.TelegramOnServer;
+            return;
+        }
         if (string.IsNullOrWhiteSpace(TelegramBotToken))
         {
             TestStatus = "⚠️ Enter Bot Token first.";
@@ -644,17 +716,17 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void SaveSettings()
     {
-        SettingsRepository.Set(SettingsRepository.KeyTelegramBotToken, TelegramBotToken.Trim());
-        SettingsRepository.Set(SettingsRepository.KeyTelegramChatId, TelegramChatId.Trim());
-        // Server Mode (design D12): the other keys of this view are policy keys of the server. Only the local Telegram
-        // settings are saved; a revision of the server would overwrite the other keys anyway.
+        // Server Mode (design D12; server-telegram D11): the keys of this view are policy keys of the server, and the bot
+        // runs on the server, so nothing of this view is saved here.
         if (ServerMode.Refresh() is { } link)
         {
             RefreshServerStatus();
-            MessageBox.Show("Saved: the Telegram bot token and the chat ID.\n\n" + ServerLinkStatus.ReadOnlyEditors(link.ServerUrl),
-                "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(ServerLinkStatus.ReadOnlyEditors(link.ServerUrl) + "\n\n" + ServerLinkStatus.TelegramOnServer,
+                "Managed by the server", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+        SettingsRepository.Set(SettingsRepository.KeyTelegramBotToken, TelegramBotToken.Trim());
+        SettingsRepository.Set(SettingsRepository.KeyTelegramChatId, TelegramChatId.Trim());
         SettingsRepository.Set(SettingsRepository.KeyTelegramNotifySignIn, TelegramNotifySignIn ? "true" : "false");
         SettingsRepository.Set(SettingsRepository.KeyTelegramNotifySignOut, TelegramNotifySignOut ? "true" : "false");
         SettingsRepository.Set(SettingsRepository.KeyTelegramNotifyAdminLogon, TelegramNotifyAdminLogon ? "true" : "false");

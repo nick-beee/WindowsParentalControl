@@ -57,12 +57,14 @@ builder.Services.AddSingleton<ParentActions>();
 builder.Services.AddSingleton<ParentalControl.Service.ServerSync.ServerPolicySync>();
 builder.Services.AddSingleton<ParentalControl.Service.ServerSync.IServerCommandRunner, ParentalControl.Service.ServerSync.ServerCommandRunner>();
 builder.Services.AddSingleton<ParentalControl.Service.ServerSync.IServerUsageUploader, ParentalControl.Service.ServerSync.ServerUsageUploader>();
+builder.Services.AddSingleton(sp => new ParentalControl.Service.ServerSync.ServerTelegramSync(sp.GetRequiredService<Serilog.ILogger>()));
 builder.Services.AddSingleton(sp => new ParentalControl.Service.ServerSync.ServerSyncWorker(
     sp.GetRequiredService<ParentalControl.Service.ServerSync.ServerPolicySync>(),
     sp.GetRequiredService<ParentalControl.Service.ServerSync.IServerCommandRunner>(),
     sp.GetRequiredService<ParentalControl.Service.ServerSync.IServerUsageUploader>(),
     sp.GetRequiredService<Serilog.ILogger>(),
-    sp.GetRequiredService<ServiceStartup>()));
+    sp.GetRequiredService<ServiceStartup>(),
+    telegram: sp.GetRequiredService<ParentalControl.Service.ServerSync.ServerTelegramSync>()));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ParentalControl.Service.ServerSync.ServerSyncWorker>());
 builder.Services.AddHostedService<WebServerHost>();
 builder.Services.AddHostedService<WebView2RuntimeMonitor>();

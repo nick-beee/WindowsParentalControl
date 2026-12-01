@@ -146,6 +146,39 @@ public static class GraceRequestRepository
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// The pending requests that the server did not confirm yet (server-telegram, design D7), the oldest first. In Server
+    /// Mode the PC sends them again until the server confirms them.
+    /// </summary>
+    public static List<GraceRequest> GetUnsentToServer(int limit = 10)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT {SelectColumns}
+            FROM grace_requests
+            WHERE status = 'PENDING' AND server_sent_at_utc IS NULL
+            ORDER BY id LIMIT @limit
+            """;
+        cmd.Parameters.AddWithValue("@limit", limit);
+        var list = new List<GraceRequest>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+            list.Add(ReadRecord(reader));
+        return list;
+    }
+
+    /// <summary>The server confirmed the request (or refused it for good): the PC does not send it again.</summary>
+    public static void MarkSentToServer(int requestId)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "UPDATE grace_requests SET server_sent_at_utc = @at WHERE id = @id";
+        cmd.Parameters.AddWithValue("@at", DateTime.UtcNow.ToString("o"));
+        cmd.Parameters.AddWithValue("@id", requestId);
+        cmd.ExecuteNonQuery();
+    }
+
     public static void SetDeclineReason(int requestId, string declineReason)
     {
         using var connection = DatabaseManager.CreateConnection();

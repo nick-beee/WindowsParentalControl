@@ -31,6 +31,7 @@ public sealed class WebServerHost : BackgroundService
 {
     private readonly SessionTracker _sessionTracker;
     private readonly TelegramBotService _telegramBotService;
+    private readonly ParentalControl.Service.ServerSync.ServerTelegramSync? _serverTelegram;
     private readonly Serilog.ILogger _logger;
     private readonly ForegroundHistory _foregroundHistory;
     private readonly CategoryEnforcer _categoryEnforcer;
@@ -84,8 +85,9 @@ public sealed class WebServerHost : BackgroundService
     public WebServerHost(SessionTracker sessionTracker, TelegramBotService telegramBotService, Serilog.ILogger logger,
         ForegroundHistory foregroundHistory, CategoryEnforcer categoryEnforcer, BreakEnforcer breakEnforcer,
         ServiceStartup? startup = null, SessionLocker? sessionLocker = null, AgentRequests? agentRequests = null,
-        ParentActions? parentActions = null)
+        ParentActions? parentActions = null, ParentalControl.Service.ServerSync.ServerTelegramSync? serverTelegram = null)
     {
+        _serverTelegram = serverTelegram;
         _sessionLocker = sessionLocker ?? new SessionLocker(logger);
         _parentActions = parentActions ?? new ParentActions(sessionTracker, _sessionLocker, categoryEnforcer, breakEnforcer, logger);
         // Without the AgentRequests of the service (a test) the store has no running agent, so it refuses each Request
@@ -506,7 +508,10 @@ public sealed class WebServerHost : BackgroundService
             var remainingSeconds = Math.Min(dailySec, curfewSec);
             var curfew = limit != null ? $"{limit.ScheduleStart:HH:mm} – {limit.ScheduleEnd:HH:mm}" : "08:00 – 22:00";
 
-            var isOffline = !await TelegramBotService.CheckConnectivityAsync();
+            // Server Mode (server-telegram, design D7): the page needs a server contact in the last 2 minutes, not Telegram.
+            var isOffline = ServerMode.IsServerMode
+                ? !ParentalControl.Core.ServerSync.ServerContact.CanSendRequests
+                : !await TelegramBotService.CheckConnectivityAsync();
             var maxRequests = SettingsRepository.GetMaxDailyRequests();
             var countToday = GraceRequestRepository.GetTodayRequestCount(targetUser.Id, today);
             var hasPending = GraceRequestRepository.HasPendingRequest(targetUser.Id, today);
@@ -635,8 +640,13 @@ public sealed class WebServerHost : BackgroundService
                     return Results.BadRequest(new { error = texts.Format("api_max_reached", ("max", maxRequests)) });
                 }
 
-                // Check internet
-                var isOnline = await TelegramBotService.CheckConnectivityAsync();
+                // Check internet. In Server Mode the request goes to the Policy Server (server-telegram, design D7): it needs a
+                // server contact in the last 2 minutes and a server with the bot, so the child never waits for an answer
+                // that cannot come. Without them the page shows the text for a missing internet connection.
+                var serverMode = ServerMode.IsServerMode;
+                var isOnline = serverMode
+                    ? ParentalControl.Core.ServerSync.ServerContact.CanSendRequests
+                    : await TelegramBotService.CheckConnectivityAsync();
                 if (!isOnline)
                 {
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
@@ -656,7 +666,10 @@ public sealed class WebServerHost : BackgroundService
                     TimeOnly? end = !string.IsNullOrEmpty(endStr) && TimeOnly.TryParse(endStr, out var eVal) ? eVal : null;
 
                     var req = GraceRequestRepository.CreateScheduleChange(user.Id, today, targetDate, minutes, start, end, reason);
-                    _ = _telegramBotService.SendGraceRequestAlertAsync(req, user.Username);
+                    if (serverMode)
+                        _serverTelegram?.Wake();
+                    else
+                        _ = _telegramBotService.SendGraceRequestAlertAsync(req, user.Username);
 
                     return Results.Ok(new { success = true, message = texts.Format("api_schedule_sent",
                         ("date", SessionTexts.FormatDate(SessionTexts.For(texts.Preset), targetDate)), ("minutes", minutes)) });
@@ -664,7 +677,10 @@ public sealed class WebServerHost : BackgroundService
                 else
                 {
                     var req = GraceRequestRepository.Create(user.Id, today, minutes, reason);
-                    _ = _telegramBotService.SendGraceRequestAlertAsync(req, user.Username);
+                    if (serverMode)
+                        _serverTelegram?.Wake();
+                    else
+                        _ = _telegramBotService.SendGraceRequestAlertAsync(req, user.Username);
 
                     return Results.Ok(new { success = true, message = texts.Format("api_extension_sent", ("minutes", minutes)) });
                 }

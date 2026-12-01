@@ -28,7 +28,6 @@ public class DeviceProtocolTests
         Assert.Equal("/api/pair/dev-7Kq2", DeviceRoutes.PairCancel(DeviceId));
         Assert.Equal("/api/device/poll?after=7", DeviceRoutes.PollAfter(7));
         Assert.Equal("/api/device/usage", DeviceRoutes.Usage);
-        Assert.Equal("/api/device/edits", DeviceRoutes.Edits);
         Assert.Equal("/api/device", DeviceRoutes.Device);
         Assert.Equal("/api/device/commands/AQIDBAUGBwgJCgsMDQ4PEA/result", DeviceRoutes.CommandResult("AQIDBAUGBwgJCgsMDQ4PEA"));
         Assert.Equal("Authorization", DeviceRoutes.AuthorizationHeader);
@@ -143,43 +142,6 @@ public class DeviceProtocolTests
 
         Assert.Equal("""{"confirmedThrough":"2026-11-29"}""", Json(new UsageUploadResult(new DateOnly(2026, 11, 29))));
         Assert.Equal(new DateOnly(2026, 11, 29), RoundTrip(new UsageUploadResult(new DateOnly(2026, 11, 29))).ConfirmedThrough);
-    }
-
-    [Fact]
-    public void Device_policy_edit_round_trips()
-    {
-        var exception = new DevicePolicyEdit(DevicePolicyEdit.KindScheduleException, "S-1", new DateOnly(2026, 12, 24), null, 240,
-            "08:00", "22:00", 12);
-
-        Assert.Equal(
-            """{"kind":"schedule_exception","sid":"S-1","date":"2026-12-24","dayOfWeek":null,"dailyMinutes":240,"scheduleStart":"08:00","scheduleEnd":"22:00","graceRequestId":12}""",
-            Json(exception));
-        Assert.Equal(exception, RoundTrip(exception));
-        Assert.Equal(new DevicePolicyEditResult(true, 9), RoundTrip(new DevicePolicyEditResult(true, 9)));
-        Assert.Null(RoundTrip(new DevicePolicyEditResult(false, null)).Revision);
-    }
-
-    [Theory]
-    [InlineData("schedule_exception", "2026-12-24", null, true)]
-    [InlineData("schedule_day", null, 6, true)]
-    [InlineData("schedule_day", null, 0, true)]
-    [InlineData("schedule_exception", null, null, false)] // no date
-    [InlineData("schedule_exception", "2026-12-24", 3, false)] // a date and a weekday
-    [InlineData("schedule_day", null, 7, false)] // no such weekday
-    [InlineData("schedule_day", "2026-12-24", 1, false)]
-    [InlineData("remove_limit", null, null, false)] // another kind (spec "Edit of another kind")
-    [InlineData("SCHEDULE_DAY", null, 1, false)]
-    public void Device_policy_edit_shape(string kind, string? date, int? dayOfWeek, bool valid)
-    {
-        var edit = new DevicePolicyEdit(kind, "S-1", date == null ? null : DateOnly.Parse(date), dayOfWeek, 60, "09:00", "18:00", 1);
-
-        Assert.Equal(valid, edit.HasValidShape);
-    }
-
-    [Fact]
-    public void Device_policy_edit_needs_a_SID()
-    {
-        Assert.False(new DevicePolicyEdit("schedule_day", " ", null, 1, 60, "09:00", "18:00", 1).HasValidShape);
     }
 
     [Theory]

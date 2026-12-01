@@ -60,13 +60,12 @@ static class ServerPairingChecks
             CheckReaderRoundTrip(kid);
             CheckDeviceKey();
             await CheckPairingAsync(kid);
-            await CheckPolicyEditsAsync(kid);
+            await CheckScheduleApprovalAsync(kid);
             await CheckUsageUploadAsync(kid);
             CheckStatusText();
         }
         finally
         {
-            ScheduleChangeApproval.SendPolicyEdit = null;
             ServerLinkRepository.Delete();
             try { DeviceKeyStore.DeleteMachineKey(TestKeyName); } catch (CryptographicException) { }
             DeleteRowsOf(kid.Id);
@@ -553,102 +552,50 @@ static class ServerPairingChecks
         {
             Content = new ByteArrayContent(value switch
             {
-                DevicePolicyEditResult edit => PolicyJson.Serialize(edit),
                 UsageUploadResult usage => PolicyJson.Serialize(usage),
                 _ => [],
             }),
         };
 
-    private static async Task CheckPolicyEditsAsync(User kid)
+    /// <summary>
+    /// server-telegram task 9.3: the Device Policy Edits are gone. In Local Mode an approval of the bot of the PC writes
+    /// the schedule as before; in Server Mode it changes nothing on the PC (the bot of the server makes the change).
+    /// </summary>
+    private static async Task CheckScheduleApprovalAsync(User kid)
     {
-        Debug.Assert(ServerModeTexts.PolicyEditUnreachable == "Der Server ist nicht erreichbar. Die Änderung gilt nicht.", "8.1: the German text of D13");
-        using var deviceEcdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var deviceKey = new EcdsaDeviceKey(deviceEcdsa);
-        var server = new FakeDeviceServer(deviceKey.PublicKey);
         var link = new ServerLink("https://edits.test", "dev-edits", new byte[] { 1 }, null);
-        using var client = new ServerDeviceClient(link, deviceKey, DeviceRequestClock.CreateDefault(), server);
-        ScheduleChangeApproval.SendPolicyEdit = (edit, ct) => ServerPolicyEditSender.SendAsync(client, edit, ct);
-        ServerLinkRepository.Save(link);
-
         var today = ControlTime.Current.Today;
         var target = today.AddDays(5);
         GraceRequest NewRequest() => GraceRequestRepository.CreateScheduleChange(kid.Id, today, target, 150, new TimeOnly(10, 0), new TimeOnly(19, 30), ReasonMarker);
         var exceptionBefore = ScheduleExceptionRepository.GetForDate(kid.Id, target);
-        var daysBefore = ScheduleRepository.GetWeeklySchedule(kid.Id).Select(d => (d.DayOfWeek, d.DailyMinutes)).ToList();
-        bool NoLocalWrite() => ScheduleExceptionRepository.GetForDate(kid.Id, target)?.DailyMinutes == exceptionBefore?.DailyMinutes
-                               && ScheduleRepository.GetWeeklySchedule(kid.Id).Select(d => (d.DayOfWeek, d.DailyMinutes)).SequenceEqual(daysBefore);
+        bool NoLocalWrite() => ScheduleExceptionRepository.GetForDate(kid.Id, target)?.DailyMinutes == exceptionBefore?.DailyMinutes;
         string Status(GraceRequest r) => GraceRequestRepository.GetById(r.Id)!.Status;
 
         try
         {
-            // The row exists, but the copy in memory is of an older read (Local Mode), as right after a Pairing in the
-            // Admin app: the approval reads the row and goes to the server.
+            // Server Mode, also right after a Pairing (the copy in memory is of an older read): no write, the request stays.
             ServerLinkRepository.Delete();
             Sql("INSERT INTO server_link (id, server_url, device_id, server_key) VALUES (1, @u, @d, @k)",
                 ("@u", link.ServerUrl), ("@d", link.DeviceId), ("@k", link.ServerKey));
-            server.Answer = (_, _) => JsonAnswer(new DevicePolicyEditResult(true, 6));
-            var fresh = NewRequest();
-            var freshResult = await ScheduleChangeApproval.ApproveAsync(fresh, permanent: false, CancellationToken.None);
-            Debug.Assert(freshResult.Outcome == ScheduleChangeOutcome.AcceptedByServer && NoLocalWrite(),
-                "8.1: an approval right after a Pairing should read the row and go to the server: " + freshResult.Outcome);
-
-            // Accepted (one day): a signed Device Policy Edit, no local write, the request is resolved.
-            server.Answer = (_, _) => JsonAnswer(new DevicePolicyEditResult(true, 7));
             var request = NewRequest();
             var result = await ScheduleChangeApproval.ApproveAsync(request, permanent: false, CancellationToken.None);
-            var sent = server.Requests.Last();
-            var edit = PolicyJson.Deserialize<DevicePolicyEdit>(sent.Body);
-            Debug.Assert(result is { Outcome: ScheduleChangeOutcome.AcceptedByServer, Revision: 7 } && Status(request) == "APPROVED",
-                "8.1: an accepted edit should resolve the request: " + result);
-            Debug.Assert(sent.Path == DeviceRoutes.Edits && sent.Valid, "8.1: the edit should be a signed POST /api/device/edits");
-            Debug.Assert(edit is { Kind: DevicePolicyEdit.KindScheduleException, Sid: KidSid, DayOfWeek: null, DailyMinutes: 150, ScheduleStart: "10:00", ScheduleEnd: "19:30" }
-                         && edit.Date == target && edit.GraceRequestId == request.Id && edit.HasValidShape,
-                "8.1: the edit should carry the schedule exception: " + Encoding.UTF8.GetString(sent.Body));
-            Debug.Assert(!Encoding.UTF8.GetString(sent.Body).Contains(ReasonMarker), "8.1: the edit should not carry the reason text");
-            Debug.Assert(NoLocalWrite(), "8.1: in Server Mode an accepted edit should not write the schedule tables");
+            Debug.Assert(result.Outcome == ScheduleChangeOutcome.ServerMode && !result.IsApproved && Status(request) == "PENDING" && NoLocalWrite(),
+                "9.3: in Server Mode the approval of the bot of the PC should change nothing: " + result.Outcome);
 
-            // Accepted (permanent): kind schedule_day with the weekday, no local write.
-            request = NewRequest();
-            result = await ScheduleChangeApproval.ApproveAsync(request, permanent: true, CancellationToken.None);
-            edit = PolicyJson.Deserialize<DevicePolicyEdit>(server.Requests.Last().Body);
-            Debug.Assert(result.Outcome == ScheduleChangeOutcome.AcceptedByServer && edit is { Kind: DevicePolicyEdit.KindScheduleDay, Date: null }
-                         && edit.DayOfWeek == (int)target.DayOfWeek && NoLocalWrite(), "8.1: a permanent approval should send a schedule_day edit and write nothing");
-
-            // The server is down: the German text, no write, the request stays open.
-            server.Answer = (_, _) => throw new HttpRequestException("connection refused");
-            request = NewRequest();
-            result = await ScheduleChangeApproval.ApproveAsync(request, permanent: false, CancellationToken.None);
-            Debug.Assert(result.Outcome == ScheduleChangeOutcome.ServerUnreachable && Status(request) == "PENDING" && NoLocalWrite(),
-                "8.1: a server that is down should give 'not reachable' and change nothing: " + result.Outcome);
-
-            // A 5xx and no connection at all (no hook) count as not reachable too.
-            server.Answer = (_, _) => new HttpResponseMessage(HttpStatusCode.BadGateway);
-            Debug.Assert((await ScheduleChangeApproval.ApproveAsync(request, false, CancellationToken.None)).Outcome == ScheduleChangeOutcome.ServerUnreachable,
-                "8.1: a 502 should be 'not reachable'");
-            ScheduleChangeApproval.SendPolicyEdit = (edit2, ct) => ServerPolicyEditSender.SendAsync(null, edit2, ct);
-            Debug.Assert((await ScheduleChangeApproval.ApproveAsync(request, false, CancellationToken.None)).Outcome == ScheduleChangeOutcome.ServerUnreachable
-                         && Status(request) == "PENDING" && NoLocalWrite(), "8.1: no connection should be 'not reachable'");
-            ScheduleChangeApproval.SendPolicyEdit = (edit2, ct) => ServerPolicyEditSender.SendAsync(client, edit2, ct);
-
-            // A refusal of the server: no write, the request stays open.
-            server.Answer = (_, _) => JsonAnswer(new DevicePolicyEditResult(false, null));
-            Debug.Assert((await ScheduleChangeApproval.ApproveAsync(request, false, CancellationToken.None)).Outcome == ScheduleChangeOutcome.RefusedByServer
-                         && Status(request) == "PENDING" && NoLocalWrite(), "8.1: a refused edit should change nothing");
-            server.Answer = (_, _) => new HttpResponseMessage(HttpStatusCode.BadRequest);
-            Debug.Assert((await ScheduleChangeApproval.ApproveAsync(request, false, CancellationToken.None)).Outcome == ScheduleChangeOutcome.RefusedByServer,
-                "8.1: a 400 should be a refusal");
-
-            // Local Mode: unchanged, the exception is written and no request goes out.
+            // Local Mode: unchanged, the exception is written.
             ServerLinkRepository.Delete();
-            var count = server.Requests.Count;
             result = await ScheduleChangeApproval.ApproveAsync(request, permanent: false, CancellationToken.None);
-            Debug.Assert(result.Outcome == ScheduleChangeOutcome.AppliedLocally && server.Requests.Count == count && Status(request) == "APPROVED"
+            Debug.Assert(result.Outcome == ScheduleChangeOutcome.AppliedLocally && Status(request) == "APPROVED"
                          && ScheduleExceptionRepository.GetForDate(kid.Id, target) is { DailyMinutes: 150 },
-                "8.1: in Local Mode the approval should write the exception as before");
+                "9.3: in Local Mode the approval should write the exception as before");
+            var weekly = NewRequest();
+            result = await ScheduleChangeApproval.ApproveAsync(weekly, permanent: true, CancellationToken.None);
+            Debug.Assert(result.Outcome == ScheduleChangeOutcome.AppliedLocally
+                         && ScheduleRepository.GetWeeklySchedule(kid.Id).Any(d => d.DayOfWeek == target.DayOfWeek && d.DailyMinutes == 150),
+                "9.3: in Local Mode a weekly approval should write the day schedule as before");
         }
         finally
         {
-            ScheduleChangeApproval.SendPolicyEdit = null;
             ServerLinkRepository.Delete();
         }
     }

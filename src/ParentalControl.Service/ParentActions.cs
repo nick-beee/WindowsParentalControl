@@ -94,8 +94,30 @@ public sealed class ParentActions
         _sessionTracker.RemoveSession(sessionId);
     }
 
-    /// <summary>The end of the running Break of a Restricted User. The session stays locked: the child unlocks it.</summary>
-    public ParentEndOutcome EndBreak(User user) => _breakEnforcer.EndByParent(user);
+    /// <summary>
+    /// The end of the running Break of a Restricted User. With <paramref name="expectedStartUnixSeconds"/> only the Break
+    /// with that start ends (an old Telegram button never ends a later Break). The session stays locked: the child unlocks it.
+    /// </summary>
+    public ParentEndOutcome EndBreak(User user, long? expectedStartUnixSeconds = null) => _breakEnforcer.EndByParent(user, expectedStartUnixSeconds);
+
+    /// <summary>
+    /// The lock of the administrator sign-in alert ("Nicht ich — PC sperren"): the session and the active console session
+    /// at once, with no countdown, so an intruder gets no time (server-telegram, design D9). It writes the event
+    /// <c>SECURITY_ALERT</c>. It locks only; it closes no program. Returns false if the session does not exist.
+    /// </summary>
+    public bool SecurityLock(int sessionId, string source)
+    {
+        if (!SessionManager.GetActiveSessions().Any(s => s.SessionId == sessionId))
+            return false;
+        SessionManager.LockSession(sessionId);
+        var consoleId = SessionManager.GetActiveConsoleSessionId();
+        if (consoleId >= 0 && consoleId != sessionId)
+            SessionManager.LockSession(consoleId);
+        EventRepository.LogEvent("SYSTEM", EventType.SECURITY_ALERT,
+            $"Workstation locked by {source}: unauthorized admin login alert on session {sessionId}");
+        _logger.Warning("Security lock from {Source} for session {SessionId} and the console session", source, sessionId);
+        return true;
+    }
 
     /// <summary>The sessions of the user that the tracker knows. The compare of the SID ignores the letter case.</summary>
     public IReadOnlyList<int> SessionsOf(string userSid) =>

@@ -17,8 +17,8 @@ public sealed record ServerResponse(int Status, byte[] Body, DateTimeOffset? Dat
 /// for the host name, or a certificate whose SubjectPublicKeyInfo has the SHA-256 of <c>server_link.tls_pin</c>; each
 /// other certificate is a connection error (fail closed, design D9). Only outbound connections, no listener.
 /// <para>
-/// The sync worker owns one client per connection. The usage upload (task 9.1) and the Device Policy Edits of the
-/// Telegram bot (task 8.1) use the same client through <c>ServerSyncWorker.CurrentClient</c> of the service. The Admin app
+/// The sync worker owns one client per connection. The usage upload (task 9.1), the Parent Alerts, the Grace Requests
+/// and the acks of the Request Decisions (server-telegram) use the same client through the sync worker of the service. The Admin app
 /// uses it for the signed cancel of a Pairing and for the unpair (design D7, D12).
 /// </para>
 /// </summary>
@@ -90,9 +90,21 @@ public sealed class ServerDeviceClient : IDisposable
     public Task<ServerResponse> SendCommandResultAsync(string commandId, ServerCommandResult result, CancellationToken cancellationToken) =>
         SendAsync(HttpMethod.Post, DeviceRoutes.CommandResult(commandId), PolicyJson.Serialize(result), RequestTimeout, cancellationToken);
 
-    /// <summary><c>POST /api/device/edits</c>: a Device Policy Edit (design D13; the Telegram bot, task 8.1).</summary>
-    public Task<ServerResponse> SendPolicyEditAsync(DevicePolicyEdit edit, CancellationToken cancellationToken) =>
-        SendAsync(HttpMethod.Post, DeviceRoutes.Edits, PolicyJson.Serialize(edit), RequestTimeout, cancellationToken);
+    /// <summary><c>POST /api/device/alerts</c>: Parent Alerts (server-telegram, design D6).</summary>
+    public Task<ServerResponse> SendAlertsAsync(ParentAlertBatch batch, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Post, TelegramRoutes.Alerts, PolicyJson.Serialize(batch), RequestTimeout, cancellationToken);
+
+    /// <summary><c>POST /api/device/grace-requests</c>: a Grace Request of the child (server-telegram, design D7).</summary>
+    public Task<ServerResponse> SendGraceRequestAsync(DeviceGraceRequest request, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Post, TelegramRoutes.GraceRequests, PolicyJson.Serialize(request), RequestTimeout, cancellationToken);
+
+    /// <summary><c>POST /api/device/decisions/{id}/ack</c>: the PC applied a Request Decision (server-telegram, design D8).</summary>
+    public Task<ServerResponse> AckDecisionAsync(string decisionId, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Post, TelegramRoutes.DecisionAck(decisionId), [], RequestTimeout, cancellationToken);
+
+    /// <summary><c>POST /api/device/telegram-offer</c>: the local bot token for the server (server-telegram, design D11).</summary>
+    public Task<ServerResponse> OfferBotAsync(TelegramBotOffer offer, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Post, TelegramRoutes.TelegramOffer, PolicyJson.Serialize(offer), RequestTimeout, cancellationToken);
 
     /// <summary><c>POST /api/device/usage</c>: the day summaries (design D14; task 9.1).</summary>
     public Task<ServerResponse> UploadUsageAsync(UsageUpload upload, CancellationToken cancellationToken) =>
@@ -133,6 +145,12 @@ public sealed class ServerDeviceClient : IDisposable
             // next request with the server time and recovers. A 5xx can come from a proxy, so its Date is not used.
             if (date is { } serverDate && status < 500)
                 Clock.RecordServerDate(serverDate);
+            // server-telegram, design D7, D14: the features of the server on each answer (also 204), and the last contact.
+            if (status < 500)
+                ServerContact.RecordFeatures(response.Headers.TryGetValues(TelegramRoutes.FeaturesHeader, out var features)
+                    ? string.Join(",", features) : null);
+            if (status is >= 200 and < 300)
+                ServerContact.RecordContact();
             var bytes = await response.Content.ReadAsByteArrayAsync(timeoutCts.Token);
             return new ServerResponse(status, bytes, date);
         }

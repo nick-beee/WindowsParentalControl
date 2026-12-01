@@ -42,6 +42,8 @@ public class NoGermanAdminTextTests
         ("src/ParentalControl.Admin/Views/SettingsView.xaml", "{minutes|Minute|Minuten}"),
         // The German label of the button in the web admin of the Policy Server, which the parent must find there.
         ("src/ParentalControl.Admin/Views/ServerConnectWindow.xaml", "PC hinzufügen"),
+        // The German label of the button that confirms a bot offer in the web admin of the server (server-telegram, D11).
+        ("src/ParentalControl.Core/ServerSync/ServerLinkStatus.cs", "Übernehmen"),
     };
 
     private static readonly Regex Literal = new(@"""(?:[^""\\\r\n]|\\.)*""", RegexOptions.CultureInvariant);

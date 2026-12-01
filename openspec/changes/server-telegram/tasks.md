@@ -49,17 +49,17 @@
 
 ## 8. PC: no bot in Server Mode, alerts through the server
 
-- [ ] 8.1 Stop `TelegramWorker`, `ProcessPendingQueueAsync` and each direct Bot API call while `server_link` has its row (D1). Verify with a Windows test in `tests/ParentalControl.Tests` with a fake Bot API that a PC in Server Mode sends no request to it, and that Local Mode is unchanged.
-- [ ] 8.2 Add the column `pending_telegram_queue.alert_id` and the PC table and columns of design "New tables and columns" in `DatabaseManager`. Verify with a Windows test that upgrades an existing `data.db`.
-- [ ] 8.3 Route each alert of the service in Server Mode to the server (D6): the database queue for the typed kinds, the Break start and the blocked start (the Grace Request has its own route, task 9.1); `ParentAlertOutbox` in memory for the text alerts. Drain the queue in `ServerSyncWorker` with the 7-day limit. Verify with Windows tests that the Storage Lockdown alert writes no row, and that a sign-in alert waits while the fake server is down and goes after it is back.
-- [ ] 8.4 Check `features` in the poll answer and hold the alerts and requests if the server has no `"telegram"` (D14). Verify with a Windows test against a fake server without the feature.
+- [x] 8.1 Stop `TelegramWorker`, `ProcessPendingQueueAsync` and each direct Bot API call while `server_link` has its row (D1). Verify with a Windows test in `tests/ParentalControl.Tests` with a fake Bot API that a PC in Server Mode sends no request to it, and that Local Mode is unchanged.
+- [x] 8.2 Add the column `pending_telegram_queue.alert_id` and the PC table and columns of design "New tables and columns" in `DatabaseManager`. Verify with a Windows test that upgrades an existing `data.db`.
+- [x] 8.3 Route each alert of the service in Server Mode to the server (D6): the database queue for the typed kinds, the Break start and the blocked start (the Grace Request has its own route, task 9.1); `ParentAlertOutbox` in memory for the text alerts. Drain the queue in `ServerSyncWorker` with the 7-day limit. Verify with Windows tests that the Storage Lockdown alert writes no row, and that a sign-in alert waits while the fake server is down and goes after it is back.
+- [x] 8.4 Check `features` in the poll answer and hold the alerts and requests if the server has no `"telegram"` (D14). Verify with a Windows test against a fake server without the feature.
 - [ ] 8.5 Manual check on test VM 103 with the server image in the LXC and a test bot: pair VM 103, bind a test chat, sign in as `Kid`. Expected: the sign-in notice with the PC name arrives in the test chat within 30 seconds, and `netstat` and the service log of VM 103 show no connection to `api.telegram.org`.
 
 ## 9. PC: Grace Requests and Request Decisions
 
-- [ ] 9.1 In Server Mode, accept a request on the request page only after a server contact in the last 2 minutes, send it with `server_sent_at_utc`, and send it again until the server confirms it (D7). Verify with Windows tests against a fake server.
-- [ ] 9.2 Apply Request Decisions (D8): `RequestDecisionCheck`, the wait for `minRevision`, `server_decisions`, the resolve only while pending, the child message in the Language Preset, the ack. Verify with Windows tests for a second delivery, a bad signature, a decision before its revision, and the preset reason in "en".
-- [ ] 9.3 Remove the Device Policy Edit path of `ScheduleChangeApproval` (Server Mode); keep the local write in Local Mode. Verify with a Windows test that Local Mode approvals still write the schedule.
+- [x] 9.1 In Server Mode, accept a request on the request page only after a server contact in the last 2 minutes, send it with `server_sent_at_utc`, and send it again until the server confirms it (D7). Verify with Windows tests against a fake server.
+- [x] 9.2 Apply Request Decisions (D8): `RequestDecisionCheck`, the wait for `minRevision`, `server_decisions`, the resolve only while pending, the child message in the Language Preset, the ack. Verify with Windows tests for a second delivery, a bad signature, a decision before its revision, and the preset reason in "en".
+- [x] 9.3 Remove the Device Policy Edit path of `ScheduleChangeApproval` (Server Mode); keep the local write in Local Mode. Verify with a Windows test that Local Mode approvals still write the schedule.
 - [ ] 9.4 Manual check on VM 103 in the Proxmox console: `Kid` asks for 30 minutes in the Request Window; the parent taps "+30" in the test chat. Expected: the card names the PC, `Kid` sees the bonus message within 60 seconds, the widget shows 30 more minutes, and no program closes.
 - [ ] 9.5 Manual check on VM 103: `Kid` asks for a schedule change for tomorrow; the parent taps "Nur für diesen Tag erlauben". Expected: the server web admin shows the exception, `Kid` sees the exception message, and the PC enforces it after the apply.
 - [ ] 9.6 Manual check on VM 103: `Kid` sends a request; the parent declines with "Erst Hausaufgaben" while the Language Preset is "en". Expected: `Kid` sees the English text of the reason and the request page shows it as declined.
@@ -67,15 +67,15 @@
 
 ## 10. PC: commands from Telegram
 
-- [ ] 10.1 Run `security_lock` with the code of today's `admin_verify:lock` (`SessionManager.LockSession` for the session and the console session, event `SECURITY_ALERT`), and end a Break on `end_break` only if its start equals `breakStartedUtc`. Verify with Windows tests for the result values.
+- [x] 10.1 Run `security_lock` with the code of today's `admin_verify:lock` (`SessionManager.LockSession` for the session and the console session, event `SECURITY_ALERT`), and end a Break on `end_break` only if its start equals `breakStartedUtc`. Verify with Windows tests for the result values.
 - [ ] 10.2 Manual check on VM 103 in the Proxmox console: sign in with an administrator account at the console; the parent taps "Nicht ich — PC sperren". Expected: the console session locks within 10 seconds with no countdown, no program closes, the card shows that the PC is locked, and the event log has `SECURITY_ALERT`.
 - [ ] 10.3 Manual check on VM 103: let a Break of `Kid` start; tap the end button of an earlier Break notice, then of the current one. Expected: the old button answers that the Break already ended and the Break continues; the current button ends the Break and `Kid` can unlock.
 - [ ] 10.4 Manual check on VM 103: disconnect the network adapter, then tap "Nicht ich — PC sperren" on a new alert. Expected: after 2 minutes the card says that the PC was not reachable; after the reconnect the PC does not lock.
 
 ## 11. Admin app: Telegram in Server Mode and the move of the bot
 
-- [ ] 11.1 Make the Telegram section read-only in Server Mode with the text that the bot runs on the server, keep "Send test message" off there, and add "Move bot to server" while a local token exists (D11). Verify with a Windows test of the view model state in both modes.
-- [ ] 11.2 Send the offer through the service with a signed request; delete the local token after 200; show the English texts of D11 for a refusal. Add the unpair warning of D11. Verify with Windows tests against a fake server.
+- [x] 11.1 Make the Telegram section read-only in Server Mode with the text that the bot runs on the server, keep "Send test message" off there, and add "Move bot to server" while a local token exists (D11). Verify with a Windows test of the view model state in both modes.
+- [x] 11.2 Send the offer through the service with a signed request; delete the local token after 200; show the English texts of D11 for a refusal. Add the unpair warning of D11. Verify with Windows tests against a fake server.
 - [ ] 11.3 Manual check on VM 103: set a test bot token in the Admin app in Local Mode, pair with a server without a bot, select "Move bot to server", confirm in the server web admin, bind the chat. Expected: the server card shows the bot, the Admin app has no token, and `/status` in the test chat answers for the PC.
 - [ ] 11.4 Manual check on VM 103: unpair after the move. Expected: the Admin app shows the warning before the unpair; after it, the PC sends no request to Telegram until a token is entered.
 - [ ] 11.5 Manual check of the 409: give a PC in Local Mode (VM 102, with VM 103 stopped) the token of the server. Expected: the server card shows the German 409 error within 2 minutes, and the server binds no chat and changes no data.

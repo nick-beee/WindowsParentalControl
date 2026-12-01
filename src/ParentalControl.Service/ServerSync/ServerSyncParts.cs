@@ -16,8 +16,10 @@ public interface IServerCommandRunner
 
 /// <summary>
 /// Runs the Server Commands through <see cref="ParentActions"/>, the code of the local routes <c>lock-session</c>,
-/// <c>force-logoff</c> and <c>breaks/{userId}/end</c>. A command names a user by SID; <c>lock</c> and <c>sign_out</c>
-/// apply to each session of that user that the tracker knows. <c>end_break</c> needs no session.
+/// <c>force-logoff</c> and <c>breaks/{userId}/end</c>, and of the lock button of the administrator sign-in alert. A
+/// command names a user by SID; <c>lock</c> and <c>sign_out</c> apply to each session of that user that the tracker
+/// knows. <c>end_break</c> needs no session; with a Break start it ends only that Break (server-telegram, design D9).
+/// <c>security_lock</c> names a session, because an administrator is often no user of the policy. No command closes a program.
 /// </summary>
 public sealed class ServerCommandRunner(ParentActions actions, Serilog.ILogger logger) : IServerCommandRunner
 {
@@ -37,6 +39,13 @@ public sealed class ServerCommandRunner(ParentActions actions, Serilog.ILogger l
 
     private ServerCommandResult Run(ServerCommand command)
     {
+        if (command.Kind == ServerCommandKind.SecurityLock)
+        {
+            return actions.SecurityLock(command.SessionId!.Value, "Policy Server")
+                ? new ServerCommandResult(ServerCommandResult.Done)
+                : new ServerCommandResult(ServerCommandResult.NotSignedIn);
+        }
+
         if (command.Kind == ServerCommandKind.EndBreak)
         {
             // A SID has no letter case meaning: the same compare as ParentActions.SessionsOf.
@@ -44,7 +53,8 @@ public sealed class ServerCommandRunner(ParentActions actions, Serilog.ILogger l
                 ?? UserRepository.GetAll().FirstOrDefault(u => string.Equals(u.Sid, command.Sid, StringComparison.OrdinalIgnoreCase));
             if (user is not { IsRestricted: true })
                 return new ServerCommandResult(ServerCommandResult.Failed, "No Restricted User with this SID.");
-            return actions.EndBreak(user) == ParentEndOutcome.Ended
+            var start = command.BreakStartedUtc is { } s ? s.ToUnixTimeSeconds() : (long?)null;
+            return actions.EndBreak(user, start) == ParentEndOutcome.Ended
                 ? new ServerCommandResult(ServerCommandResult.Done)
                 : new ServerCommandResult(ServerCommandResult.NoBreak);
         }
@@ -188,40 +198,4 @@ public sealed class ServerUsageUploader(Serilog.ILogger logger) : IServerUsageUp
         clock.ServerNow is { } serverNow
             ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(serverNow, ControlTime.Zone).DateTime)
             : ControlTime.Current.Today;
-}
-
-/// <summary>
-/// Sends a Device Policy Edit of the Telegram bot (design D13, task 8.1) through the client of the running connection.
-/// The sync worker connects it to <see cref="ScheduleChangeApproval.SendPolicyEdit"/>.
-/// </summary>
-public static class ServerPolicyEditSender
-{
-    /// <summary>
-    /// The answer of the server, or null if it did not answer: no connection (<paramref name="client"/> is null), a network
-    /// or TLS error, the timeout, a 5xx, 401 (signature or time), 408, 429, 410 (removed device) or a body that is not
-    /// valid. Another 4xx is a refusal: <c>Accepted = false</c>.
-    /// </summary>
-    public static async Task<DevicePolicyEditResult?> SendAsync(ServerDeviceClient? client, DevicePolicyEdit edit, CancellationToken cancellationToken)
-    {
-        if (client is null)
-            return null;
-        ServerResponse answer;
-        try
-        {
-            answer = await client.SendPolicyEditAsync(edit, cancellationToken);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TimeoutException)
-        {
-            return null;
-        }
-
-        if (answer.Status == 200)
-        {
-            try { return PolicyJson.Deserialize<DevicePolicyEditResult>(answer.Body); }
-            catch (System.Text.Json.JsonException) { return null; }
-        }
-        return answer.Status is >= 400 and < 500 and not 401 and not 408 and not 429 and not DeviceRoutes.RemovedStatus
-            ? new DevicePolicyEditResult(false, null)
-            : null;
-    }
 }

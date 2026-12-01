@@ -57,10 +57,13 @@ public sealed class ServerSyncSession
     private readonly ServerSyncReporter _reporter;
     private readonly Serilog.ILogger _logger;
     private readonly ServerCommandRepository _commandLog;
+    private readonly ServerTelegramSync? _telegram;
 
+    /// <param name="telegram">The Request Decisions of the poll answers (server-telegram); null in the tests of the sync without them.</param>
     public ServerSyncSession(ServerDeviceClient client, ServerPolicySync policySync, IServerCommandRunner runner,
-        ServerSyncReporter reporter, Serilog.ILogger logger)
+        ServerSyncReporter reporter, Serilog.ILogger logger, ServerTelegramSync? telegram = null)
     {
+        _telegram = telegram;
         _client = client;
         _policySync = policySync;
         _runner = runner;
@@ -149,6 +152,24 @@ public sealed class ServerSyncSession
             if (command is null)
                 continue;
             await RunCommandAsync(link, command, cancellationToken);
+        }
+
+        // server-telegram, design D8: the decisions after the revision of the same answer, so an approval finds its
+        // revision applied and the child never sees "+30" before the minutes count.
+        if (answer.Decisions is { Count: > 0 } decisions && _telegram is not null)
+        {
+            try
+            {
+                await _telegram.ApplyDecisionsAsync(_client, link, decisions, _reporter, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.Error(ex, "The Request Decisions of a poll answer failed; the server sends them again");
+            }
         }
 
         await FlushResultsAsync(cancellationToken);

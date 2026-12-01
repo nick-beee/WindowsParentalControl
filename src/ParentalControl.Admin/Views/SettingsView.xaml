@@ -83,6 +83,23 @@
                         <TextBlock Text="Receive instant push notifications on your phone whenever a child requests extra screen time, and approve or decline with a single tap using Telegram inline buttons."
                                    TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,16" LineHeight="20" />
 
+                        <!-- server-telegram (design D11): in Server Mode the bot runs on the server; the fields below are read-only. -->
+                        <Border Background="#eff6ff" BorderBrush="#93c5fd" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,16"
+                                Visibility="{Binding IsServerMode, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding TelegramServerText}" TextWrapping="Wrap" Foreground="#1e3a8a" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding ServerTelegramWarning}" TextWrapping="Wrap" Foreground="#b45309" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <StackPanel Visibility="{Binding CanMoveBot, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding LocalTokenText}" TextWrapping="Wrap" Foreground="#475569" Margin="0,0,0,8" />
+                                    <Button Content="Move bot to server" HorizontalAlignment="Left"
+                                            Command="{Binding MoveBotToServerCommand}"
+                                            Style="{StaticResource MaterialDesignRaisedButton}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding BotMoveStatus}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel IsEnabled="{Binding IsLocalMode}">
                         <TextBox md:HintAssist.Hint="Telegram Bot Token (obtained from @BotFather)"
                                  md:HintAssist.IsFloating="True"
                                  Text="{Binding TelegramBotToken, UpdateSourceTrigger=PropertyChanged}"
@@ -116,6 +133,7 @@
                                 <TextBlock Text="3. Paste the Bot Token above and click 'Detect ID' to automatically retrieve your numeric Chat ID." FontSize="11" Foreground="#475569" />
                             </StackPanel>
                         </Border>
+                        </StackPanel>
 
                         <!-- Session Event Notification Toggles -->
                         <TextBlock Text="🔔 Session Notification Options:" FontWeight="SemiBold" FontSize="13" Margin="0,4,0,8" Foreground="#1e293b" />
@@ -131,7 +149,7 @@
                                       Margin="0,0,0,4" />
                         </StackPanel>
 
-                        <StackPanel Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsLocalMode}">
                             <Button Content="Test Telegram Alert"
                                     Command="{Binding TestTelegramCommand}"
                                     Style="{StaticResource MaterialDesignRaisedButton}"
