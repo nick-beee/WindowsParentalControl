@@ -26,7 +26,12 @@ public static class PolicyContentReader
         foreach (var (id, sid, name, restricted) in ReadUsers(connection))
         {
             users.Add(new PolicyUser(sid, name, restricted, ReadLimit(connection, id), ReadDays(connection, id),
-                ReadExceptions(connection, id, today), ReadBreakRule(connection, id)));
+                ReadExceptions(connection, id, today), ReadBreakRule(connection, id),
+                // category-breaks: the stored Category Break Rules, also as an empty list (ADR 0017, decision 6).
+                CategoryBreakRules: CategoryBreakRepository.GetRules(connection, id)
+                    .OrderBy(e => e.Key)
+                    .Select(e => new PolicyCategoryBreakRule(e.Key.ToString(), e.Value.Enabled, e.Value.UseMinutes, e.Value.BreakMinutes))
+                    .ToList()));
         }
 
         // The limit of each App Category as the enforcement reads it: a category without a row has no limit. The apply

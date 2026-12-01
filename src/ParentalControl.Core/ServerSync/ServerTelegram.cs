@@ -38,6 +38,9 @@ public static class ServerContact
         }
     }
 
+    /// <summary>True if the server named the feature in its last answer.</summary>
+    public static bool HasFeature(string feature) => _features.Contains(feature, StringComparer.Ordinal);
+
     /// <summary>True if the server named the feature <c>telegram</c> in its last answer.</summary>
     public static bool HasTelegram => _features.Contains(TelegramRoutes.FeatureTelegram, StringComparer.Ordinal);
 

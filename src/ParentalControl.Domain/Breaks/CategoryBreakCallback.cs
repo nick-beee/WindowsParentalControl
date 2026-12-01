@@ -55,3 +55,44 @@ public static class CategoryBreakCallback
         return true;
     }
 }
+
+/// <summary>What the bot of the PC answers to a tap on a Category Break button (category-breaks, design D8).</summary>
+public enum CategoryBreakButtonResult
+{
+    /// <summary>The tap came from a chat other than the configured chat: nothing changes.</summary>
+    NotAllowed,
+
+    /// <summary>The data is not a valid button of a Category Break.</summary>
+    Invalid,
+
+    /// <summary>The service is not ready to end a Category Break.</summary>
+    NotReady,
+
+    /// <summary>The Category Break of the button ended.</summary>
+    Ended,
+
+    /// <summary>The Category Break of the button already ended (also if a later one runs, or another category runs).</summary>
+    AlreadyEnded,
+}
+
+/// <summary>
+/// The decision of the bot of the PC for a tap on a Category Break button (Local Mode). The bot sends the Telegram
+/// answers; this class decides them, so a test runs without the Bot API.
+/// </summary>
+public static class CategoryBreakButton
+{
+    /// <param name="end">Ends the Category Break of the user and category with the start of the button; null if not ready.</param>
+    public static (CategoryBreakButtonResult Result, string Username, Categories.AppCategory Category) Handle(
+        string? data, string chatId, string configuredChatId,
+        Func<int, Categories.AppCategory, long, (ParentEndOutcome Outcome, string Username)>? end)
+    {
+        if (string.IsNullOrEmpty(configuredChatId) || !string.Equals(chatId, configuredChatId, StringComparison.Ordinal))
+            return (CategoryBreakButtonResult.NotAllowed, "", Categories.AppCategory.Unknown);
+        if (!CategoryBreakCallback.TryParse(data, out var userId, out var category, out var start))
+            return (CategoryBreakButtonResult.Invalid, "", Categories.AppCategory.Unknown);
+        if (end is null)
+            return (CategoryBreakButtonResult.NotReady, "", category);
+        var (outcome, username) = end(userId, category, start);
+        return (outcome == ParentEndOutcome.Ended ? CategoryBreakButtonResult.Ended : CategoryBreakButtonResult.AlreadyEnded, username, category);
+    }
+}

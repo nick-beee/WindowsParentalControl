@@ -65,13 +65,12 @@ public class PolicyFeaturesTests
     }
 
     [Fact]
-    public void This_build_does_not_know_category_breaks_yet()
+    public void This_PC_knows_category_breaks()
     {
-        // The name joins PolicyFeatures.Known only with the change that applies and enforces the rules, so a revision
-        // with the guard key never applies on a PC that would drop a rule (fail closed).
+        // The PC applies (PolicyRevisionStore) and enforces (CategoryBreakEnforcer) the rules, so it knows the feature.
+        Assert.Equal(["category_breaks"], PolicyFeatures.Known.Order(StringComparer.Ordinal));
         var (document, signature) = Signed(WithRequires("category_breaks"));
-        var result = PolicyRevisionCheck.Check(document, signature, ServerKey, DeviceId, 7);
-        Assert.Equal(PolicyFeatures.Known.Contains(PolicyFeatures.CategoryBreaks), result.IsValid);
+        Assert.True(PolicyRevisionCheck.Check(document, signature, ServerKey, DeviceId, 7).IsValid);
     }
 
     [Fact]

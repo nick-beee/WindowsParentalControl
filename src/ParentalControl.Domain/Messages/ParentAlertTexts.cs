@@ -70,6 +70,11 @@ public static class ParentAlertTexts
                 body = BreakTelegramTexts.Notice(m.Escape(user), p.BreakStartedUtc!.Value.UtcDateTime, p.BreakEndsUtc!.Value.UtcDateTime, zone, m);
                 hasTime = false;
                 break;
+            case ParentAlertKinds.CategoryBreakStarted:
+                Categories.AppCategories.TryParse(p.Category, out var category);
+                body = CategoryBreakTelegramTexts.Notice(m.Escape(user), category, p.BreakEndsUtc!.Value.UtcDateTime, zone, m);
+                hasTime = false;
+                break;
             case ParentAlertKinds.BlockedStart:
                 body = ParentTelegramTexts.BlockedStart(user, p.FileName ?? "", p.ExePath ?? "", p.Closed == true, m);
                 hasTime = false;

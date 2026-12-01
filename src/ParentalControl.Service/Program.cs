@@ -91,6 +91,7 @@ using var host = builder.Build();
 
 // Only connects the Telegram callbacks. TelegramWorker waits for the start gate before it reads a command.
 host.Services.GetRequiredService<BreakEnforcer>().AttachTelegram();
+host.Services.GetRequiredService<CategoryBreakEnforcer>().AttachTelegram(host.Services.GetRequiredService<TelegramBotService>());
 
 // The session tracker starts the Session Agent through the Agent Channel host. A late attach avoids a cycle of the
 // dependencies; StartupWorker reads the sessions only after the start gate.

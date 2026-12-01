@@ -46,6 +46,18 @@
                                 Background="#FEE2E2" BorderBrush="#DC2626" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,12">
                             <TextBlock Text="{Binding ServerRemovedWarning}" Foreground="#7F1D1D" TextWrapping="Wrap" FontWeight="SemiBold" />
                         </Border>
+                        <!-- category-breaks (ADR 0017): a revision that needs a newer PC, a server without category breaks. -->
+                        <TextBlock Text="{Binding ServerFeatureWarning}" TextWrapping="Wrap" Foreground="#b45309" FontWeight="SemiBold" Margin="0,0,0,12">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <TextBlock Text="{Binding ServerStatusText}" TextWrapping="Wrap" FontFamily="Consolas, Segoe UI" Margin="0,0,0,16" LineHeight="20" />
                         <WrapPanel Margin="0,0,0,8">
                             <Button Content="Connect to server"

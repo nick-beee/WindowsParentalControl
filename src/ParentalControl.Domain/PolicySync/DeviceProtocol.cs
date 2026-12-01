@@ -41,6 +41,16 @@ public static class DeviceRoutes
     public static string PollAfter(long appliedRevision) =>
         Poll + "?after=" + appliedRevision.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The path and query of a poll with the policy features of the PC (ADR 0017, decision 2), for example
+    /// <c>/api/device/poll?after=7&amp;features=category_breaks</c>. The query is part of the signed target, so the server
+    /// can trust it. Without a feature the parameter is left out.
+    /// </summary>
+    public static string PollAfter(long appliedRevision, string features) =>
+        string.IsNullOrEmpty(features)
+            ? PollAfter(appliedRevision)
+            : PollAfter(appliedRevision) + "&" + PolicyFeatures.QueryParameter + "=" + Uri.EscapeDataString(features);
+
     /// <summary><c>POST</c>: <see cref="ServerCommandResult"/> for a Server Command.</summary>
     public static string CommandResult(string commandId) => $"/api/device/commands/{Uri.EscapeDataString(commandId)}/result";
 

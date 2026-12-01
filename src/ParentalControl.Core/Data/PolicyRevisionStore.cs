@@ -241,6 +241,20 @@ public static class PolicyRevisionStore
         }
         if (oldRule != newRule)
             breakChanges.Add(new BreakRuleChange(userId, oldRule, newRule));
+
+        // category-breaks (design D10, D12): a list replaces the Category Break Rules of the user, an empty list removes
+        // them, and null (a server that does not know the field) keeps them. The validator checked each rule. The
+        // Category Break enforcer finds the change at its next step and runs the change step (a removed rule ends its
+        // running Category Break); the Category Play Time and a running Category Break are runtime state and stay.
+        if (user.CategoryBreakRules is { } categoryRules)
+        {
+            var rules = categoryRules.Select(r =>
+            {
+                AppCategories.TryParse(r.Category, out var category);
+                return (category, new CategoryBreakRule(r.Enabled, r.UseMinutes, r.BreakMinutes));
+            }).ToList();
+            CategoryBreakRepository.ReplaceRules(connection, null, userId, rules, DateTime.UtcNow);
+        }
     }
 
     /// <summary>

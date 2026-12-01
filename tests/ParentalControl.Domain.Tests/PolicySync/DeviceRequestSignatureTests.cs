@@ -34,6 +34,26 @@ public class DeviceRequestSignatureTests
     }
 
     [Fact]
+    public void Poll_target_with_the_features_passes_the_check_of_the_server()
+    {
+        // category-breaks 4.7 (ADR 0017, decision 2): the features are part of the signed target. An older server reads
+        // only "after" and checks the raw target, so the signature still passes there.
+        var target = DeviceRoutes.PollAfter(7, PolicyFeatures.PollQueryValue);
+        Assert.Equal("/api/device/poll?after=7&features=category_breaks", target);
+        var header = DeviceRequestSignature.CreateAuthorization(_key, DeviceId, "GET", target, Now, [], FixedNonce);
+        Assert.Equal(DeviceRequestVerdict.Valid, Verify(header, "GET", target, [], Now));
+        // A changed list fails: the server can trust the features as the statement of the device.
+        Assert.NotEqual(DeviceRequestVerdict.Valid,
+            Verify(header, "GET", "/api/device/poll?after=7&features=category_breaks,later", [], Now.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void Poll_target_without_a_feature_is_the_old_target()
+    {
+        Assert.Equal(DeviceRoutes.PollAfter(7), DeviceRoutes.PollAfter(7, ""));
+    }
+
+    [Fact]
     public void Header_has_the_fixed_format()
     {
         var header = DeviceRequestSignature.CreateAuthorization(_key, DeviceId, "GET", "/api/device/poll?after=7", Now, [], FixedNonce);

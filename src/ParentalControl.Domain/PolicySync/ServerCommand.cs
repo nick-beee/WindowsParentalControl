@@ -23,14 +23,17 @@ public sealed record ServerCommandDocument(
 /// <param name="Message">The optional message of a <c>lock</c>. Null or empty gives the default text on the PC.</param>
 /// <param name="SessionId">The Windows session of a <c>security_lock</c> (server-telegram, design D9). Required for it.</param>
 /// <param name="BreakStartedUtc">
-/// The start of the Break that an <c>end_break</c> ends (server-telegram, design D9). Optional: without it the PC ends
-/// the running Break, as for the web admin; with it the PC ends only a Break with this start (to the second).
+/// The start of the Break that an <c>end_break</c> or an <c>end_category_break</c> ends (server-telegram, design D9;
+/// category-breaks, design D8). Optional: without it the PC ends the running Break, as for the web admin; with it the PC
+/// ends only a Break with this start (to the second).
 /// </param>
+/// <param name="Category">The App Category of an <c>end_category_break</c> (category-breaks, design D8). Required for it.</param>
 public sealed record ServerCommandParameters(
     [property: JsonPropertyName("lockSeconds")] int? LockSeconds = null,
     [property: JsonPropertyName("message")] string? Message = null,
     [property: JsonPropertyName("sessionId")] int? SessionId = null,
-    [property: JsonPropertyName("breakStartedUtc")] DateTimeOffset? BreakStartedUtc = null);
+    [property: JsonPropertyName("breakStartedUtc")] DateTimeOffset? BreakStartedUtc = null,
+    [property: JsonPropertyName("category"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Category = null);
 
 public enum ServerCommandKind
 {
@@ -48,15 +51,24 @@ public enum ServerCommandKind
     /// sign-in alert (server-telegram, design D9). The target is the session id, not a user of the policy.
     /// </summary>
     SecurityLock,
+
+    /// <summary>
+    /// End the running Category Break of one App Category of the user (category-breaks, design D8). A new kind, not a field
+    /// of <c>end_break</c>: a PC before this change refuses it (<see cref="ServerCommandRefusal.UnknownKind"/>) instead of
+    /// a wrong end of the session Break (ADR 0017, decision 4).
+    /// </summary>
+    EndCategoryBreak,
 }
 
 /// <summary>A Server Command that passed <see cref="ServerCommandCheck.Check"/>.</summary>
 /// <param name="LockSeconds">The countdown for <see cref="ServerCommandKind.Lock"/>; null for the other kinds.</param>
 /// <param name="Message">The message for <see cref="ServerCommandKind.Lock"/>; null for the other kinds.</param>
 /// <param name="SessionId">The session for <see cref="ServerCommandKind.SecurityLock"/>; null for the other kinds.</param>
-/// <param name="BreakStartedUtc">The start of the Break for <see cref="ServerCommandKind.EndBreak"/>, or null for any Break.</param>
+/// <param name="BreakStartedUtc">The start of the Break for <see cref="ServerCommandKind.EndBreak"/> and
+/// <see cref="ServerCommandKind.EndCategoryBreak"/>, or null for any Break.</param>
+/// <param name="Category">The App Category for <see cref="ServerCommandKind.EndCategoryBreak"/>; null for the other kinds.</param>
 public sealed record ServerCommand(string CommandId, ServerCommandKind Kind, string Sid, int? LockSeconds, string? Message,
-    DateTimeOffset NotAfter, int? SessionId = null, DateTimeOffset? BreakStartedUtc = null);
+    DateTimeOffset NotAfter, int? SessionId = null, DateTimeOffset? BreakStartedUtc = null, Categories.AppCategory? Category = null);
 
 /// <summary>The reason why the PC refuses a Server Command.</summary>
 public enum ServerCommandRefusal
@@ -72,11 +84,12 @@ public enum ServerCommandRefusal
     /// <summary>The command names the Device ID of another PC.</summary>
     OtherDevice,
 
-    /// <summary>The kind is not <c>lock</c>, <c>sign_out</c>, <c>end_break</c> or <c>security_lock</c>.</summary>
+    /// <summary>The kind is not <c>lock</c>, <c>sign_out</c>, <c>end_break</c>, <c>security_lock</c> or <c>end_category_break</c>.</summary>
     UnknownKind,
 
     /// <summary>
-    /// A <c>lock</c> has no countdown or a countdown outside 5 to 60 seconds, or a <c>security_lock</c> has no session.
+    /// A <c>lock</c> has no countdown or a countdown outside 5 to 60 seconds, a <c>security_lock</c> has no session, or an
+    /// <c>end_category_break</c> has no App Category, System, or an unknown category.
     /// </summary>
     BadParameters,
 
@@ -126,6 +139,7 @@ public static class ServerCommandCheck
     public const string KindSignOut = "sign_out";
     public const string KindEndBreak = "end_break";
     public const string KindSecurityLock = "security_lock";
+    public const string KindEndCategoryBreak = "end_category_break";
 
     public const int MinLockSeconds = 5;
     public const int MaxLockSeconds = 60;
@@ -152,6 +166,7 @@ public static class ServerCommandCheck
         ServerCommandKind.SignOut => KindSignOut,
         ServerCommandKind.EndBreak => KindEndBreak,
         ServerCommandKind.SecurityLock => KindSecurityLock,
+        ServerCommandKind.EndCategoryBreak => KindEndCategoryBreak,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -196,6 +211,7 @@ public static class ServerCommandCheck
             case KindSignOut: kind = ServerCommandKind.SignOut; break;
             case KindEndBreak: kind = ServerCommandKind.EndBreak; break;
             case KindSecurityLock: kind = ServerCommandKind.SecurityLock; break;
+            case KindEndCategoryBreak: kind = ServerCommandKind.EndCategoryBreak; break;
             default:
                 return ServerCommandCheckResult.Refused(ServerCommandRefusal.UnknownKind, $"The kind '{command.Kind}' is not known.");
         }
@@ -218,7 +234,15 @@ public static class ServerCommandCheck
             if (sessionId is not (>= 1))
                 return ServerCommandCheckResult.Refused(ServerCommandRefusal.BadParameters, "A security lock needs a session id of 1 or more.");
         }
-        var breakStartedUtc = kind == ServerCommandKind.EndBreak ? command.Parameters?.BreakStartedUtc : null;
+        Categories.AppCategory? category = null;
+        if (kind == ServerCommandKind.EndCategoryBreak)
+        {
+            if (!Categories.AppCategories.TryParse(command.Parameters?.Category, out var parsed) || !Breaks.CategoryBreakRule.IsAllowedCategory(parsed))
+                return ServerCommandCheckResult.Refused(ServerCommandRefusal.BadParameters,
+                    "An end of a Category Break needs an App Category other than System.");
+            category = parsed;
+        }
+        var breakStartedUtc = kind is ServerCommandKind.EndBreak or ServerCommandKind.EndCategoryBreak ? command.Parameters?.BreakStartedUtc : null;
 
         if (serverNow is not { } now)
             return ServerCommandCheckResult.Refused(ServerCommandRefusal.NoServerTime, "The PC has no server time yet.");
@@ -229,7 +253,8 @@ public static class ServerCommandCheck
             return ServerCommandCheckResult.Refused(ServerCommandRefusal.ExpiryTooFar,
                 $"The expiry {command.NotAfter:O} is too far after the server time {now:O}.");
 
-        var valid = new ServerCommand(command.CommandId, kind, command.Sid, lockSeconds, message, command.NotAfter, sessionId, breakStartedUtc);
+        var valid = new ServerCommand(command.CommandId, kind, command.Sid, lockSeconds, message, command.NotAfter, sessionId, breakStartedUtc,
+            category);
         if (!log.TryRecord(valid))
             return ServerCommandCheckResult.Refused(ServerCommandRefusal.AlreadySeen, "The PC got this command before.");
 

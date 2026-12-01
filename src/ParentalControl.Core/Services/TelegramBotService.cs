@@ -10,6 +10,9 @@ using ParentalControl.Domain.PolicySync;
 
 namespace ParentalControl.Core.Services;
 
+/// <summary>A running Category Break for Telegram <c>/break</c> (category-breaks, design D8).</summary>
+public sealed record RunningCategoryBreak(int UserId, string Username, Domain.Categories.AppCategory Category, DateTime StartUtc, DateTime EndsUtc);
+
 public sealed class TelegramBotService
 {
     // server-telegram, design D1: each Bot API call of the PC goes through the gate, which sends nothing in Server Mode.
@@ -50,6 +53,12 @@ public sealed class TelegramBotService
     public static Func<Task<IReadOnlyList<BreakStatus>>>? OnBreakStatusRequested { get; set; }
     /// <summary>Ends the Break of a user that started at the given time (Unix seconds). Returns the outcome and the user name.</summary>
     public static Func<int, long, Task<(ParentEndOutcome Outcome, string Username)>>? OnEndBreakRequested { get; set; }
+
+    /// <summary>The running Category Breaks of each Restricted User (Telegram <c>/break</c>, category-breaks design D8).</summary>
+    public static Func<Task<IReadOnlyList<RunningCategoryBreak>>>? OnCategoryBreakStatusRequested { get; set; }
+
+    /// <summary>Ends the Category Break of the user and category with the start of the button (category-breaks design D8).</summary>
+    public static Func<int, Domain.Categories.AppCategory, long, Task<(ParentEndOutcome Outcome, string Username)>>? OnEndCategoryBreakRequested { get; set; }
 
     public TelegramBotService(Serilog.ILogger logger)
     {
@@ -258,6 +267,11 @@ public sealed class TelegramBotService
         if (action == BreakCallback.Action)
         {
             await HandleEndBreakCallbackAsync(botToken, configuredChatId, callbackId, messageId, data);
+            return;
+        }
+        if (action == CategoryBreakCallback.Action)
+        {
+            await HandleEndCategoryBreakCallbackAsync(botToken, configuredChatId, chatId, callbackId, messageId, data);
             return;
         }
         if (action == "admin_verify")
@@ -606,6 +620,39 @@ public sealed class TelegramBotService
         }
     }
 
+    /// <summary>
+    /// The button "end the Category Break" (category-breaks, design D8). <see cref="CategoryBreakButton"/> decides: the
+    /// chat check, the parse, and the end of only the Category Break of the user and category of the button with the
+    /// start of the button, so an old button does not end a later Category Break.
+    /// </summary>
+    private async Task HandleEndCategoryBreakCallbackAsync(string botToken, string configuredChatId, string chatId, string callbackId,
+        long messageId, string data)
+    {
+        var end = OnEndCategoryBreakRequested;
+        var (result, username, category) = CategoryBreakButton.Handle(data, chatId, configuredChatId,
+            end is null ? null : (userId, c, start) => end(userId, c, start).GetAwaiter().GetResult());
+        switch (result)
+        {
+            case CategoryBreakButtonResult.NotAllowed:
+                await AnswerCallbackQueryAsync(botToken, callbackId, "Nicht erlaubt.");
+                break;
+            case CategoryBreakButtonResult.Invalid:
+                await AnswerCallbackQueryAsync(botToken, callbackId, "Ungültiger Befehl.");
+                break;
+            case CategoryBreakButtonResult.NotReady:
+                await AnswerCallbackQueryAsync(botToken, callbackId, BreakTelegramTexts.NotReady());
+                break;
+            case CategoryBreakButtonResult.Ended:
+                await AnswerCallbackQueryAsync(botToken, callbackId, CategoryBreakTelegramTexts.Ended(username, category));
+                await EditMessageTextAsync(botToken, configuredChatId, messageId, CategoryBreakTelegramTexts.Ended(EscapeMarkdown(username), category));
+                break;
+            default:
+                await AnswerCallbackQueryAsync(botToken, callbackId, BreakTelegramTexts.AlreadyEnded());
+                await EditMessageTextAsync(botToken, configuredChatId, messageId, BreakTelegramTexts.AlreadyEnded());
+                break;
+        }
+    }
+
     /// <summary>Telegram <c>/break</c>: one line per Restricted User, and a button for each running Break.</summary>
     private async Task SendBreakStatusAsync(string chatId)
     {
@@ -623,17 +670,62 @@ public sealed class TelegramBotService
         }
 
         var now = DateTime.UtcNow;
-        var lines = items.Select(s => BreakTelegramTexts.Line(s, EscapeMarkdown(s.Username), now, ControlTime.Zone));
-        var text = BreakTelegramTexts.Header() + "\n" + string.Join("\n", lines);
+        var lines = items.Select(s => BreakTelegramTexts.Line(s, EscapeMarkdown(s.Username), now, ControlTime.Zone)).ToList();
         var buttons = items
             .Where(s => s.BreakStartedUtc is not null && s.BreakEndsUtc is { } end && now < end)
             .Select(s => new object[] { new { text = BreakTelegramTexts.EndButton(s.Username), callback_data = BreakCallback.Format(s.UserId, s.BreakStartedUtc!.Value) } })
-            .ToArray();
+            .ToList();
 
-        if (buttons.Length == 0)
+        // category-breaks (design D8): a line and an end button for each running Category Break.
+        var categoryBreaks = OnCategoryBreakStatusRequested is { } read ? await read() : [];
+        foreach (var b in categoryBreaks.Where(b => now < b.EndsUtc))
+        {
+            lines.Add(CategoryBreakTelegramTexts.Line(EscapeMarkdown(b.Username), b.Category, b.EndsUtc, ControlTime.Zone));
+            buttons.Add(new object[] { new { text = CategoryBreakTelegramTexts.EndButton(b.Username, b.Category),
+                callback_data = CategoryBreakCallback.Format(b.UserId, b.Category, b.StartUtc) } });
+        }
+        var text = BreakTelegramTexts.Header() + "\n" + string.Join("\n", lines);
+
+        if (buttons.Count == 0)
             await SendTextMessageAsync(chatId, text);
         else
-            await SendTextMessageWithKeyboardAsync(chatId, text, new { inline_keyboard = buttons });
+            await SendTextMessageWithKeyboardAsync(chatId, text, new { inline_keyboard = buttons.ToArray() });
+    }
+
+    /// <summary>
+    /// The notice at a Category Break start, with the button that ends it (category-breaks, design D9). The caller checks
+    /// the setting <c>telegram_notify_break</c>. In Server Mode the PC sends the Parent Alert
+    /// <c>category_break_started</c>, but only to a server that names the feature <c>category_breaks</c>; an older server
+    /// would not know the kind.
+    /// </summary>
+    public async Task<bool> SendCategoryBreakStartedNoticeAsync(int userId, string username, Domain.Categories.AppCategory category,
+        DateTime startUtc, DateTime endUtc)
+    {
+        if (InServerMode)
+        {
+            if (!ServerSync.ServerContact.HasFeature(TelegramRoutes.FeatureCategoryBreaks)) return false;
+            var sid = UserRepository.GetById(userId)?.Sid;
+            if (sid is null) return false;
+            return RouteToServer(ParentAlertKinds.CategoryBreakStarted,
+                new ParentAlertPayload(Username: username, Sid: sid,
+                    BreakStartedUtc: new DateTimeOffset(DateTime.SpecifyKind(startUtc, DateTimeKind.Utc)),
+                    BreakEndsUtc: new DateTimeOffset(DateTime.SpecifyKind(endUtc, DateTimeKind.Utc)),
+                    Category: category.ToString()), DateTime.Now);
+        }
+
+        var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
+        var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
+        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
+
+        var text = CategoryBreakTelegramTexts.Notice(EscapeMarkdown(username), category, endUtc, ControlTime.Zone);
+        var keyboard = new
+        {
+            inline_keyboard = new object[][]
+            {
+                new object[] { new { text = CategoryBreakTelegramTexts.NoticeButton(), callback_data = CategoryBreakCallback.Format(userId, category, startUtc) } }
+            }
+        };
+        return await SendWithRetryAsync(() => SendTextMessageWithKeyboardAsync(chatId, text, keyboard));
     }
 
     /// <summary>The notice at a Break start, with the button that ends this Break. The caller checks the setting.</summary>

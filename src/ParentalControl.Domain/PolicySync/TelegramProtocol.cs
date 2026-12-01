@@ -30,6 +30,12 @@ public static class TelegramRoutes
     /// <summary>The feature of a server with the Telegram bot of server-telegram.</summary>
     public const string FeatureTelegram = "telegram";
 
+    /// <summary>
+    /// The feature of a server with the Category Break Rules of change category-breaks (ADR 0017): it stores them, sends
+    /// them in each revision and takes the Parent Alert <see cref="ParentAlertKinds.CategoryBreakStarted"/>.
+    /// </summary>
+    public const string FeatureCategoryBreaks = PolicyFeatures.CategoryBreaks;
+
     /// <summary><c>POST</c>, empty body: the PC applied (or refused for good) the Request Decision.</summary>
     public static string DecisionAck(string decisionId) => $"/api/device/decisions/{Uri.EscapeDataString(decisionId)}/ack";
 
@@ -54,6 +60,9 @@ public static class ParentAlertKinds
     public const string DataFolderRelocated = "data_folder_relocated";
     public const string WebPortBlocked = "web_port_blocked";
     public const string BreakStarted = "break_started";
+
+    /// <summary>A Category Break started (category-breaks, design D9). The PC sends it only to a server with the feature.</summary>
+    public const string CategoryBreakStarted = "category_break_started";
     public const string BlockedStart = "blocked_start";
 
     /// <summary>A German text that the PC made, sent without markup.</summary>
@@ -62,7 +71,7 @@ public static class ParentAlertKinds
     public static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         UserSignIn, UserSignOut, AdminSignIn, AdminLoginBlocked, AdminSetupNeeded, DataFolderQuarantined, DataFolderRelocated,
-        WebPortBlocked, BreakStarted, BlockedStart, Text,
+        WebPortBlocked, BreakStarted, BlockedStart, Text, CategoryBreakStarted,
     };
 }
 
@@ -89,6 +98,7 @@ public static class ParentAlertKinds
 /// <param name="ExePath">The exe path of <c>blocked_start</c>.</param>
 /// <param name="Closed">True if the service closed the Blocked Start; false if it suspended it.</param>
 /// <param name="Text">The German text of the kind <c>text</c>.</param>
+/// <param name="Category">The App Category of <c>category_break_started</c> (category-breaks, design D9).</param>
 public sealed record ParentAlertPayload(
     [property: JsonPropertyName("username")] string? Username = null,
     [property: JsonPropertyName("sid")] string? Sid = null,
@@ -108,7 +118,8 @@ public sealed record ParentAlertPayload(
     [property: JsonPropertyName("fileName")] string? FileName = null,
     [property: JsonPropertyName("exePath")] string? ExePath = null,
     [property: JsonPropertyName("closed")] bool? Closed = null,
-    [property: JsonPropertyName("text")] string? Text = null);
+    [property: JsonPropertyName("text")] string? Text = null,
+    [property: JsonPropertyName("category"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Category = null);
 
 /// <summary>One Parent Alert (design D6).</summary>
 /// <param name="AlertId">128 random bits from the PC as Base64url (<see cref="ParentAlertCheck.NewAlertId"/>). The server sends an id one time only.</param>
@@ -159,7 +170,7 @@ public static class ParentAlertCheck
         if (!ParentAlertKinds.All.Contains(alert.Kind))
             return $"The kind '{alert.Kind}' is not known.";
         var p = alert.Payload;
-        foreach (var value in new[] { p.Username, p.Sid, p.ScheduleStart, p.ScheduleEnd, p.Source, p.From, p.To, p.Owner, p.FileName, p.ExePath })
+        foreach (var value in new[] { p.Username, p.Sid, p.ScheduleStart, p.ScheduleEnd, p.Source, p.From, p.To, p.Owner, p.FileName, p.ExePath, p.Category })
         {
             if (value is { Length: > MaxValueLength })
                 return "A value of the alert is too long.";
@@ -170,6 +181,10 @@ public static class ParentAlertCheck
             ParentAlertKinds.AdminSignIn when string.IsNullOrWhiteSpace(p.Username) || p.SessionId is not (>= 0) => "The alert has no user or session.",
             ParentAlertKinds.BreakStarted when string.IsNullOrWhiteSpace(p.Sid) || p.BreakStartedUtc is null || p.BreakEndsUtc is null
                 || p.BreakEndsUtc <= p.BreakStartedUtc => "The Break alert has no SID, start or end.",
+            ParentAlertKinds.CategoryBreakStarted when string.IsNullOrWhiteSpace(p.Sid) || p.BreakStartedUtc is null || p.BreakEndsUtc is null
+                || p.BreakEndsUtc <= p.BreakStartedUtc
+                || !Categories.AppCategories.TryParse(p.Category, out var category) || !Breaks.CategoryBreakRule.IsAllowedCategory(category)
+                => "The Category Break alert has no SID, category, start or end.",
             ParentAlertKinds.BlockedStart when string.IsNullOrWhiteSpace(p.FileName) || p.Closed is null => "The alert has no exe.",
             ParentAlertKinds.Text when string.IsNullOrWhiteSpace(p.Text) || p.Text.Length > MaxTextLength => "The text is empty or too long.",
             _ => null,

@@ -83,6 +83,34 @@ public static class ServerLinkStatus
             ? $"Connected. Revision {appliedRevision.ToString(CultureInfo.InvariantCulture)} is applied."
             : "Connected. No revision is applied yet.";
 
+    // ── category-breaks (ADR 0017): the policy features between the PC and the server ──
+
+    /// <summary>The line after the PC refused a revision because it needs a feature that this PC does not know.</summary>
+    public const string RevisionNeedsNewerVersion =
+        "The last revision of the server needs a newer version of Parental Control on this PC. " +
+        "Update this PC. Until then it keeps the applied policy.";
+
+    /// <summary>The line while the server does not name the feature category_breaks and this PC has a Category Break Rule.</summary>
+    public const string ServerHasNoCategoryBreaks =
+        "The server does not know category breaks. Update the server. This PC keeps its category breaks.";
+
+    /// <summary>
+    /// The warnings about the policy features (category-breaks, ADR 0017), one per line, or an empty text.
+    /// </summary>
+    /// <param name="link">The server link, or null in Local Mode.</param>
+    /// <param name="serverFeatures">The features that the server named in its last answer (<c>server_link.server_features</c>).</param>
+    /// <param name="hasCategoryBreakRule">True if this PC stores a Category Break Rule that is on.</param>
+    public static string FeatureWarnings(ServerLink? link, IReadOnlyCollection<string> serverFeatures, bool hasCategoryBreakRule)
+    {
+        if (link is null) return string.Empty;
+        var lines = new List<string>();
+        if (link.LastError?.StartsWith(nameof(PolicyRevisionRefusal.UnknownFeature) + ":", StringComparison.Ordinal) == true)
+            lines.Add(RevisionNeedsNewerVersion);
+        if (hasCategoryBreakRule && link.LastContactUtc is not null && !serverFeatures.Contains(TelegramRoutes.FeatureCategoryBreaks))
+            lines.Add(ServerHasNoCategoryBreaks);
+        return string.Join(Environment.NewLine, lines);
+    }
+
     /// <summary>The warning after the server removed the PC (HTTP 410, design D9), or null.</summary>
     public static string? RemovedWarning(ServerLink? link) =>
         link is { RemovedByServer: true }
