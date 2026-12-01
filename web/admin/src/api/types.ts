@@ -427,3 +427,35 @@ export interface UsageRange {
   timeZoneWarning: string | null
   days: UsageDayItem[]
 }
+
+/** The Telegram bot of the Policy Server (server-telegram design D2). The token is write-only: no answer contains it. */
+export interface TelegramState {
+  configured: boolean
+  botUsername: string | null
+  chatBound: boolean
+  /** The first name of the sender who bound the chat: from Telegram, shown as text only. */
+  chatTitle: string | null
+  chatBoundAt: string | null
+  lastErrorCode: string | null
+  lastError: string | null
+  lastErrorAt: string | null
+  lastOkAt: string | null
+  pendingOffer: TelegramOffer | null
+}
+
+/** The bot token that a paired PC offered (design D11). */
+export interface TelegramOffer {
+  deviceId: string
+  deviceName: string
+  botUsername: string
+  offeredAt: string
+  expiresAt: string
+}
+
+/** A Chat Binding Code (design D3): one use, 10 minutes. */
+export interface TelegramBindingCode {
+  code: string
+  command: string
+  deepLink: string | null
+  expiresAt: string
+}

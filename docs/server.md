@@ -312,14 +312,44 @@ The card **Befehle** shows each Server Command with its state: **wartet**, **zug
 
 The card **Nutzung (Tageswerte des PCs)** shows the day summaries that the PC uploads: the minutes, the Bonus Minutes, the categories, the programs, the blocked programs and the requests. The names and paths come from the PC, and the page shows them as text only.
 
-Only on the PC or in Telegram:
+Only on the PC:
 
-- a screen capture (`/capture` in Telegram) and a prompt to the child (`/ask` in Telegram),
+- a screen capture and a prompt to the child (the Telegram commands `/capture` and `/ask` are not available for a PC in Server Mode yet, see section 16),
 - the live view of the sessions,
-- the Telegram bot settings, the Control Time Zone, the TOTP of the local web admin and the data folder (in the Admin app),
-- Bonus Minutes in the Admin app or in Telegram. They add to the Bonus Grants of the server.
+- the Control Time Zone, the TOTP of the local web admin and the data folder (in the Admin app),
+- Bonus Minutes in the Admin app. They add to the Bonus Grants of the server.
 
-The Telegram approval of a schedule change goes to the server as a Device Policy Edit. If the server is not reachable, the bot answers "Der Server ist nicht erreichbar. Die Änderung gilt nicht.", and the schedule does not change. The request stays open, so you can approve it again later.
+### The Telegram bot
+
+In Server Mode one Telegram bot on the server serves all paired PCs. A PC in Server Mode runs no bot of its own and sends no request to Telegram: it sends its notices and the requests of the child to the server, and the server sends them to one private chat, the **Parent Chat**. Each message starts with the name of the PC.
+
+Set up the bot one time:
+
+1. Update the server first, then the PCs. A PC that is older than the server still runs its own bot; see "Telegram 409" in section 15.
+2. In Telegram, send `/newbot` to **@BotFather** and copy the token. Or use the bot that a PC already has: see "Move the bot of a PC" below.
+3. In the web admin of the server, in the card **Telegram-Bot**, paste the token and select **Token speichern**. The server checks the token with Telegram and then shows the name of the bot. The token is saved only: the page never shows it again, and no log line contains it.
+4. Select **Chat verbinden**. The card shows a command `/start <Code>` and the link **In Telegram öffnen**. Open the link on your phone, or send the command to the bot in a private chat, within 10 minutes. The bot answers "Dieser Chat ist jetzt mit dem Parental-Control-Server verbunden.". A code works one time only, and only in a private chat: a group can contain the child.
+5. Select **Testnachricht senden**.
+
+Only the Parent Chat can use the bot. A button tap from another chat gets "Nicht erlaubt.". A new binding replaces the old chat, and the old chat gets "Dieser Chat ist nicht mehr verbunden.".
+
+What the bot does:
+
+- **Notices**: the sign-in and sign-out notices, the administrator sign-in alert, the Break start, the blocked programs and the alerts of the service (for example a full disk). The notification settings of the policy decide which notices a PC sends. A PC that is offline sends its notices later, with the time of the event; a notice that waited 7 days goes away. The server sends at most 60 notices of one PC in one hour.
+- **Requests of the child**: a card with the buttons of the PC bot (for example **+30**, **+15** and **Ablehnen**, or **Nur für diesen Tag erlauben** and **Für jede Woche erlauben**). An approval of minutes is a Bonus Grant; an approval of a schedule change goes into the policy of the PC. The PC gets the answer within seconds, or when it connects again, and shows the child the message in its Language Preset. A decline sends the reason (a preset or your own text) to the child. The child can send a request only while the PC is connected to the server.
+- **Buttons that act on a PC**: **Pause von … beenden** ends only the Break of that notice. **Nicht ich — PC sperren** at an administrator sign-in locks the PC at once. The card then shows the result of the PC, or "Der PC war nicht erreichbar. Es ist nichts passiert." if the PC was offline for 2 minutes.
+- **Commands**: `/status` (from the data of the server: online or the last contact, the revisions, today's minutes and the open requests) and `/break` (the running Breaks). With more than one PC the bot asks for the PC first. `/help` lists the commands.
+
+Nothing that Telegram or the server does changes a limit by itself: without Telegram, the requests stay open and the limits of the PC stay as they are.
+
+#### Move the bot of a PC
+
+A PC that had its own bot before the Pairing can give its token to the server:
+
+1. On the PC, start **Parental Control Admin** as an administrator. In the Telegram section, select **Move bot to server**.
+2. The server takes the offer only if it has no bot yet. If it has one, the Admin app says so, and the PC does not use its local bot while it is connected.
+3. In the web admin of the server, the card **Telegram-Bot** shows "Ein PC bietet seinen Bot an". Select **Übernehmen**. An offer that you do not confirm goes away after 24 hours.
+4. Bind the Parent Chat (step 4 above). The PC deletes its local token after the server took the offer.
 
 In Server Mode, the local web admin of the PC is off. `http://localhost:5050/admin` shows only "Dieser PC wird vom Server <Adresse> verwaltet." and the link **Zur Web-Verwaltung des Servers**. Each admin route and the local login answer 403. The request page of the child and the Session Agent work as before. In the Admin app, the editors of the policy are read-only.
 
@@ -331,6 +361,8 @@ In Server Mode, the local web admin of the PC is off. `http://localhost:5050/adm
 2. In the card **Policy Server**, select **Disconnect from server** and confirm.
 
 The Admin app sends a signed removal to the server, deletes the Device Key and deletes the server link. The PC keeps the last applied policy and continues in Local Mode with the same limits. The local web admin works again with the TOTP secret of the PC.
+
+After the unpair the PC uses its local Telegram bot again, but only if it has a local bot token. If you moved the bot to the server, the PC has no token. Do not give the PC the token of the server: then both programs poll the same bot, and Telegram answers both with the error 409.
 
 ### Remove the PC on the server
 
@@ -417,6 +449,7 @@ Set these variables in the `environment` part of `compose.yaml`.
 | `PCS_TLS_KEY` | none | The PEM key file of `PCS_TLS_CERT`. Not necessary if the certificate file contains the key. |
 | `PCS_TLS_NAMES` | none | More DNS names or IP addresses for the self-signed certificate, comma separated. The certificate always has `localhost`, the loopback addresses and the host name of the container. The server uses the names when it makes or renews the certificate. |
 | `PCS_SPA_DIR` | `/app/admin` | The folder with the build of the web admin. For development only. |
+| `PCS_TELEGRAM_API_BASE` | `https://api.telegram.org` | The address of the Telegram Bot API. For tests with a fake Bot API only. |
 | `TZ` | UTC | The time zone of the log and of the end of a login block. The days of a PC use the Control Time Zone of that PC. |
 
 To apply new `PCS_TLS_NAMES` at once, delete `/data/keys/tls.pem` and restart the container. The server makes a new certificate with the same key, so the pin of the PCs stays valid.
@@ -462,16 +495,25 @@ The last error starts with a kind, for example `connection: …` or `http: The s
 | You are signed out | A session ends after 12 hours and at each restart of the container. Sign in again. |
 | A Server Command shows **abgelaufen** | The PC was not connected within 2 minutes after the send. Send it again when the PC is online. |
 
+### Telegram
+
+| Message in the card **Telegram-Bot** or symptom | Cause and action |
+| :--- | :--- |
+| "Ein anderes Programm fragt diesen Bot ab (Telegram 409) …" | Another program polls the same bot: a PC in Local Mode with the same token, a PC with an older version, or a second server. The server tries again after 1 minute, then less often, up to every 10 minutes, and changes no data. Give the other program another token, update the PC, or select **Move bot to server** on it. |
+| "Telegram lehnt den Bot-Token ab …" | BotFather revoked the token, or it is wrong. The bot stops. Paste a new token. |
+| "Der verbundene Chat hat den Bot blockiert …" | You blocked the bot or deleted the chat. Unblock the bot in Telegram, or bind a chat again with **Chat verbinden**. The notices wait in the meantime. |
+| "Telegram ist nicht erreichbar …" | The server has no connection to Telegram. The notices and the requests wait. |
+| The child sees "keine Internetverbindung" on the request page | The PC had no contact with the server in the last 2 minutes, or the server is older than the PC. Check the status of the PC in the Admin app. |
+
 ### The clock
 
 The PC never uses its own clock for the order of the revisions or for the expiry of a command. It uses the `Date` header of the server plus a monotonic clock that the child cannot change. A child who changes the clock of the PC thus only breaks the connection, and the PC then keeps the last policy. The server clock must be correct: use NTP on the host.
 
 ## 16. Known limits
 
-- Capture, prompt and the live view of the sessions are not in the web admin of the server yet (follow-up `server-live-actions`). Use Telegram.
-- The Telegram bot stays on each PC (follow-up `server-telegram`).
+- Capture, prompt and the live view of the sessions are not in the web admin of the server yet, and the bot answers `/capture` and `/ask` that they are not available for a PC in Server Mode (follow-up `server-live-actions`).
 - The AI category of a new program is not on the server yet (follow-up `server-app-classification`).
 - Each PC has its own limits. There is no time budget for one child across several PCs.
-- A Bonus Grant of the server does not show the bonus message (`msg_bonus_granted`) to the child, as a grant in the local web admin does.
+- A Bonus Grant from the web admin of the server does not show the bonus message (`msg_bonus_granted`) to the child, as a grant in the local web admin does. An approval in the Parent Chat shows it.
 - The server checks a new revision with the default protected folders of Windows. A PC with Windows on another drive, or with Parental Control in another folder, can refuse a revision that the server accepted. The card **PCs** then shows "PC hat die neue Revision noch nicht übernommen".
 - After a restore of an older backup, pair the PCs again (section 13).
