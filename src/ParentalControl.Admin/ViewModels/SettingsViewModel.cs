@@ -240,7 +240,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ServerStatusText = "Der Status des Servers konnte nicht gelesen werden: " + ex.Message;
+            ServerStatusText = "The status of the server could not be read: " + ex.Message;
             return;
         }
         var modeChanged = IsServerMode != (link is not null);
@@ -249,7 +249,7 @@ public partial class SettingsViewModel : ObservableObject
         if (modeChanged)
             RefreshSignInState();
         ServerStatusText = ServerLinkStatus.Describe(link, DateTime.UtcNow, TimeZoneInfo.Local);
-        ManagedText = link is null ? string.Empty : ServerModeTexts.ReadOnlyEditors(link.ServerUrl);
+        ManagedText = link is null ? string.Empty : ServerLinkStatus.ReadOnlyEditors(link.ServerUrl);
         ServerRemovedWarning = ServerLinkStatus.RemovedWarning(link) ?? string.Empty;
         IsRemovedByServer = ServerRemovedWarning.Length > 0;
         if (_actionShowsPairing)
@@ -267,7 +267,7 @@ public partial class SettingsViewModel : ObservableObject
         _actionShowsPairing = pairing;
     }
 
-    /// <summary>Opens the dialog "Mit Server verbinden" (design D7).</summary>
+    /// <summary>Opens the dialog "Connect to server" (design D7).</summary>
     [RelayCommand]
     private void ConnectServer()
     {
@@ -281,7 +281,7 @@ public partial class SettingsViewModel : ObservableObject
             SetServerActionStatus(ServerLinkStatus.Connected(revision), pairing: true);
     }
 
-    /// <summary>"Vom Server trennen" (design D12): the PC goes back to Local Mode with the last applied policy.</summary>
+    /// <summary>"Disconnect from server" (design D12): the PC goes back to Local Mode with the last applied policy.</summary>
     [RelayCommand]
     private async Task DisconnectServerAsync()
     {
@@ -291,29 +291,29 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
         var answer = MessageBox.Show(
-            $"Diesen PC vom Server {link.ServerUrl} trennen?\n\n" +
-            "Der PC behält die zuletzt angewendete Richtlinie und ist danach im lokalen Modus: Sie ändern die Limits wieder hier " +
-            "und in der lokalen Web-Verwaltung. Der Geräteschlüssel wird gelöscht. Für eine neue Verbindung brauchen Sie einen neuen Pairing-Code.",
-            "Vom Server trennen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            $"Disconnect this PC from the server {link.ServerUrl}?\n\n" +
+            "The PC keeps the last applied policy and is then in Local Mode: you change the limits here again " +
+            "and in the local web admin. The Device Key is deleted. A new connection needs a new Pairing Code.",
+            "Disconnect from server", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes)
             return;
 
         IsServerActionRunning = true;
-        SetServerActionStatus("Der PC wird vom Server getrennt ...");
+        SetServerActionStatus("The PC disconnects from the server ...");
         try
         {
             var result = await new ServerPairing().UnpairAsync(CancellationToken.None);
-            var lines = new List<string> { "Getrennt. Der PC ist im lokalen Modus und behält die letzte Richtlinie." };
+            var lines = new List<string> { "Disconnected. The PC is in Local Mode and keeps the last policy." };
             if (!result.ServerConfirmed)
-                lines.Add("Der Server hat das Trennen nicht bestätigt (" + result.ServerError + "). Entfernen Sie das Gerät in der Web-Verwaltung des Servers.");
+                lines.Add("The server did not confirm the disconnect (" + result.ServerError + "). Remove the device in the web admin of the Policy Server.");
             if (result.KeyError is not null)
-                lines.Add("Der Geräteschlüssel konnte nicht gelöscht werden: " + result.KeyError);
-            lines.Add("Die lokale Web-Verwaltung arbeitet innerhalb von 30 Sekunden wieder.");
+                lines.Add("The Device Key could not be deleted: " + result.KeyError);
+            lines.Add("The local web admin works again within 30 seconds.");
             ServerActionStatus = string.Join(Environment.NewLine, lines);
         }
         catch (Exception ex)
         {
-            ServerActionStatus = "Das Trennen ist fehlgeschlagen: " + ex.Message;
+            ServerActionStatus = "The disconnect failed: " + ex.Message;
         }
         finally
         {
@@ -327,7 +327,7 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (ServerMode.Refresh() is not { } link)
             return true;
-        MessageBox.Show(ServerModeTexts.ReadOnlyEditors(link.ServerUrl), "Vom Server verwaltet", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(ServerLinkStatus.ReadOnlyEditors(link.ServerUrl), "Managed by the server", MessageBoxButton.OK, MessageBoxImage.Information);
         RefreshServerStatus();
         return false;
     }
@@ -651,8 +651,8 @@ public partial class SettingsViewModel : ObservableObject
         if (ServerMode.Refresh() is { } link)
         {
             RefreshServerStatus();
-            MessageBox.Show("Gespeichert: Telegram-Bot-Token und Chat-ID.\n\n" + ServerModeTexts.ReadOnlyEditors(link.ServerUrl),
-                "Gespeichert", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("Saved: the Telegram bot token and the chat ID.\n\n" + ServerLinkStatus.ReadOnlyEditors(link.ServerUrl),
+                "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         SettingsRepository.Set(SettingsRepository.KeyTelegramNotifySignIn, TelegramNotifySignIn ? "true" : "false");
@@ -821,7 +821,7 @@ public partial class SettingsViewModel : ObservableObject
 
             if (installConfirm == MessageBoxResult.Yes)
             {
-                var (launched, launchMsg) = UpdateService.LaunchInstaller(installerPath, silent: false);
+                var (launched, launchMsg) = UpdateService.LaunchInstaller(installerPath, silent: false, english: true);
                 if (launched)
                 {
                     System.Windows.Application.Current.Shutdown();

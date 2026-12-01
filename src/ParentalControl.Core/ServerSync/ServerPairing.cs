@@ -16,7 +16,7 @@ namespace ParentalControl.Core.ServerSync;
 /// <param name="Fingerprint">The fingerprint of the SubjectPublicKeyInfo in the format of <see cref="KeyFingerprint"/>.</param>
 public sealed record ServerCertificateInfo(bool TrustedByOs, byte[] SpkiPin, string Fingerprint, string Subject, DateTime NotAfterUtc);
 
-/// <summary>A step of the Pairing or of the unpair failed. The message is a German text for the parent.</summary>
+/// <summary>A step of the Pairing or of the unpair failed. The message is an English text for the parent in the Admin app.</summary>
 public sealed class PairingException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
@@ -119,24 +119,24 @@ public sealed class ServerPairing
         var text = (input ?? string.Empty).Trim();
         if (text.Length == 0)
         {
-            error = "Geben Sie die Adresse des Servers ein.";
+            error = "Enter the address of the server.";
             return false;
         }
         if (!text.Contains("://", StringComparison.Ordinal))
             text = "https://" + text;
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.Host))
         {
-            error = "Die Adresse des Servers ist nicht gültig.";
+            error = "The address of the server is not valid.";
             return false;
         }
         if (uri.Scheme != Uri.UriSchemeHttps)
         {
-            error = "Die Adresse muss mit https:// beginnen. Der Server spricht nur HTTPS.";
+            error = "The address must start with https://. The server accepts HTTPS only.";
             return false;
         }
         if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment) || !string.IsNullOrEmpty(uri.UserInfo))
         {
-            error = "Die Adresse darf keinen Teil nach ? oder # und keinen Benutzernamen enthalten.";
+            error = "The address must not have a part after ? or # or a user name.";
             return false;
         }
         url = uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
@@ -177,15 +177,15 @@ public sealed class ServerPairing
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new PairingException($"Der Server {uri.Authority} antwortet nicht.");
+            throw new PairingException($"The server {uri.Authority} does not answer.");
         }
         catch (Exception ex) when (ex is SocketException or IOException or AuthenticationException)
         {
-            throw new PairingException($"Keine TLS-Verbindung zum Server {uri.Authority}: {ex.Message}", ex);
+            throw new PairingException($"No TLS connection to the server {uri.Authority}: {ex.Message}", ex);
         }
 
         if (certificate is null)
-            throw new PairingException($"Der Server {uri.Authority} hat kein Zertifikat gesendet.");
+            throw new PairingException($"The server {uri.Authority} sent no certificate.");
         using (certificate)
         {
             var spki = certificate.PublicKey.ExportSubjectPublicKeyInfo();
@@ -205,16 +205,16 @@ public sealed class ServerPairing
         if (!TryNormalizeServerUrl(serverUrl, out var url, out var urlError))
             throw new PairingException(urlError!);
         if (!PairingCode.TryNormalize(pairingCode, out var code))
-            throw new PairingException("Der Pairing-Code ist nicht gültig. Er hat 10 Zeichen, zum Beispiel ABCDE-FGHJK.");
+            throw new PairingException(PairingCodeNotValid);
         if (ServerMode.Refresh() is { } existing)
-            throw new PairingException($"Dieser PC ist schon mit dem Server {existing.ServerUrl} verbunden. Trennen Sie ihn zuerst.");
+            throw new PairingException($"This PC is already connected to the server {existing.ServerUrl}. Disconnect it first.");
 
         // The first revision of the server is this policy (spec "The first policy comes from the PC"). A value that the
         // revision check refuses would come back in the first revision and break the Pairing, so check it before the send.
         var policy = PolicyContentReader.Read(Today());
         var valid = PolicyContentValidator.Validate(policy, CategoryRepository.LocalProtectedPrograms());
         if (!valid.IsValid)
-            throw new PairingException("Die Richtlinie dieses PCs hat einen ungültigen Wert. Korrigieren Sie ihn zuerst: " + valid.Error);
+            throw new PairingException("The policy of this PC has a value that is not valid. Correct it first: " + valid.Error);
         var users = policy.Users.Select(u => new DeviceUser(u.Sid, u.DisplayName, u.IsRestricted)).ToList();
 
         // A key of an earlier Pairing that did not end (the PC is in Local Mode, checked above).
@@ -226,7 +226,7 @@ public sealed class ServerPairing
         }
         catch (Exception ex)
         {
-            throw new PairingException("Der Geräteschlüssel konnte nicht erstellt werden. Starten Sie die Admin-App als Administrator: " + ex.Message, ex);
+            throw new PairingException("The Device Key could not be created. Start the Admin app as an administrator: " + ex.Message, ex);
         }
 
         var clock = DeviceRequestClock.CreateDefault();
@@ -244,11 +244,11 @@ public sealed class ServerPairing
             }
             catch (JsonException ex)
             {
-                throw new PairingException("Die Antwort des Servers ist nicht gültig: " + ex.Message + MaybeAcceptedHint, ex);
+                throw new PairingException("The answer of the server is not valid: " + ex.Message + MaybeAcceptedHint, ex);
             }
             if (!DeviceIds.IsValid(response.DeviceId) || !P256Signature.IsValidPublicKey(response.ServerSigningKey)
                 || response.FirstRevision is null)
-                throw new PairingException("Die Antwort des Servers ist nicht gültig (Geräte-ID, Signaturschlüssel oder erste Revision)." + MaybeAcceptedHint);
+                throw new PairingException("The answer of the server is not valid (Device ID, signing key or first revision)." + MaybeAcceptedHint);
             return new PendingPairing(url, tlsPin, response, key, clock, policy);
         }
         catch
@@ -275,7 +275,7 @@ public sealed class ServerPairing
         if (!check.IsValid)
         {
             await CancelAsync(pending, cancellationToken);
-            throw new PairingException($"Die erste Revision des Servers ist nicht gültig ({check.Refusal}): {check.Detail}");
+            throw new PairingException($"The first revision of the server is not valid ({check.Refusal}): {check.Detail}");
         }
 
         // A server error must never change the enforcement at the Pairing: the first revision has the policy that the PC
@@ -284,8 +284,8 @@ public sealed class ServerPairing
         if (PolicyContentComparer.FirstDifference(pending.SentPolicy, revision.Policy) is { } difference)
         {
             await CancelAsync(pending, cancellationToken);
-            throw new PairingException("Die erste Revision des Servers weicht von der Richtlinie dieses PCs ab (" + difference + "). " +
-                                       "Das Pairing wurde abgebrochen. Der PC bleibt im lokalen Modus mit seiner Richtlinie.");
+            throw new PairingException("The first revision of the server differs from the policy of this PC (" + difference + "). " +
+                                       "The Pairing stopped. The PC stays in Local Mode with its policy.");
         }
 
         // The read of the mode, the save of the row and the apply have one cleanup: after a failure no row of this
@@ -294,7 +294,7 @@ public sealed class ServerPairing
         try
         {
             if (ServerMode.Refresh() is not null)
-                throw new PairingException("Dieser PC ist inzwischen mit einem Server verbunden. Das Pairing wurde abgebrochen.");
+                throw new PairingException("Meanwhile this PC was connected to a server. The Pairing stopped.");
 
             var now = DateTime.UtcNow;
             ServerLinkRepository.Save(new ServerLink(pending.ServerUrl, response.DeviceId, response.ServerSigningKey, pending.TlsPin,
@@ -322,7 +322,7 @@ public sealed class ServerPairing
             await CancelAsync(pending, CancellationToken.None);
             if (ex is PairingException)
                 throw;
-            throw new PairingException("Die erste Revision konnte nicht angewendet werden. Der PC bleibt im lokalen Modus: " + ex.Message, ex);
+            throw new PairingException("The first revision could not be applied. The PC stays in Local Mode: " + ex.Message, ex);
         }
 
         pending.Ended = true;
@@ -357,7 +357,7 @@ public sealed class ServerPairing
     }
 
     /// <summary>
-    /// "Vom Server trennen" (design D12): sends the signed <c>DELETE /api/device</c> (best effort), deletes the Device Key
+    /// "Disconnect from server" (design D12): sends the signed <c>DELETE /api/device</c> (best effort), deletes the Device Key
     /// (<c>NCryptDeleteKey</c>) and deletes the <c>server_link</c> row. The policy tables keep the last revision, so the PC
     /// continues in Local Mode with the same limits.
     /// </summary>
@@ -375,7 +375,7 @@ public sealed class ServerPairing
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            serverError = "Der Geräteschlüssel konnte nicht geöffnet werden: " + ex.Message;
+            serverError = "The Device Key could not be opened: " + ex.Message;
         }
 
         string? keyError = null;
@@ -406,11 +406,11 @@ public sealed class ServerPairing
                 answer = await client.SendAsync(HttpMethod.Delete, path, null, CleanupTimeout, cancellationToken);
             return answer.Status is >= 200 and < 300 or 404 or DeviceRoutes.RemovedStatus
                 ? null
-                : $"Der Server antwortet mit dem Status {answer.Status}.";
+                : $"The server answers with the status {answer.Status}.";
         }
         catch (Exception ex) when (ex is HttpRequestException or TimeoutException or ArgumentException)
         {
-            return "Der Server ist nicht erreichbar: " + ex.Message;
+            return "The server is not reachable: " + ex.Message;
         }
     }
 
@@ -439,11 +439,11 @@ public sealed class ServerPairing
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             // The request can have reached the server before the timeout.
-            throw new PairingException("Der Server antwortet nicht." + MaybeAcceptedHint);
+            throw new PairingException("The server does not answer." + MaybeAcceptedHint);
         }
         catch (HttpRequestException ex)
         {
-            throw new PairingException("Der Server ist nicht erreichbar oder sein Zertifikat ist nicht bestätigt: " + ex.Message + MaybeAcceptedHint, ex);
+            throw new PairingException("The server is not reachable, or its certificate is not confirmed: " + ex.Message + MaybeAcceptedHint, ex);
         }
     }
 
@@ -451,15 +451,18 @@ public sealed class ServerPairing
     /// The hint after a failure where the server can have accepted the Pairing (a timeout, a broken connection, a 5xx or
     /// an answer that is not valid): the PC saved nothing, but the server can list the device.
     /// </summary>
+    /// <summary>The text for a Pairing Code that does not have the form of a code. The connect dialog shows it too.</summary>
+    public const string PairingCodeNotValid = "The Pairing Code is not valid. It has 10 characters, for example ABCDE-FGHJK.";
+
     internal const string MaybeAcceptedHint =
-        " Dieser PC hat nichts gespeichert. Falls der Server den PC trotzdem angenommen hat, entfernen Sie ihn in der Web-Verwaltung des Servers.";
+        " This PC saved nothing. If the server accepted the PC all the same, remove it in the web admin of the Policy Server.";
 
     private static string PairStatusText(int status) => status switch
     {
-        400 => "Der Server hat die Anfrage abgelehnt (Status 400).",
-        401 or 403 or 404 or 409 or 410 => "Der Pairing-Code ist falsch, abgelaufen oder schon benutzt. Erzeugen Sie in der Web-Verwaltung des Servers einen neuen Pairing-Code.",
-        429 => "Zu viele Versuche. Warten Sie einige Minuten und versuchen Sie es dann erneut.",
-        _ => $"Der Server antwortet mit dem Status {status}.",
+        400 => "The server refused the request (status 400).",
+        401 or 403 or 404 or 409 or 410 => "The Pairing Code is wrong, expired or already used. Make a new Pairing Code in the web admin of the Policy Server.",
+        429 => "Too many tries. Wait some minutes, then try again.",
+        _ => $"The server answers with the status {status}.",
     };
 
     private void TryDeleteKey()

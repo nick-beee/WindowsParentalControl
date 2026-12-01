@@ -399,7 +399,7 @@ static class ServerPairingChecks
         using (var pending = await pairing.StartAsync(url, server.Code, probe.SpkiPin, CancellationToken.None))
         {
             var changed = await PairingError(() => pairing.ConfirmAsync(pending, CancellationToken.None));
-            Debug.Assert(changed is not null && changed.Message.Contains("weicht") && changed.Message.Contains("daily limit"),
+            Debug.Assert(changed is not null && changed.Message.Contains("differs") && changed.Message.Contains("daily limit"),
                 "5.2: a first revision with another limit should stop the Pairing: " + changed?.Message);
         }
         Debug.Assert(NothingSaved() && server.Deletes.Last() is { Target: "/api/pair/dev-pair-4", Valid: true }
@@ -429,7 +429,7 @@ static class ServerPairingChecks
             CreateHandler = _ => new StatusHandler(HttpStatusCode.InternalServerError),
         };
         var serverError = await PairingError(() => failing.StartAsync("https://pcs.invalid", server.Code, null, CancellationToken.None));
-        Debug.Assert(serverError is not null && serverError.Message.Contains("Web-Verwaltung des Servers") && NothingSaved(),
+        Debug.Assert(serverError is not null && serverError.Message.Contains("web admin of the Policy Server") && NothingSaved(),
             "5.2: a 5xx should name the removal in the server web admin: " + serverError?.Message);
 
         await app.StopAsync();
@@ -742,10 +742,10 @@ static class ServerPairingChecks
         var link = new ServerLink("https://pcs.example", "dev-status", new byte[] { 1, 2, 3 }, null, AppliedRevision: 12,
             AppliedAtUtc: now.AddHours(-3), LastContactUtc: now.AddHours(-2), LastError: "Network: connection refused", RemovedByServer: true);
         var text = ServerLinkStatus.Describe(link, now, TimeZoneInfo.Utc);
-        Debug.Assert(text.Contains("https://pcs.example") && text.Contains("12") && text.Contains("vor 2 Stunden") && text.Contains("connection refused"),
+        Debug.Assert(text.Contains("https://pcs.example") && text.Contains("12") && text.Contains("2 hours ago") && text.Contains("connection refused"),
             "7.2: the status should show the address, the revision, the last contact and the error:\n" + text);
-        Debug.Assert(ServerLinkStatus.RemovedWarning(link) is { } warning && warning.Contains("entfernt"), "7.2: the status should show 'removed by the server'");
-        Debug.Assert(ServerLinkStatus.Describe(null, now, TimeZoneInfo.Utc).Contains("lokal"), "7.2: Local Mode should show the local mode");
+        Debug.Assert(ServerLinkStatus.RemovedWarning(link) is { } warning && warning.Contains("removed"), "7.2: the status should show 'removed by the server'");
+        Debug.Assert(ServerLinkStatus.Describe(null, now, TimeZoneInfo.Utc).Contains("Local Mode"), "7.2: Local Mode should show the local mode");
     }
 
     // ── Helpers ──
