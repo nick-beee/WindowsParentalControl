@@ -1,14 +1,16 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { setUnauthorizedHandler } from '../api/client'
-import type { BreakStatus } from '../api/types'
+import { createApi, setUnauthorizedHandler } from '../api/client'
+import { ApiProvider } from '../api/context'
+import type { BreakStatus, CategoryBreakItem, CategoryBreakUser } from '../api/types'
 import { NoticeProvider } from '../components/notices'
 import { clockTime } from '../format'
 import { t } from '../i18n'
 import { json, mockFetch, type Call } from '../test/fetchMock'
 import { XSS } from '../test/fixtures'
 import { BreaksCard, isValidBreakRule } from './BreaksCard'
+import { isValidCategoryBreakRule } from './CategoryBreaksSection'
 
 const END = '2026-11-26T14:40:00.0000000Z'
 
@@ -190,5 +192,198 @@ describe('clockTime', () => {
   it('reads the 7 digits after the seconds that .NET sends', () => {
     const local = new Date(2026, 10, 26, 14, 40)
     expect(clockTime(local.toISOString().replace(/\.\d{3}Z$/, '.1234567Z'))).toBe('14:40')
+  })
+})
+
+// ── category-breaks, task 7.1 ──
+
+function categoryItem(overrides: Partial<CategoryBreakItem> = {}): CategoryBreakItem {
+  return { category: 'Games', enabled: true, useMinutes: 60, breakMinutes: 15, playMinutes: 12, breakEndsAt: null, ...overrides }
+}
+
+function categoryUser(categories: CategoryBreakItem[], overrides: Partial<CategoryBreakUser> = {}): CategoryBreakUser {
+  return { userId: 7, username: 'Kid', deviceSupported: true, categories, ...overrides }
+}
+
+describe('Category Breaks in the card "Pausen"', () => {
+  const games = t.categoryName('Games')
+
+  it('shows a row per category with the play time and the form values of a category without a rule', async () => {
+    mockFetch({
+      'GET /api/admin/breaks': [item()],
+      'GET /api/admin/category-breaks': [
+        categoryUser([categoryItem(), categoryItem({ category: 'Video', enabled: false, useMinutes: 45, breakMinutes: 10, playMinutes: 0 })]),
+      ],
+    })
+    renderCard()
+    const section = await screen.findByRole('group', { name: t.categoryBreaksTitle })
+    expect(await within(section).findByText(t.categoryBreakPlay(12, 60))).toBeInTheDocument()
+    expect(within(section).getByLabelText(t.categoryBreakOnLabel(games, 'Kid'))).toBeChecked()
+    expect(within(section).getByLabelText(t.categoryBreakOnLabel(t.categoryName('Video'), 'Kid'))).not.toBeChecked()
+    expect(within(section).getByLabelText(t.categoryBreakUseLabel(t.categoryName('Video'), 'Kid'))).toHaveValue(45)
+    expect(within(section).queryByRole('button', { name: t.categoryBreakEndLabel(games, 'Kid') })).toBeNull()
+  })
+
+  it('saves a Games break with the three fields', async () => {
+    // Spec scenario "Parent sets a Games break".
+    const calls = mockFetch({
+      'GET /api/admin/breaks': [item()],
+      'GET /api/admin/category-breaks': [categoryUser([categoryItem({ enabled: false, useMinutes: 45, breakMinutes: 10 })])],
+      'PUT /api/admin/category-breaks/7/Games': categoryItem(),
+    })
+    renderCard()
+    const useField = await screen.findByLabelText(t.categoryBreakUseLabel(games, 'Kid'))
+    await userEvent.clear(useField)
+    await userEvent.type(useField, '60')
+    const breakField = screen.getByLabelText(t.categoryBreakMinutesLabel(games, 'Kid'))
+    await userEvent.clear(breakField)
+    await userEvent.type(breakField, '15')
+    await userEvent.click(screen.getByLabelText(t.categoryBreakOnLabel(games, 'Kid')))
+    await userEvent.click(screen.getByRole('button', { name: t.categoryBreakSave(games, 'Kid') }))
+    expect(last(calls, 'PUT /api/admin/category-breaks/7/Games')?.body).toEqual({ enabled: true, useMinutes: 60, breakMinutes: 15 })
+    expect(await screen.findByText(t.categoryBreakSaved(games, 'Kid'))).toBeInTheDocument()
+  })
+
+  it('sends no request for a value out of range', async () => {
+    const calls = mockFetch({
+      'GET /api/admin/breaks': [item()],
+      'GET /api/admin/category-breaks': [categoryUser([categoryItem()])],
+    })
+    renderCard()
+    const breakField = await screen.findByLabelText(t.categoryBreakMinutesLabel(games, 'Kid'))
+    await userEvent.clear(breakField)
+    await userEvent.type(breakField, '3')
+    await userEvent.click(screen.getByRole('button', { name: t.categoryBreakSave(games, 'Kid') }))
+    expect(await screen.findByText(t.breakRangeError(10, 240, 5, 120))).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  })
+
+  it('ends a running Games break after the confirmation', async () => {
+    // Spec scenario "Parent ends a Games break".
+    let running = true
+    const calls = mockFetch({
+      'GET /api/admin/breaks': [item()],
+      'GET /api/admin/category-breaks': () => json([categoryUser([categoryItem({ playMinutes: 0, breakEndsAt: running ? END : null })])]),
+      'POST /api/admin/category-breaks/7/Games/end': () => {
+        running = false
+        return json({ ended: true })
+      },
+    })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderCard()
+    expect(await screen.findByText(new RegExp(t.categoryBreakRunning(clockTime(END))))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t.categoryBreakEndLabel(games, 'Kid') }))
+    expect(confirm).toHaveBeenCalledWith(t.confirmEndCategoryBreak(games, 'Kid'))
+    expect(last(calls, 'POST /api/admin/category-breaks/7/Games/end')).toBeDefined()
+    expect(await screen.findByText(t.categoryBreakEnded(games, 'Kid'))).toBeInTheDocument()
+  })
+
+  it('says so if the Category Break already ended (409)', async () => {
+    mockFetch({
+      'GET /api/admin/breaks': [item()],
+      'GET /api/admin/category-breaks': [categoryUser([categoryItem({ breakEndsAt: END })])],
+      'POST /api/admin/category-breaks/7/Games/end': () => json({ error: 'Für diese Kategorie läuft keine Pause.' }, 409),
+    })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderCard()
+    await userEvent.click(await screen.findByRole('button', { name: t.categoryBreakEndLabel(games, 'Kid') }))
+    expect(await screen.findByText(t.categoryBreakNotRunning)).toBeInTheDocument()
+  })
+
+  it('on the server: a PC without the feature shows the text and cannot turn a rule on', async () => {
+    // Spec scenario "Older PC selected".
+    const calls = mockFetch({
+      'GET /api/admin/devices/dev-1/breaks': [item()],
+      'GET /api/admin/devices/dev-1/category-breaks': [categoryUser([categoryItem({ enabled: false })], { deviceSupported: false })],
+      'PUT /api/admin/devices/dev-1/category-breaks/7/Games': categoryItem({ enabled: false }),
+    })
+    render(
+      <ApiProvider value={createApi('/api/admin/devices/dev-1')} host="server">
+        <NoticeProvider>
+          <BreaksCard tick={0} />
+        </NoticeProvider>
+      </ApiProvider>,
+    )
+    expect(await screen.findByText(new RegExp(t.categoryBreakUnsupported))).toBeInTheDocument()
+    const box = screen.getByLabelText(t.categoryBreakOnLabel(games, 'Kid'))
+    expect(box).toBeDisabled()
+    expect(box).not.toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: t.categoryBreakSave(games, 'Kid') }))
+    expect(last(calls, 'PUT /api/admin/devices/dev-1/category-breaks/7/Games')?.body).toEqual({ enabled: false, useMinutes: 60, breakMinutes: 15 })
+    expect(screen.queryByRole('button', { name: t.categoryBreakEndLabel(games, 'Kid') })).toBeNull()
+  })
+
+  it('on the server: a rule that is on for a PC without the feature says that a save turns it off', async () => {
+    mockFetch({
+      'GET /api/admin/devices/dev-1/breaks': [item()],
+      'GET /api/admin/devices/dev-1/category-breaks': [categoryUser([categoryItem({ enabled: true })], { deviceSupported: false })],
+    })
+    render(
+      <ApiProvider value={createApi('/api/admin/devices/dev-1')} host="server">
+        <NoticeProvider>
+          <BreaksCard tick={0} />
+        </NoticeProvider>
+      </ApiProvider>,
+    )
+    expect(await screen.findByText(new RegExp(t.categoryBreakLockedOn))).toBeInTheDocument()
+  })
+
+  it('on the server: a 409 of the end shows the text of the server', async () => {
+    mockFetch({
+      'GET /api/admin/devices/dev-1/breaks': [item()],
+      'GET /api/admin/devices/dev-1/category-breaks': [categoryUser([categoryItem()])],
+      'POST /api/admin/devices/dev-1/category-breaks/7/Games/end': () => json({ error: t.categoryBreakUnsupported }, 409),
+    })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(
+      <ApiProvider value={createApi('/api/admin/devices/dev-1')} host="server">
+        <NoticeProvider>
+          <BreaksCard tick={0} />
+        </NoticeProvider>
+      </ApiProvider>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: t.categoryBreakEndLabel(games, 'Kid') }))
+    expect(await screen.findAllByText(t.categoryBreakUnsupported)).not.toHaveLength(0)
+    expect(screen.queryByText(t.categoryBreakNotRunning)).toBeNull()
+  })
+
+  it('on the server: an end button for each rule that is on, which queues the command', async () => {
+    const calls = mockFetch({
+      'GET /api/admin/devices/dev-1/breaks': [item()],
+      'GET /api/admin/devices/dev-1/category-breaks': [categoryUser([categoryItem({ playMinutes: 0 })])],
+      'POST /api/admin/devices/dev-1/category-breaks/7/Games/end': () =>
+        json({ ended: false, queued: true, commandId: 'c1', state: 'waiting' }, 202),
+    })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(
+      <ApiProvider value={createApi('/api/admin/devices/dev-1')} host="server">
+        <NoticeProvider>
+          <BreaksCard tick={0} />
+        </NoticeProvider>
+      </ApiProvider>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: t.categoryBreakEndLabel(games, 'Kid') }))
+    expect(last(calls, 'POST /api/admin/devices/dev-1/category-breaks/7/Games/end')).toBeDefined()
+    expect(await screen.findByText(t.commandQueued(t.commandKind('end_category_break'), 'Kid'))).toBeInTheDocument()
+  })
+
+  it('renders the user name as text, not as HTML', async () => {
+    mockFetch({
+      'GET /api/admin/breaks': [],
+      'GET /api/admin/category-breaks': [categoryUser([categoryItem()], { username: XSS })],
+    })
+    const { container } = renderCard()
+    expect(await screen.findByRole('heading', { name: XSS })).toBeInTheDocument()
+    expect(container.querySelector('img[src="x"]')).toBeNull()
+  })
+})
+
+describe('isValidCategoryBreakRule', () => {
+  it('accepts the limits of the ranges and refuses values outside', () => {
+    expect(isValidCategoryBreakRule(10, 5)).toBe(true)
+    expect(isValidCategoryBreakRule(240, 120)).toBe(true)
+    expect(isValidCategoryBreakRule(9, 5)).toBe(false)
+    expect(isValidCategoryBreakRule(60, 121)).toBe(false)
+    expect(isValidCategoryBreakRule(60.5, 15)).toBe(false)
   })
 })

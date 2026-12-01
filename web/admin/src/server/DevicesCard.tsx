@@ -23,6 +23,7 @@ function DeviceState({ device }: { device: Device }) {
         )}
         {device.revisionBehind && <span className="badge badge-pending">⚠️ {t.revisionBehind}</span>}
         {device.timeZoneWarning && <small className="warn-text">⚠️ {device.timeZoneWarning}</small>}
+        {device.categoryBreaksWarning && <small className="warn-text">⚠️ {device.categoryBreaksWarning}</small>}
         {device.confirmed && !device.revisionBehind && <span className="badge badge-approved">{t.deviceCurrent}</span>}
       </div>
     )

@@ -215,6 +215,37 @@ export interface BreakRuleInput {
   breakMinutes: number
 }
 
+/** The ranges of a Category Break Rule (CategoryBreakRule in the Domain): the same as the Break Rule. */
+export const CATEGORY_BREAK_USE_MINUTES = BREAK_USE_MINUTES
+export const CATEGORY_BREAK_BREAK_MINUTES = BREAK_BREAK_MINUTES
+
+/** The categories that can have a Category Break Rule: each App Category except System. */
+export const CATEGORY_BREAK_CATEGORIES = ['Games', 'Video', 'Social', 'Study', 'Creative', 'Unknown'] as const satisfies readonly Category[]
+
+/**
+ * One category of `GET /api/admin/category-breaks` (category-breaks, design D11). A category without a rule has
+ * `enabled: false` and the form values 45 and 10. On the Policy Server `playMinutes` is 0 and `breakEndsAt` null.
+ */
+export interface CategoryBreakItem {
+  category: Category
+  enabled: boolean
+  /** N: the minutes of Category Play Time before a Category Break. */
+  useMinutes: number
+  /** M: the length of a Category Break in minutes. */
+  breakMinutes: number
+  playMinutes: number
+  /** The end of the running Category Break as an ISO 8601 time in UTC, or null. */
+  breakEndsAt: string | null
+}
+
+/** One user of `GET /api/admin/category-breaks`. `deviceSupported` is false on the server for a PC without the feature. */
+export interface CategoryBreakUser {
+  userId: number
+  username: string
+  deviceSupported: boolean
+  categories: CategoryBreakItem[]
+}
+
 export interface CategoryLimitRow {
   category: Category
   weekdayMinutes: number | null
@@ -338,6 +369,10 @@ export interface Device {
   controlTimeZone: string | null
   /** The German warning of the server if the PC sent no known Control Time Zone, else null. */
   timeZoneWarning: string | null
+  /** The policy features that the PC named in its last poll (ADR 0017), for example `category_breaks`. */
+  policyFeatures: string[]
+  /** The German warning for a PC without `category_breaks` that has a Category Break Rule that is on, else null. */
+  categoryBreaksWarning: string | null
   users: DeviceUser[]
 }
 

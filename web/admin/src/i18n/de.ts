@@ -105,7 +105,9 @@ export const de = {
     'Ein Befehl geht sofort an den PC, wenn er verbunden ist. Er gilt 2 Minuten. Danach verfällt er, und der PC führt ihn nie aus.',
   deviceUsersEmpty: 'Der PC hat keine Benutzer gemeldet.',
   commandKind: (kind: string) =>
-    ({ lock: 'Sperren', sign_out: 'Abmelden', end_break: 'Pause beenden' } as Record<string, string>)[kind] ?? kind,
+    ({ lock: 'Sperren', sign_out: 'Abmelden', end_break: 'Pause beenden', end_category_break: 'Kategorie-Pause beenden' } as Record<string, string>)[
+      kind
+    ] ?? kind,
   commandLockSeconds: (seconds: number) => `Sperren (${seconds} s)`,
   commandUserLabel: (command: string, user: string) => `${command}: ${user}`,
   grantUserLabel: (minutes: number, user: string) => `+${minutes} Min. für ${user}`,
@@ -266,6 +268,29 @@ export const de = {
     `Die Pause von ${user} jetzt beenden? Der PC bleibt gesperrt, bis ${user} ihn entsperrt.`,
   breakEnded: (user: string) => `Die Pause von ${user} ist beendet.`,
   breakNotRunning: 'Es läuft keine Pause mehr.',
+
+  // ── Category Breaks (category-breaks, design D11) ──
+  categoryBreaksTitle: 'Pausen pro Kategorie',
+  categoryBreaksHint: (useMin: number, useMax: number, breakMin: number, breakMax: number) =>
+    `Nach N Minuten Spielzeit einer Kategorie pausiert der PC nur die Programme dieser Kategorie für M Minuten. ` +
+    `Die Programme bleiben offen, andere Programme laufen weiter. N: ${useMin} bis ${useMax} Min., M: ${breakMin} bis ${breakMax} Min.`,
+  categoryBreaksLoadFailed: 'Die Pausen pro Kategorie sind nicht geladen.',
+  categoryBreakUnsupported: 'Dieser PC kennt Kategorie-Pausen noch nicht. Aktualisiere zuerst Parental Control auf diesem PC.',
+  categoryBreakUserTitle: (user: string) => `Pausen pro Kategorie für ${user}`,
+  categoryBreakOnLabel: (category: string, user: string) => `Pause für ${category} von ${user} aktiv`,
+  categoryBreakUseLabel: (category: string, user: string) => `Spielzeit N in Minuten für ${category} von ${user}`,
+  categoryBreakMinutesLabel: (category: string, user: string) => `Pause M in Minuten für ${category} von ${user}`,
+  categoryBreakSave: (category: string, user: string) => `Pause für ${category} von ${user} speichern`,
+  categoryBreakEndLabel: (category: string, user: string) => `Pause für ${category} von ${user} beenden`,
+  categoryBreakRunning: (time: string) => `Pause bis ${time} Uhr`,
+  categoryBreakPlay: (used: number, total: number) => `${used} / ${total} Min. genutzt`,
+  categoryBreakSaved: (category: string, user: string) => `Die Pause für ${category} von ${user} ist gespeichert.`,
+  confirmEndCategoryBreak: (category: string, user: string) =>
+    `Die Pause für ${category} von ${user} jetzt beenden? Die Programme laufen dann weiter.`,
+  categoryBreakEnded: (category: string, user: string) => `Die Pause für ${category} von ${user} ist beendet.`,
+  categoryBreakNotRunning: 'Für diese Kategorie läuft keine Pause mehr.',
+  categoryBreakLockedOn: 'An, aber der PC kennt die Regel nicht. Speichern schaltet sie aus.',
+  colPlayMinutes: 'Spielzeit N (Min.)',
 
   // ── Screen captures ──
   capturesTitle: 'Bildschirm',

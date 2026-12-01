@@ -101,6 +101,14 @@ public class PolicyFeaturesTests
         Assert.DoesNotContain(PolicySettings.RequiresKey, PolicyFeatures.WithGuard(Revision(8).Policy).Settings.Keys);
     }
 
+    [Fact]
+    public void Rule_of_a_removed_user_needs_no_feature()
+    {
+        var policy = PolicyWithRule(enabled: true);
+        policy = policy with { Users = [policy.Users[0] with { Removed = true }, .. policy.Users.Skip(1)] };
+        Assert.Empty(PolicyFeatures.Required(policy));
+    }
+
     /// <summary>The allowlist of PolicySettings at commit e2e1df7, the last main before category-breaks.</summary>
     private static readonly HashSet<string> AllowlistBeforeCategoryBreaks = new(
         [

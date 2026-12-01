@@ -101,6 +101,10 @@ public sealed class FakePc : IDisposable
     public Task<HttpResponseMessage> PollAsync(long after, CancellationToken cancellationToken = default) =>
         Client.SendAsync(Signed(HttpMethod.Get, Domain.PolicySync.DeviceRoutes.PollAfter(after)), cancellationToken);
 
+    /// <summary>A poll with the policy features of a PC of category-breaks (ADR 0017).</summary>
+    public Task<HttpResponseMessage> PollAsync(long after, string features, CancellationToken cancellationToken = default) =>
+        Client.SendAsync(Signed(HttpMethod.Get, Domain.PolicySync.DeviceRoutes.PollAfter(after, features)), cancellationToken);
+
     /// <summary>Waits until the server holds <paramref name="count"/> open polls, so the test can move the fake clock.</summary>
     public static async Task WaitForHoldAsync(ServerFixture server, int count = 1)
     {

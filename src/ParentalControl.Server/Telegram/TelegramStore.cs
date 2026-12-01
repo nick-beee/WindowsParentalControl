@@ -39,6 +39,13 @@ public static class TelegramStore
     public const string TicketAdminVerify = "admin_verify";
     public const string TicketDevicePick = "device_pick";
 
+    /// <summary>
+    /// The end button of a Category Break notice (category-breaks, design D9). ref_id is
+    /// <see cref="DeviceActions.CategoryBreakRef"/>: the category, the start and the end; no value of it goes into the
+    /// callback data.
+    /// </summary>
+    public const string TicketCategoryBreak = "category_break";
+
     public const string StateOpen = "open";
     public const string StateAwaitingReason = "awaiting_reason";
     public const string StateAwaitingCommand = "awaiting_command";

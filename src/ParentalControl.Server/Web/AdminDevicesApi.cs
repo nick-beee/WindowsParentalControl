@@ -62,6 +62,13 @@ public static class AdminDevicesApi
             controlTimeZone = device.ControlTimeZone,
             // design D8: without a known Control Time Zone the server uses UTC for the dates and shows a warning.
             timeZoneWarning = zone.IsFallback ? ServerTexts.TimeZoneMissing : null,
+            // category-breaks (ADR 0017): the policy features of the last valid poll, and the warning of a device without
+            // category_breaks that still has a Category Break Rule that is on (a downgraded PC refuses each revision).
+            policyFeatures = DeviceRepository.PolicyFeaturesOf(db, device.DeviceId),
+            categoryBreaksWarning = !device.IsRemoved && PolicyRepository.HasEnabledCategoryBreakRule(db, device.DeviceId)
+                && !DeviceRepository.HasPolicyFeature(db, device.DeviceId, PolicyFeatures.CategoryBreaks)
+                ? ServerTexts.CategoryBreaksNotKnown
+                : null,
             users = PolicyRepository.Users(db, device.DeviceId).Select(u => new
             {
                 userId = u.Id,

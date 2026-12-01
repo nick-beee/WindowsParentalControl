@@ -51,6 +51,25 @@ public static class ServerTexts
     public const string InvalidRule = "Die Regel ist nicht gültig: ";
     public const string BreakFieldsRequired = "Die Felder enabled (true oder false), useMinutes und breakMinutes (ganze Zahlen) sind nötig.";
     public const string NoRestrictedUser = "Diesen eingeschränkten Benutzer gibt es auf diesem PC nicht.";
+
+    // ── category-breaks (design D10, D11) ──
+
+    /// <summary>The 409 of a Category Break Rule that is on for a device without the feature category_breaks.</summary>
+    public const string CategoryBreaksUnsupported =
+        "Dieser PC kennt Kategorie-Pausen noch nicht. Aktualisiere zuerst Parental Control auf diesem PC.";
+
+    public const string CategoryBreakSystem = "System kann keine Pause haben.";
+
+    /// <summary>The warning of the device list for a device without category_breaks that has a Category Break Rule that is on.</summary>
+    public const string CategoryBreaksNotKnown =
+        "Dieser PC kennt seine Kategorie-Pausen nicht. Er lehnt neue Regeln ab, bis Parental Control auf ihm aktualisiert ist oder die Kategorie-Pausen aus sind.";
+
+    /// <summary>The 400 of the settings route for the guard key policy_requires (ADR 0017).</summary>
+    public const string RequiresKeyRefused = "policy_requires ist keine Einstellung. Der Server setzt diesen Schlüssel selbst.";
+    public const string CategoryBreakUnknownCategory = "Diese Kategorie gibt es nicht.";
+
+    public static string InvalidCategoryBreakRule(int minUse, int maxUse, int minBreak, int maxBreak) =>
+        $"Die Spielzeit muss {minUse} bis {maxUse} Minuten haben, die Pause {minBreak} bis {maxBreak} Minuten.";
     public const string ScheduleSaved = "Der Zeitplan ist gespeichert.";
 
     public static string InvalidBreakRule(int minUse, int maxUse, int minBreak, int maxBreak) =>

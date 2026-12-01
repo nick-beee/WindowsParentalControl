@@ -729,6 +729,98 @@
       }
     },
     {
+      "name": "category breaks: read",
+      "method": "GET",
+      "path": "/category-breaks",
+      "status": 200,
+      "response": [
+        {
+          "userId": 1,
+          "username": "Kid",
+          "deviceSupported": true,
+          "categories": [
+            {
+              "category": "Games",
+              "enabled": false,
+              "useMinutes": 45,
+              "breakMinutes": 10,
+              "playMinutes": 0,
+              "breakEndsAt": "2026-12-01T10:00:00Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "category breaks: set a rule that is off",
+      "method": "PUT",
+      "path": "/category-breaks/{userId}/Video",
+      "body": {
+        "enabled": false,
+        "useMinutes": 50,
+        "breakMinutes": 12
+      },
+      "status": 200,
+      "response": {
+        "category": "Video",
+        "enabled": false,
+        "useMinutes": 50,
+        "breakMinutes": 12,
+        "playMinutes": 0,
+        "breakEndsAt": "2026-12-01T10:00:00Z"
+      },
+      "capture": {
+        "cbUse": "useMinutes",
+        "cbCategory": "category"
+      },
+      "expect": {
+        "cbUse": "50",
+        "cbCategory": "Video"
+      }
+    },
+    {
+      "name": "category breaks: a rule out of range",
+      "method": "PUT",
+      "path": "/category-breaks/{userId}/Games",
+      "body": {
+        "enabled": false,
+        "useMinutes": 60,
+        "breakMinutes": 3
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "category breaks: System",
+      "method": "PUT",
+      "path": "/category-breaks/{userId}/System",
+      "body": {
+        "enabled": false,
+        "useMinutes": 60,
+        "breakMinutes": 15
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "category breaks: an unknown user",
+      "method": "PUT",
+      "path": "/category-breaks/999999/Games",
+      "body": {
+        "enabled": false,
+        "useMinutes": 60,
+        "breakMinutes": 15
+      },
+      "status": 404,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
       "name": "dashboard: one day",
       "method": "GET",
       "path": "/dashboard?user=all&date={today}&range=day",

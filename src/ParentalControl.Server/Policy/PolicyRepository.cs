@@ -140,6 +140,29 @@ public static class PolicyRepository
 
     // ── App Categories (global) ──
 
+    // ── Category Break Rules (category-breaks, design D12) ──
+
+    /// <summary>The Category Break Rules of the user, ordered by the category (also an empty list).</summary>
+    public static List<PolicyCategoryBreakRule> CategoryBreakRules(DbSession db, long userId) => db.Query(
+        "SELECT category, enabled, use_minutes, break_minutes FROM category_break_rules WHERE user_id = $id ORDER BY category",
+        r => new PolicyCategoryBreakRule(r.GetString(0), r.GetInt64(1) != 0, r.GetInt32(2), r.GetInt32(3)), ("$id", userId));
+
+    /// <summary>Stores the rule of one category. The caller checked the category and the range.</summary>
+    public static void SetCategoryBreakRule(DbSession db, long userId, AppCategory category, CategoryBreakRule rule) => db.Execute(
+        """
+        INSERT INTO category_break_rules (user_id, category, enabled, use_minutes, break_minutes) VALUES ($id, $category, $enabled, $use, $break)
+        ON CONFLICT(user_id, category) DO UPDATE SET enabled = $enabled, use_minutes = $use, break_minutes = $break
+        """,
+        ("$id", userId), ("$category", category.ToString()), ("$enabled", rule.Enabled ? 1 : 0), ("$use", rule.UseMinutes),
+        ("$break", rule.BreakMinutes));
+
+    /// <summary>True if a user of the device has a Category Break Rule that is on.</summary>
+    public static bool HasEnabledCategoryBreakRule(DbSession db, string deviceId) => (db.ScalarLong(
+        """
+        SELECT COUNT(*) FROM category_break_rules r JOIN policy_users u ON u.id = r.user_id
+        WHERE u.device_id = $device AND r.enabled = 1 AND u.removed = 0
+        """, ("$device", deviceId)) ?? 0) > 0;
+
     public static bool HasCategories(DbSession db) => (db.ScalarLong("SELECT COUNT(*) FROM app_categories") ?? 0) > 0;
 
     /// <summary>The limit of each App Category. A category without a row has no limit, as on the PC after an apply.</summary>

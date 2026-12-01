@@ -26,7 +26,7 @@ public class WebAdminContractTests
         var list = await AdminSide.GetJsonAsync(admin, "/api/admin/devices");
         var device = list.GetProperty("devices").EnumerateArray().Single();
         AssertKeys(device, "deviceId", "name", "pairedAt", "confirmed", "lastContact", "appliedRevision", "newestRevision", "revisionBehind",
-            "removed", "removedAt", "controlTimeZone", "timeZoneWarning", "users");
+            "removed", "removedAt", "controlTimeZone", "timeZoneWarning", "policyFeatures", "categoryBreaksWarning", "users");
         AssertKeys(device.GetProperty("users").EnumerateArray().First(), "userId", "sid", "username", "isRestricted", "removed");
 
         var code = await admin.PostAsync("/api/admin" + AdminDevicesApi.PairingCodes, null);

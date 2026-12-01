@@ -5,6 +5,7 @@ import { BREAK_BREAK_MINUTES, BREAK_USE_MINUTES, type BreakStatus } from '../api
 import { errorMessage, useNotify } from '../components/notices'
 import { clockTime } from '../format'
 import { t } from '../i18n'
+import { CategoryBreaksSection } from './CategoryBreaksSection'
 
 const RANGES = [BREAK_USE_MINUTES.min, BREAK_USE_MINUTES.max, BREAK_BREAK_MINUTES.min, BREAK_BREAK_MINUTES.max] as const
 
@@ -177,6 +178,7 @@ export function BreaksCard({ tick }: { tick: number }) {
           </table>
         </div>
       )}
+      <CategoryBreaksSection tick={tick} />
     </section>
   )
 }
