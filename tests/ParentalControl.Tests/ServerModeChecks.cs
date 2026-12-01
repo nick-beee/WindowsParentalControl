@@ -304,9 +304,21 @@ static class ServerModeChecks
             "4.7: a rule for System should refuse the revision");
         Debug.Assert(Applied() == revision && CategoryBreakRepository.GetRule(kid.Id, AppCategory.Games) is { UseMinutes: 60 }, "4.7: a refused revision should keep the rules");
 
-        // An empty list removes the rules.
+        // An empty list removes the rules. A running Category Break of a removed rule ends ("rule off") at the next step of
+        // the enforcer, which saw the rule before the apply.
+        var enforcer = new CategoryBreakEnforcer(new SessionTracker(Logger), new BreakEnforcer(Logger), Logger);
+        var cbStart = DateTime.UtcNow.AddMinutes(-2);
+        CategoryBreakRepository.SaveState(kid.Id, AppCategory.Games, new CategoryBreakState(0, cbStart, cbStart, cbStart.AddMinutes(15), true, true, true));
+        enforcer.GetStatus(kid.Id);
+        Debug.Assert(enforcer.IsRunning(kid.Id, AppCategory.Games), "4.7: the enforcer should see the running Category Break");
         sync.Apply(Document(++revision, WithRules([])));
         Debug.Assert(CategoryBreakRepository.GetRules(kid.Id).Count == 0, "4.7: an empty list should remove the rules");
+        enforcer.Tick();
+        Debug.Assert(!enforcer.IsRunning(kid.Id, AppCategory.Games)
+            && !CategoryBreakRepository.GetState(kid.Id, AppCategory.Games).IsBreakRunning(DateTime.UtcNow),
+            "4.7: a rule that an apply removed should end its running Category Break");
+        Debug.Assert(EventRepository.GetEvents(userSid: KidSid).Any(e => e.EventType == EventType.CATEGORY_BREAK_ENDED && e.Details.Contains("rule off")),
+            "4.7: the end should write CATEGORY_BREAK_ENDED with rule off");
 
         // The PC sends its rules in its policy (the Pairing), also as an empty list.
         CategoryBreakRepository.SetRule(kid.Id, AppCategory.Video, new CategoryBreakRule(false, 45, 10));
