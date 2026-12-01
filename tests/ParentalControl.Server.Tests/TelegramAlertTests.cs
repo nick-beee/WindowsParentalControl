@@ -211,6 +211,29 @@ public class TelegramAlertTests
     }
 
     [Fact]
+    public async Task A_blocked_chat_does_not_stop_the_bot()
+    {
+        var (server, admin, pc) = await StartAsync();
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        server.BotApi.ChatBlocked = true;
+        await TelegramSide.PostAlertsAsync(pc, TelegramSide.Alert(ParentAlertKinds.UserSignIn, new ParentAlertPayload(Username: "Kid")));
+
+        await TelegramSide.SendAsync(server);
+
+        Assert.Equal(TelegramErrors.ChatUnreachable, server.Database.Read(TelegramStore.Bot).LastError);
+        Assert.Contains("blockiert", (await TelegramSide.StateAsync(admin)).GetProperty("lastError").GetString());
+        // The poller keeps running, so a new binding works; after the unblock the alert goes and the error clears.
+        Assert.Equal("ok", (await TelegramSide.PollAsync(server)).State);
+        server.BotApi.ChatBlocked = false;
+        server.BotApi.ClearCalls();
+        await TelegramSide.SendAsync(server);
+        Assert.Single(server.BotApi.Sent);
+        Assert.Null(server.Database.Read(TelegramStore.Bot).LastError);
+    }
+
+    [Fact]
     public async Task Two_PCs_name_their_device()
     {
         var (server, admin, pc) = await StartAsync();

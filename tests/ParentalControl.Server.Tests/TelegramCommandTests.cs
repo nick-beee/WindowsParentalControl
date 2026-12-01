@@ -250,9 +250,32 @@ public class TelegramCommandTests
         Assert.Empty(TelegramSide.Edits(server));
         server.Time.Advance(ServerCommandCheck.Lifetime + TimeSpan.FromSeconds(1));
         await TelegramSide.SendAsync(server);
+        Assert.Empty(TelegramSide.Edits(server)); // a late result can still come
+        server.Time.Advance(ParentalControl.Server.Telegram.TelegramSender.ResultGrace);
+        await TelegramSide.SendAsync(server);
 
         Assert.Contains("Der PC war nicht erreichbar. Es ist nichts passiert.", TelegramSide.Edits(server).Single());
         Assert.Equal(CommandService.StateExpired, server.Database.Read(db => db.Scalar("SELECT state FROM commands")));
+    }
+
+    [Fact]
+    public async Task A_late_result_after_the_expiry_still_shows()
+    {
+        var (server, admin, pc) = await StartAsync();
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        var alert = await SendAlertAsync(server, pc, TelegramSide.Alert(ParentAlertKinds.AdminSignIn,
+            new ParentAlertPayload(Username: "Papa", Sid: FakePc.ParentSid, SessionId: 3)));
+        await TelegramSide.TapAsync(server, alert, "Nicht ich");
+        var command = Assert.Single(await CommandsAsync(server, pc));
+
+        server.Time.Advance(ServerCommandCheck.Lifetime + TimeSpan.FromSeconds(10));
+        await TelegramSide.SendAsync(server);
+        await pc.PostAsync(DeviceRoutes.CommandResult(command.CommandId), new ServerCommandResult(ServerCommandResult.Done));
+        await TelegramSide.SendAsync(server);
+
+        Assert.Contains("🔒 Der PC ist gesperrt", TelegramSide.Edits(server).Single());
     }
 
     [Fact]

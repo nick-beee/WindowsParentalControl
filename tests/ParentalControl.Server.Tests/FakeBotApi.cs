@@ -41,6 +41,9 @@ public sealed class FakeBotApi : HttpMessageHandler
     /// <summary>If true, each call throws an exception whose message names the URL with the token (a network error).</summary>
     public bool NetworkDown { get; set; }
 
+    /// <summary>If true, sendMessage answers 403 (the chat blocked the bot).</summary>
+    public bool ChatBlocked { get; set; }
+
     /// <summary>If true, sendMessage and editMessageText refuse each text with a parse mode (400).</summary>
     public bool RefuseHtml { get; set; }
 
@@ -131,6 +134,8 @@ public sealed class FakeBotApi : HttpMessageHandler
                     _updates.RemoveAll(u => u["update_id"]!.GetValue<long>() < offset);
                     return Ok(new JsonArray(_updates.Select(u => (JsonNode)u.DeepClone()).ToArray()));
                 }
+            case "sendMessage" when ChatBlocked:
+                return Json(HttpStatusCode.Forbidden, new JsonObject { ["ok"] = false, ["error_code"] = 403, ["description"] = "Forbidden: bot was blocked by the user" });
             case "sendMessage" or "editMessageText":
                 if (RefuseHtml && body["parse_mode"] is not null)
                     return Json(HttpStatusCode.BadRequest, new JsonObject { ["ok"] = false, ["error_code"] = 400, ["description"] = "Bad Request: can't parse entities" });

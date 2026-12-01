@@ -85,6 +85,7 @@ public static class ServerTelegramTexts
         TelegramErrors.Unauthorized => "Telegram lehnt den Bot-Token ab. Erzeuge bei BotFather einen neuen Token und trage ihn hier ein.",
         TelegramErrors.Network => "Telegram ist nicht erreichbar. Der Server versucht es weiter.",
         TelegramErrors.Busy => "Telegram ist gerade überlastet. Der Server versucht es weiter.",
+        TelegramErrors.ChatUnreachable => "Der verbundene Chat hat den Bot blockiert oder gibt es nicht mehr. Entsperre den Bot in Telegram oder verbinde einen Chat neu.",
         _ => "Unbekannter Fehler von Telegram.",
     };
 

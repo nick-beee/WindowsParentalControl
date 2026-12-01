@@ -18,6 +18,9 @@ public sealed class TelegramSender(ServerDatabase database, TelegramBot bot, Tim
 {
     public const int Batch = 20;
 
+    /// <summary>The wait after the expiry of a command for a late result, before its card says that nothing happened.</summary>
+    public static readonly TimeSpan ResultGrace = TimeSpan.FromSeconds(60);
+
     public const string SelfButton = "✅ Das bin ich";
     public const string LockButton = "🔒 Nicht ich — PC sperren";
 
@@ -143,6 +146,7 @@ public sealed class TelegramSender(ServerDatabase database, TelegramBot bot, Tim
         {
             case TelegramFailure.None:
                 done();
+                database.Write(db => TelegramStore.ClearError(db, TelegramErrors.ChatUnreachable));
                 return true;
             case TelegramFailure.BadRequest:
                 logger.LogWarning("Telegram refused a message also as plain text: {Description}", result.Description);
@@ -150,6 +154,11 @@ public sealed class TelegramSender(ServerDatabase database, TelegramBot bot, Tim
                 return true;
             case TelegramFailure.Unauthorized:
                 database.Write(db => TelegramStore.RecordError(db, TelegramErrors.Unauthorized, time.GetUtcNow(), null));
+                failed();
+                return false;
+            case TelegramFailure.ChatUnreachable:
+                // The token is valid: the poller keeps running, so the parent can unblock the bot or bind a chat again.
+                database.Write(db => TelegramStore.RecordError(db, TelegramErrors.ChatUnreachable, time.GetUtcNow(), null));
                 failed();
                 return false;
             default:
@@ -175,6 +184,10 @@ public sealed class TelegramSender(ServerDatabase database, TelegramBot bot, Tim
                     continue;
                 }
                 if (command.State is CommandService.StateWaiting or CommandService.StateDelivered)
+                    continue;
+                // A command that expired without a result can still have run just before its expiry; its result can come
+                // late. The card waits a little before it says that nothing happened.
+                if (command.State == CommandService.StateExpired && command.Result is null && now < command.NotAfterUtc + ResultGrace)
                     continue;
                 var line = ResultLine(db, ticket, command, now);
                 TelegramStore.SetTicketState(db, ticket.TicketId, TelegramStore.StateDone, command.Result ?? command.State);

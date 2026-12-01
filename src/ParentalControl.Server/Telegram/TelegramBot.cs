@@ -99,6 +99,9 @@ public sealed class TelegramBot(
         var context = new UpdateContext(time.GetUtcNow());
         database.Write(db =>
         {
+            // A token that changed during the poll: the update belongs to the old bot; its offset is not of the new one.
+            if (!string.Equals(TelegramStore.Bot(db).Token, token, StringComparison.Ordinal))
+                return;
             // The offset commits even if the handler fails, so one bad update never repeats (design D4).
             TelegramStore.SetOffset(db, updateId);
             db.Execute("SAVEPOINT pcs_update");

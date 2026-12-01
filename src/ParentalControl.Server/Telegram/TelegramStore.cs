@@ -99,6 +99,10 @@ public static class TelegramStore
         "UPDATE telegram_bot SET last_ok_at_utc = $now, last_error = NULL, last_error_at_utc = NULL, retry_after_utc = NULL WHERE id = 1",
         ("$now", DbSession.Time(nowUtc)));
 
+    /// <summary>Clears the last error only if it is <paramref name="code"/>.</summary>
+    public static void ClearError(DbSession db, string code) => db.Execute(
+        "UPDATE telegram_bot SET last_error = NULL, last_error_at_utc = NULL WHERE id = 1 AND last_error = $code", ("$code", code));
+
     /// <param name="error">A code of <see cref="TelegramErrors"/>, never a text with the token.</param>
     public static void RecordError(DbSession db, string error, DateTimeOffset nowUtc, DateTimeOffset? retryAfterUtc) => db.Execute(
         "UPDATE telegram_bot SET last_error = $error, last_error_at_utc = $now, retry_after_utc = $retry WHERE id = 1",
@@ -221,4 +225,7 @@ public static class TelegramErrors
     public const string Unauthorized = "unauthorized";
     public const string Network = "network";
     public const string Busy = "busy";
+
+    /// <summary>The Parent Chat blocked the bot (403). The poller keeps running, so a new binding works.</summary>
+    public const string ChatUnreachable = "chat_unreachable";
 }

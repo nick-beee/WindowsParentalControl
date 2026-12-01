@@ -53,8 +53,11 @@ public enum TelegramFailure
     /// <summary>Telegram refused the request (400), for example an HTML parse error.</summary>
     BadRequest,
 
-    /// <summary>The token is not valid (401) or the bot is blocked (403).</summary>
+    /// <summary>The token is not valid (401, or 404 for a token that Telegram does not know).</summary>
     Unauthorized,
+
+    /// <summary>The chat blocked the bot or does not exist any more (403). The token is still valid.</summary>
+    ChatUnreachable,
 
     /// <summary>Another <c>getUpdates</c> or a webhook uses the token (409).</summary>
     Conflict,
@@ -173,7 +176,8 @@ public sealed class TelegramApi
             var failure = response.StatusCode switch
             {
                 HttpStatusCode.BadRequest => TelegramFailure.BadRequest,
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound => TelegramFailure.Unauthorized,
+                HttpStatusCode.Unauthorized or HttpStatusCode.NotFound => TelegramFailure.Unauthorized,
+                HttpStatusCode.Forbidden => TelegramFailure.ChatUnreachable,
                 HttpStatusCode.Conflict => TelegramFailure.Conflict,
                 _ => TelegramFailure.Busy,
             };
