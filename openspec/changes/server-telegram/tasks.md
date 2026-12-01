@@ -44,7 +44,7 @@
 ## 7. Server: web admin and bot offer
 
 - [x] 7.1 Add `POST /api/device/telegram-offer` and the admin routes to confirm or reject an offer (D11). Verify with server tests: an offer while the server has a bot or an open offer is refused, the token is not used before the confirmation, and the offer goes after 24 hours.
-- [ ] 7.2 Add the German Telegram card to the web admin on the server host (`web/admin`, texts in `src/i18n/de.ts`): token field (write-only), bot name, status and last error, binding code with the deep link, bound chat, unbind, test message, and the open offer. Hide the card on the PC host. Verify with `npm run lint`, `npm run typecheck` and Vitest tests in `web/admin`, also that no raw HTML is set.
+- [x] 7.2 Add the German Telegram card to the web admin on the server host (`web/admin`, texts in `src/i18n/de.ts`): token field (write-only), bot name, status and last error, binding code with the deep link, bound chat, unbind, test message, and the open offer. Hide the card on the PC host. Verify with `npm run lint`, `npm run typecheck` and Vitest tests in `web/admin`, also that no raw HTML is set.
 - [x] 7.3 Set `telegramConfigured` of the dashboard parity to true when the server has a token and a Parent Chat. Verify with a server test.
 
 ## 8. PC: no bot in Server Mode, alerts through the server
@@ -83,9 +83,9 @@
 ## 12. Documentation and release
 
 - [ ] 12.1 Update `docs/server.md` (Telegram setup, the binding, the move of the bot, `PCS_TELEGRAM_API_BASE`, the 409) and verify that the steps work as written in the VM run of group 8.
-- [ ] 12.2 Update `GLOSSARY.md` (Server Mode: Telegram is not local; Device Policy Edit: removed; Server Command: `security_lock`; Bonus Grant: the message after a Request Decision) and `CONTEXT.md` if it names the PC bot in Server Mode. Verify that each term of the specs of this change is defined.
+- [x] 12.2 Update `GLOSSARY.md` (Server Mode: Telegram is not local; Device Policy Edit: removed; Server Command: `security_lock`; Bonus Grant: the message after a Request Decision) and `CONTEXT.md` if it names the PC bot in Server Mode. Verify that each term of the specs of this change is defined.
 - [ ] 12.3 Set ADR 0016 to Accepted with the PRs and the VM run, update ADR 0015 "Known limits" (the bonus message after a Telegram approval), and update `docs/ROADMAP.md` stage 4 item 3.
-- [ ] 12.4 Write the release notes of the server image and of the PC release: update the server first; move the bot; `/capture` and `/ask` are not available in Server Mode; the 409 of an older PC on the same token.
+- [x] 12.4 Write the release notes of the server image and of the PC release: update the server first; move the bot; `/capture` and `/ask` are not available in Server Mode; the 409 of an older PC on the same token.
 - [ ] 12.5 Write the VM run record in `docs/test-runs/` with the results of the manual checks.
 
 ## Workflow follow-up

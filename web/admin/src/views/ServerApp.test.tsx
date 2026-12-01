@@ -96,7 +96,8 @@ describe('ServerApp (Policy Server host)', () => {
     const paths = calls.map((c) => c.path)
     expect(paths.some((p) => /captures|capture\/|update|prompt|resolve-request/.test(p))).toBe(false)
     // Each policy call goes below the path of the device.
-    const policy = paths.filter((p) => p.startsWith('/api/admin/') && p !== '/api/admin/devices')
+    // The Telegram card of the server (server-telegram) has its own route for all devices.
+    const policy = paths.filter((p) => p.startsWith('/api/admin/') && p !== '/api/admin/devices' && p !== '/api/admin/telegram')
     expect(policy.length).toBeGreaterThan(0)
     expect(policy.every((p) => p.startsWith(`${DEV}/`))).toBe(true)
     // The Break state of the server has no live Continuous Use.

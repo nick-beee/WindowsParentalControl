@@ -117,6 +117,7 @@ describe('App on the server host', () => {
     await userEvent.click(screen.getByRole('button', { name: new RegExp(t.logout) }))
 
     expect(onSignedOut).toHaveBeenCalledOnce()
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /api/admin/devices', 'POST /api/admin/logout'])
+    // The Telegram card (server-telegram) reads its state; the order of the two reads is not fixed.
+    expect(calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual(['GET /api/admin/devices', 'GET /api/admin/telegram', 'POST /api/admin/logout'])
   })
 })

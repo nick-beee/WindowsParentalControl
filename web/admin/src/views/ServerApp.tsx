@@ -9,6 +9,7 @@ import { DevicesCard } from '../server/DevicesCard'
 import { deviceLabel } from '../server/deviceLabel'
 import { DeviceView } from '../server/DeviceView'
 import { PairingDialog } from '../server/PairingDialog'
+import { TelegramCard } from '../server/TelegramCard'
 
 /** The device list reloads every 30 seconds (the last contact and the revisions). */
 export const DEVICE_LIST_REFRESH_MS = 30_000
@@ -107,6 +108,7 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
 
       <main>
         <DevicesCard devices={devices} loadError={loadError} selectedId={selectedId} onSelect={setChosenId} onRemove={(d) => void remove(d)} />
+        <TelegramCard />
         {active.length > 0 && (
           <div className="card section row">
             <label className="field" htmlFor="device-picker">

@@ -1,6 +1,6 @@
 // The routes of the Policy Server that the PC does not have (central-policy-server design D7, D14, D16, D18).
 import { query, request } from './client'
-import type { CommandSend, Device, PairingCodeInfo, ServerCommand, UsageRange } from './types'
+import type { CommandSend, Device, PairingCodeInfo, ServerCommand, TelegramBindingCode, TelegramState, UsageRange } from './types'
 
 const DEVICES = '/api/admin/devices'
 
@@ -28,4 +28,18 @@ export const serverApi = {
     request<ServerCommand>('POST', devicePath(deviceId, '/commands'), command),
   getUsage: (deviceId: string, from: string, to: string) =>
     request<UsageRange>('GET', `${devicePath(deviceId, '/usage')}?${query({ from, to })}`),
+}
+
+const TELEGRAM = '/api/admin/telegram'
+
+/** The Telegram card (server-telegram design D2, D3, D11). No route returns the bot token. */
+export const telegramApi = {
+  get: () => request<TelegramState>('GET', TELEGRAM),
+  setToken: (token: string) => request<TelegramState>('PUT', `${TELEGRAM}/token`, { token }),
+  removeToken: () => request<TelegramState>('DELETE', `${TELEGRAM}/token`),
+  createBindingCode: () => request<TelegramBindingCode>('POST', `${TELEGRAM}/binding-code`),
+  unbindChat: () => request<TelegramState>('DELETE', `${TELEGRAM}/chat`),
+  sendTest: () => request<{ sent: boolean }>('POST', `${TELEGRAM}/test`),
+  acceptOffer: () => request<TelegramState>('POST', `${TELEGRAM}/offer/accept`),
+  rejectOffer: () => request<TelegramState>('POST', `${TELEGRAM}/offer/reject`),
 }
