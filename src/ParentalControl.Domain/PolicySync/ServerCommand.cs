@@ -18,12 +18,19 @@ public sealed record ServerCommandDocument(
     [property: JsonPropertyName("parameters")] ServerCommandParameters? Parameters,
     [property: JsonPropertyName("notAfter")] DateTimeOffset NotAfter);
 
-/// <summary>The parameters of a Server Command. Only <c>lock</c> has parameters.</summary>
-/// <param name="LockSeconds">The countdown of a lock, 5 to 60 seconds.</param>
-/// <param name="Message">The optional message of a lock. Null or empty gives the default text on the PC.</param>
+/// <summary>The parameters of a Server Command.</summary>
+/// <param name="LockSeconds">The countdown of a <c>lock</c>, 5 to 60 seconds.</param>
+/// <param name="Message">The optional message of a <c>lock</c>. Null or empty gives the default text on the PC.</param>
+/// <param name="SessionId">The Windows session of a <c>security_lock</c> (server-telegram, design D9). Required for it.</param>
+/// <param name="BreakStartedUtc">
+/// The start of the Break that an <c>end_break</c> ends (server-telegram, design D9). Optional: without it the PC ends
+/// the running Break, as for the web admin; with it the PC ends only a Break with this start (to the second).
+/// </param>
 public sealed record ServerCommandParameters(
     [property: JsonPropertyName("lockSeconds")] int? LockSeconds = null,
-    [property: JsonPropertyName("message")] string? Message = null);
+    [property: JsonPropertyName("message")] string? Message = null,
+    [property: JsonPropertyName("sessionId")] int? SessionId = null,
+    [property: JsonPropertyName("breakStartedUtc")] DateTimeOffset? BreakStartedUtc = null);
 
 public enum ServerCommandKind
 {
@@ -35,13 +42,21 @@ public enum ServerCommandKind
 
     /// <summary>End the running Break of the user, as the local end of a Break.</summary>
     EndBreak,
+
+    /// <summary>
+    /// Lock one session and the console session at once, with no countdown, as the lock button of the administrator
+    /// sign-in alert (server-telegram, design D9). The target is the session id, not a user of the policy.
+    /// </summary>
+    SecurityLock,
 }
 
 /// <summary>A Server Command that passed <see cref="ServerCommandCheck.Check"/>.</summary>
 /// <param name="LockSeconds">The countdown for <see cref="ServerCommandKind.Lock"/>; null for the other kinds.</param>
 /// <param name="Message">The message for <see cref="ServerCommandKind.Lock"/>; null for the other kinds.</param>
+/// <param name="SessionId">The session for <see cref="ServerCommandKind.SecurityLock"/>; null for the other kinds.</param>
+/// <param name="BreakStartedUtc">The start of the Break for <see cref="ServerCommandKind.EndBreak"/>, or null for any Break.</param>
 public sealed record ServerCommand(string CommandId, ServerCommandKind Kind, string Sid, int? LockSeconds, string? Message,
-    DateTimeOffset NotAfter);
+    DateTimeOffset NotAfter, int? SessionId = null, DateTimeOffset? BreakStartedUtc = null);
 
 /// <summary>The reason why the PC refuses a Server Command.</summary>
 public enum ServerCommandRefusal
@@ -57,10 +72,12 @@ public enum ServerCommandRefusal
     /// <summary>The command names the Device ID of another PC.</summary>
     OtherDevice,
 
-    /// <summary>The kind is not <c>lock</c>, <c>sign_out</c> or <c>end_break</c>.</summary>
+    /// <summary>The kind is not <c>lock</c>, <c>sign_out</c>, <c>end_break</c> or <c>security_lock</c>.</summary>
     UnknownKind,
 
-    /// <summary>A <c>lock</c> has no countdown, or the countdown is outside 5 to 60 seconds.</summary>
+    /// <summary>
+    /// A <c>lock</c> has no countdown or a countdown outside 5 to 60 seconds, or a <c>security_lock</c> has no session.
+    /// </summary>
     BadParameters,
 
     /// <summary>The PC has no server time yet (no valid server answer since the start).</summary>
@@ -108,6 +125,7 @@ public static class ServerCommandCheck
     public const string KindLock = "lock";
     public const string KindSignOut = "sign_out";
     public const string KindEndBreak = "end_break";
+    public const string KindSecurityLock = "security_lock";
 
     public const int MinLockSeconds = 5;
     public const int MaxLockSeconds = 60;
@@ -133,6 +151,7 @@ public static class ServerCommandCheck
         ServerCommandKind.Lock => KindLock,
         ServerCommandKind.SignOut => KindSignOut,
         ServerCommandKind.EndBreak => KindEndBreak,
+        ServerCommandKind.SecurityLock => KindSecurityLock,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -176,6 +195,7 @@ public static class ServerCommandCheck
             case KindLock: kind = ServerCommandKind.Lock; break;
             case KindSignOut: kind = ServerCommandKind.SignOut; break;
             case KindEndBreak: kind = ServerCommandKind.EndBreak; break;
+            case KindSecurityLock: kind = ServerCommandKind.SecurityLock; break;
             default:
                 return ServerCommandCheckResult.Refused(ServerCommandRefusal.UnknownKind, $"The kind '{command.Kind}' is not known.");
         }
@@ -191,6 +211,15 @@ public static class ServerCommandCheck
             message = command.Parameters?.Message;
         }
 
+        int? sessionId = null;
+        if (kind == ServerCommandKind.SecurityLock)
+        {
+            sessionId = command.Parameters?.SessionId;
+            if (sessionId is not (>= 1))
+                return ServerCommandCheckResult.Refused(ServerCommandRefusal.BadParameters, "A security lock needs a session id of 1 or more.");
+        }
+        var breakStartedUtc = kind == ServerCommandKind.EndBreak ? command.Parameters?.BreakStartedUtc : null;
+
         if (serverNow is not { } now)
             return ServerCommandCheckResult.Refused(ServerCommandRefusal.NoServerTime, "The PC has no server time yet.");
         if (now > command.NotAfter)
@@ -200,7 +229,7 @@ public static class ServerCommandCheck
             return ServerCommandCheckResult.Refused(ServerCommandRefusal.ExpiryTooFar,
                 $"The expiry {command.NotAfter:O} is too far after the server time {now:O}.");
 
-        var valid = new ServerCommand(command.CommandId, kind, command.Sid, lockSeconds, message, command.NotAfter);
+        var valid = new ServerCommand(command.CommandId, kind, command.Sid, lockSeconds, message, command.NotAfter, sessionId, breakStartedUtc);
         if (!log.TryRecord(valid))
             return ServerCommandCheckResult.Refused(ServerCommandRefusal.AlreadySeen, "The PC got this command before.");
 

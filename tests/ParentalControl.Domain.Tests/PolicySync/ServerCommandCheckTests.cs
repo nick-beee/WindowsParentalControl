@@ -199,18 +199,4 @@ public class ServerCommandCheckTests
         Assert.Equal(22, id.Length);
         Assert.NotEqual(id, ServerCommandCheck.NewCommandId());
     }
-
-    /// <summary>A command log in memory.</summary>
-    private sealed class MemoryCommandLog : IServerCommandLog
-    {
-        public List<string> Ids { get; } = [];
-
-        public bool TryRecord(ServerCommand command)
-        {
-            if (Ids.Contains(command.CommandId))
-                return false;
-            Ids.Add(command.CommandId);
-            return true;
-        }
-    }
 }
