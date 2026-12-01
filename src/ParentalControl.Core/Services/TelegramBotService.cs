@@ -12,10 +12,33 @@ namespace ParentalControl.Core.Services;
 
 public sealed class TelegramBotService
 {
-    private static readonly HttpClient HttpClient = new()
+    // server-telegram, design D1: each Bot API call of the PC goes through the gate, which sends nothing in Server Mode.
+    private static readonly HttpClient HttpClient = new(new ParentalControl.Core.ServerSync.TelegramServerModeGate(new HttpClientHandler()))
     {
         Timeout = TimeSpan.FromSeconds(30)
     };
+
+    /// <summary>
+    /// In Server Mode the PC sends each alert for the parent to the Policy Server (server-telegram, design D6): a typed
+    /// alert waits in the database queue until the sync worker sends it. The caller applied the notification settings.
+    /// Returns true: the alert waits for the server.
+    /// </summary>
+    private bool RouteToServer(string kind, ParentalControl.Domain.PolicySync.ParentAlertPayload payload, DateTime eventTimeLocal)
+    {
+        try
+        {
+            ParentalControl.Core.ServerSync.ServerAlertQueue.Enqueue(kind, payload, eventTimeLocal);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Could not queue the {Kind} alert for the Policy Server", kind);
+        }
+        return true;
+    }
+
+    private static bool InServerMode => ServerMode.IsServerMode;
+
+    private static string Hm(TimeOnly? time) => time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
     private readonly Serilog.ILogger _logger;
     private long _lastUpdateId = 0;
@@ -40,6 +63,9 @@ public sealed class TelegramBotService
 
     public static async Task<bool> CheckConnectivityAsync()
     {
+        // Server Mode: no request to Telegram. The request page asks ServerContact instead.
+        if (InServerMode) return false;
+
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
@@ -54,6 +80,9 @@ public sealed class TelegramBotService
 
     public async Task<bool> SendGraceRequestAlertAsync(GraceRequest request, string username)
     {
+        // Server Mode: the request page sends the request to the server (server-telegram, design D7).
+        if (InServerMode) return false;
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
 
@@ -69,16 +98,12 @@ public sealed class TelegramBotService
         if (string.Equals(request.RequestType, "schedule_change", StringComparison.OrdinalIgnoreCase))
         {
             var targetDate = request.TargetDate ?? request.Date;
-            var dayName = GermanDay(targetDate.DayOfWeek);
             var startStr = request.RequestedStart.HasValue ? request.RequestedStart.Value.ToString("HH:mm") : "08:00";
             var endStr = request.RequestedEnd.HasValue ? request.RequestedEnd.Value.ToString("HH:mm") : "21:00";
 
-            text = $"📅 *Anfrage: Zeitplan ändern*\n"
-                 + $"*Benutzer:* `{username}`\n"
-                 + $"*Datum:* `{targetDate:dd.MM.yyyy}` ({dayName})\n"
-                 + $"*Bildschirmzeit und Computerzeit:* {request.RequestedMinutes} Min. ({startStr} – {endStr} Uhr)\n"
-                 + $"*Grund:* _{EscapeMarkdown(request.Reason)}_\n"
-                 + $"*Gesendet:* {request.CreatedAt:HH:mm:ss}";
+            // The template of the Domain (server-telegram task 1.4): the server sends the same words in HTML.
+            text = ParentTelegramTexts.GraceRequestScheduleChange(username, targetDate, request.RequestedMinutes, startStr, endStr,
+                request.Reason, request.CreatedAt);
 
             inlineKeyboard = new
             {
@@ -92,22 +117,12 @@ public sealed class TelegramBotService
         }
         else
         {
-            text = $"🎮 *Anfrage: mehr Bildschirmzeit*\n"
-                 + $"*Benutzer:* `{username}`\n"
-                 + $"*Gewünscht:* {request.RequestedMinutes} Minuten\n"
-                 + $"*Grund:* _{EscapeMarkdown(request.Reason)}_\n"
-                 + $"*Gesendet:* {request.CreatedAt:HH:mm:ss}";
+            text = ParentTelegramTexts.GraceRequestExtension(username, request.RequestedMinutes, request.Reason, request.CreatedAt);
 
-            var approveMinutes = new SortedSet<int>(Comparer<int>.Create((a, b) => b.CompareTo(a)));
-            approveMinutes.Add(request.RequestedMinutes);
-            if (request.RequestedMinutes > 60) approveMinutes.Add(60);
-            if (request.RequestedMinutes > 30) approveMinutes.Add(30);
-            if (request.RequestedMinutes > 15) approveMinutes.Add(15);
-
-            var allButtons = approveMinutes
-                .Select(m => (object)new { text = $"✅ +{m} Min. erlauben", callback_data = $"approve:{request.Id}:{m}" })
+            var allButtons = ParentTelegramTexts.ApproveMinuteOptions(request.RequestedMinutes)
+                .Select(m => (object)new { text = ParentTelegramTexts.ApproveMinutesButton(m), callback_data = $"approve:{request.Id}:{m}" })
                 .ToList();
-            allButtons.Add(new { text = "❌ Ablehnen", callback_data = $"dec_menu:{request.Id}:0" });
+            allButtons.Add(new { text = ParentTelegramTexts.DeclineButton, callback_data = $"dec_menu:{request.Id}:0" });
 
             object[][] buttonRows;
             if (allButtons.Count <= 3)
@@ -155,6 +170,14 @@ public sealed class TelegramBotService
     {
         while (!stoppingToken.IsCancellationRequested)
         {
+            // server-telegram, design D1: no getUpdates in Server Mode, at once and with no condition. The worker reads
+            // the mode at each loop, so a Pairing stops the poll and an unpair starts it again (with a local token).
+            if (InServerMode)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+                continue;
+            }
+
             var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
             var configuredChatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
 
@@ -386,21 +409,13 @@ public sealed class TelegramBotService
         }
         else if (action == "app_exc" || action == "app_perm")
         {
-            // central-policy-server D13: in Server Mode the approval goes to the Policy Server as a Device Policy Edit and
-            // the PC writes no schedule table. The Grace Request is resolved only after a local write or an accepted edit.
+            // In Server Mode the bot of the PC does not run (server-telegram, design D1); the approval writes nothing then.
             var permanent = action == "app_perm";
             var change = await ScheduleChangeApproval.ApproveAsync(req, permanent, CancellationToken.None);
             if (!change.IsApproved)
             {
-                var failure = change.Outcome switch
-                {
-                    ScheduleChangeOutcome.RefusedByServer => ServerModeTexts.PolicyEditRefused,
-                    ScheduleChangeOutcome.UnknownUser => "Der Benutzer der Anfrage ist nicht bekannt. Die Änderung gilt nicht.",
-                    _ => ServerModeTexts.PolicyEditUnreachable,
-                };
                 _logger.Warning("Schedule change {RequestId} not applied: {Outcome}", requestId, change.Outcome);
-                await AnswerCallbackQueryAsync(botToken, callbackId, failure);
-                await SendTextMessageAsync(configuredChatId, $"⚠️ *Zeitplan-Anfrage #{requestId}*\n{failure}");
+                await AnswerCallbackQueryAsync(botToken, callbackId, ServerModeTexts.BotOnServer);
                 return;
             }
 
@@ -409,9 +424,7 @@ public sealed class TelegramBotService
             var start = change.Start;
             var end = change.End;
             var mins = change.Minutes;
-            var serverLine = change.Outcome == ScheduleChangeOutcome.AcceptedByServer
-                ? "\n" + ServerModeTexts.PolicyEditAccepted(change.Revision)
-                : string.Empty;
+            var serverLine = string.Empty;
 
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
             if (user != null)
@@ -631,6 +644,16 @@ public sealed class TelegramBotService
     /// <summary>The notice at a Break start, with the button that ends this Break. The caller checks the setting.</summary>
     public async Task<bool> SendBreakStartedNoticeAsync(int userId, string username, DateTime startUtc, DateTime endUtc)
     {
+        if (InServerMode)
+        {
+            var sid = UserRepository.GetById(userId)?.Sid;
+            if (sid is null) return false;
+            return RouteToServer(ParentalControl.Domain.PolicySync.ParentAlertKinds.BreakStarted,
+                new ParentalControl.Domain.PolicySync.ParentAlertPayload(Username: username, Sid: sid,
+                    BreakStartedUtc: new DateTimeOffset(DateTime.SpecifyKind(startUtc, DateTimeKind.Utc)),
+                    BreakEndsUtc: new DateTimeOffset(DateTime.SpecifyKind(endUtc, DateTimeKind.Utc))), DateTime.Now);
+        }
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
@@ -865,6 +888,14 @@ public sealed class TelegramBotService
 
     public async Task<bool> SendTextMessageAsync(string chatId, string text)
     {
+        // Server Mode: a text alert of the service waits in memory for the server (no database write, design D6). The
+        // server sends it without markup, so the Markdown escapes of the PC go away.
+        if (InServerMode)
+        {
+            ParentalControl.Core.ServerSync.ServerAlertQueue.PostText(UnescapeMarkdown(text));
+            return true;
+        }
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         if (string.IsNullOrWhiteSpace(token)) return false;
 
@@ -965,6 +996,11 @@ public sealed class TelegramBotService
 
     public async Task<bool> SendUserSignInNotificationAsync(string username, string machineName, DateTime time, int remainingMinutes, TimeOnly? start, TimeOnly? end)
     {
+        if (InServerMode)
+            return RouteToServer(ParentalControl.Domain.PolicySync.ParentAlertKinds.UserSignIn,
+                new ParentalControl.Domain.PolicySync.ParentAlertPayload(Username: username, RemainingMinutes: remainingMinutes,
+                    ScheduleStart: start is null ? null : Hm(start), ScheduleEnd: end is null ? null : Hm(end)), time);
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
@@ -989,6 +1025,10 @@ public sealed class TelegramBotService
 
     public async Task<bool> SendUserSignOutNotificationAsync(string username, string machineName, DateTime time, int minutesUsedToday)
     {
+        if (InServerMode)
+            return RouteToServer(ParentalControl.Domain.PolicySync.ParentAlertKinds.UserSignOut,
+                new ParentalControl.Domain.PolicySync.ParentAlertPayload(Username: username, MinutesUsedToday: minutesUsedToday), time);
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
@@ -1011,6 +1051,14 @@ public sealed class TelegramBotService
 
     public async Task<bool> SendAdminSignInAlertAsync(int sessionId, string username, string machineName, DateTime time)
     {
+        if (InServerMode)
+        {
+            // The server needs the SID for the Server Command security_lock; the target of the lock is the session.
+            var sid = SessionManager.GetActiveSessions().FirstOrDefault(s => s.SessionId == sessionId).Sid ?? "S-1-0-0";
+            return RouteToServer(ParentalControl.Domain.PolicySync.ParentAlertKinds.AdminSignIn,
+                new ParentalControl.Domain.PolicySync.ParentAlertPayload(Username: username, Sid: sid, SessionId: sessionId), time);
+        }
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
@@ -1038,6 +1086,11 @@ public sealed class TelegramBotService
     /// </summary>
     public async Task<bool> SendAdminLoginBlockedAlertAsync(string source, DateTime blockedUntilLocal, bool allSources)
     {
+        if (InServerMode)
+            return RouteToServer(ParentalControl.Domain.PolicySync.ParentAlertKinds.AdminLoginBlocked,
+                new ParentalControl.Domain.PolicySync.ParentAlertPayload(Source: source, AllSources: allSources, Until: new DateTimeOffset(blockedUntilLocal)),
+                DateTime.Now);
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
@@ -1064,6 +1117,10 @@ public sealed class TelegramBotService
     /// </summary>
     public async Task<bool> SendAdminSetupNeededNoticeAsync()
     {
+        if (InServerMode)
+            return RouteToServer(ParentalControl.Domain.PolicySync.ParentAlertKinds.AdminSetupNeeded,
+                new ParentalControl.Domain.PolicySync.ParentAlertPayload(), DateTime.Now);
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
@@ -1084,6 +1141,10 @@ public sealed class TelegramBotService
     /// </summary>
     public async Task<bool> SendDataFolderQuarantinedAlertAsync(string movedTo, DateTime whenLocal)
     {
+        if (InServerMode)
+            return RouteToServer(ParentalControl.Domain.PolicySync.ParentAlertKinds.DataFolderQuarantined,
+                new ParentalControl.Domain.PolicySync.ParentAlertPayload(To: movedTo), whenLocal);
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
@@ -1104,6 +1165,10 @@ public sealed class TelegramBotService
     /// </summary>
     public async Task<bool> SendDataFolderRelocatedAlertAsync(string from, string to, DateTime whenLocal)
     {
+        if (InServerMode)
+            return RouteToServer(ParentalControl.Domain.PolicySync.ParentAlertKinds.DataFolderRelocated,
+                new ParentalControl.Domain.PolicySync.ParentAlertPayload(From: from, To: to), whenLocal);
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
@@ -1123,6 +1188,10 @@ public sealed class TelegramBotService
     /// </summary>
     public async Task<bool> SendWebPortBlockedAlertAsync(string owner, DateTime whenLocal)
     {
+        if (InServerMode)
+            return RouteToServer(ParentalControl.Domain.PolicySync.ParentAlertKinds.WebPortBlocked,
+                new ParentalControl.Domain.PolicySync.ParentAlertPayload(Owner: owner), whenLocal);
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return false;
@@ -1193,6 +1262,9 @@ public sealed class TelegramBotService
 
     public async Task<int> ProcessPendingQueueAsync()
     {
+        // Server Mode: the sync worker sends the queue to the server (server-telegram, design D6).
+        if (InServerMode) return 0;
+
         var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken);
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(chatId)) return 0;
@@ -1345,4 +1417,8 @@ public sealed class TelegramBotService
         + $"🏷️ Auslöser: {record.TriggerType}";
 
     private static string EscapeMarkdown(string text) => ParentTelegramTexts.Escape(text);
+
+    /// <summary>Removes the Markdown escapes of <see cref="ParentTelegramTexts.Escape"/> for a text that goes to the server.</summary>
+    public static string UnescapeMarkdown(string text) =>
+        text.Replace("\\_", "_").Replace("\\*", "*").Replace("\\[", "[").Replace("\\`", "`");
 }

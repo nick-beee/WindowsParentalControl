@@ -878,6 +878,13 @@ public sealed class CategoryEnforcer : IDisposable
 
     internal void SendParentAlert(string text)
     {
+        // Server Mode (server-telegram, design D6): a text alert in memory for the server, which sends it without markup.
+        if (ServerMode.IsServerMode)
+        {
+            ParentalControl.Core.ServerSync.ServerAlertQueue.PostText(text);
+            return;
+        }
+
         var chatId = SettingsRepository.Get(SettingsRepository.KeyTelegramChatId);
         if (string.IsNullOrWhiteSpace(chatId))
         {

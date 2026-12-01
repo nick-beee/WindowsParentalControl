@@ -213,7 +213,15 @@ internal sealed class BlockEnforcer : IDisposable
                 _owner.SendToUser(user.Id, message);
             }
 
-            if (SettingsRepository.IsNotifyBlockedTelegramEnabled()
+            // Server Mode (server-telegram, design D6): the typed alert blocked_start goes to the server, which renders it.
+            if (ServerMode.IsServerMode)
+            {
+                if (SettingsRepository.IsNotifyBlockedTelegramEnabled() && BlockedStartRepository.TryMarkParentNotified(user.Id, today, fileName))
+                    ParentalControl.Core.ServerSync.ServerAlertQueue.Enqueue(ParentalControl.Domain.PolicySync.ParentAlertKinds.BlockedStart,
+                        new ParentalControl.Domain.PolicySync.ParentAlertPayload(Username: user.Username, FileName: fileName, ExePath: exePath, Closed: closed),
+                        DateTime.Now);
+            }
+            else if (SettingsRepository.IsNotifyBlockedTelegramEnabled()
                 && !string.IsNullOrWhiteSpace(SettingsRepository.Get(SettingsRepository.KeyTelegramChatId))
                 && BlockedStartRepository.TryMarkParentNotified(user.Id, today, fileName))
             {

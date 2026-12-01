@@ -25,9 +25,6 @@ public static class DeviceRoutes
     /// <summary><c>POST</c>: <see cref="UsageUpload"/> gives <see cref="UsageUploadResult"/>.</summary>
     public const string Usage = "/api/device/usage";
 
-    /// <summary><c>POST</c>: <see cref="DevicePolicyEdit"/> gives <see cref="DevicePolicyEditResult"/>.</summary>
-    public const string Edits = "/api/device/edits";
-
     /// <summary><c>DELETE</c>, no body: the unpair of a paired device (design D12).</summary>
     public const string Device = "/api/device";
 
@@ -218,44 +215,6 @@ public sealed record GraceRequestSummary(
 /// </summary>
 public sealed record UsageUploadResult(
     [property: JsonPropertyName("confirmedThrough")] DateOnly ConfirmedThrough);
-
-/// <summary>
-/// The body of <c>POST /api/device/edits</c>, a Device Policy Edit (design D13): a Telegram approval of a schedule
-/// change. The values have the fields of <see cref="PolicyScheduleException"/> (kind <c>schedule_exception</c>, with
-/// <see cref="Date"/>) or of <see cref="PolicyScheduleDay"/> (kind <c>schedule_day</c>, with <see cref="DayOfWeek"/>).
-/// </summary>
-/// <param name="GraceRequestId">The local id of the approved Grace Request on the PC.</param>
-public sealed record DevicePolicyEdit(
-    [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("sid")] string Sid,
-    [property: JsonPropertyName("date")] DateOnly? Date,
-    [property: JsonPropertyName("dayOfWeek")] int? DayOfWeek,
-    [property: JsonPropertyName("dailyMinutes")] int DailyMinutes,
-    [property: JsonPropertyName("scheduleStart")] string ScheduleStart,
-    [property: JsonPropertyName("scheduleEnd")] string ScheduleEnd,
-    [property: JsonPropertyName("graceRequestId")] long GraceRequestId)
-{
-    public const string KindScheduleException = "schedule_exception";
-    public const string KindScheduleDay = "schedule_day";
-
-    /// <summary>
-    /// True if the kind is one of the two and the fields fit it: a schedule exception has a date and no weekday, a day
-    /// schedule has a weekday 0 to 6 and no date. The server refuses each other edit (spec "Device Policy Edits").
-    /// It does not check the SID, the minutes or the window: the server checks them against its policy.
-    /// </summary>
-    [JsonIgnore]
-    public bool HasValidShape => Kind switch
-    {
-        KindScheduleException => Date.HasValue && !DayOfWeek.HasValue,
-        KindScheduleDay => DayOfWeek is >= 0 and <= 6 && !Date.HasValue,
-        _ => false,
-    } && !string.IsNullOrWhiteSpace(Sid);
-}
-
-/// <summary>The answer to <c>POST /api/device/edits</c>. <see cref="Revision"/> is the new revision number if accepted.</summary>
-public sealed record DevicePolicyEditResult(
-    [property: JsonPropertyName("accepted")] bool Accepted,
-    [property: JsonPropertyName("revision")] long? Revision);
 
 /// <summary>The body of <c>POST /api/device/commands/{id}/result</c> (design D18).</summary>
 /// <param name="Result">One of <see cref="Done"/>, <see cref="NotSignedIn"/>, <see cref="NoBreak"/>, <see cref="Failed"/>.</param>

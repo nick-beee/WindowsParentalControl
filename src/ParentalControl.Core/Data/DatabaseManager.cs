@@ -381,6 +381,17 @@ public static class DatabaseManager
                 applied_at_utc TEXT NOT NULL
             );
 
+            -- server-telegram (design D8): the Request Decisions that the PC got. applied = 1: the PC resolved its request.
+            -- ack_sent = 1: the server confirmed the ack. The PC deletes a row 30 days after its receipt (server time).
+            CREATE TABLE IF NOT EXISTS server_decisions (
+                decision_id TEXT PRIMARY KEY,
+                grace_request_id INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                received_at_utc TEXT NOT NULL,
+                applied INTEGER NOT NULL DEFAULT 0,
+                ack_sent INTEGER NOT NULL DEFAULT 0
+            );
+
             CREATE TABLE IF NOT EXISTS server_commands (
                 command_id TEXT PRIMARY KEY,
                 kind TEXT NOT NULL,
@@ -438,10 +449,15 @@ public static class DatabaseManager
 
         // Migration (add-blocked-programs): the block of an App Rule and the reason of a suspension.
         // A row of stage 1 gets "no block" and the reason "limit".
+        // Migration (server-telegram, design "New tables and columns"): the alert id of a queued Parent Alert, the send
+        // of a Grace Request to the server, and the features of the server.
         foreach (var (table, column, alterSql) in new[]
         {
             ("app_rules", "is_blocked", "ALTER TABLE app_rules ADD COLUMN is_blocked INTEGER NOT NULL DEFAULT 0;"),
             ("suspended_processes", "reason", "ALTER TABLE suspended_processes ADD COLUMN reason TEXT NOT NULL DEFAULT 'limit';"),
+            ("pending_telegram_queue", "alert_id", "ALTER TABLE pending_telegram_queue ADD COLUMN alert_id TEXT NULL;"),
+            ("grace_requests", "server_sent_at_utc", "ALTER TABLE grace_requests ADD COLUMN server_sent_at_utc TEXT NULL;"),
+            ("server_link", "server_features", "ALTER TABLE server_link ADD COLUMN server_features TEXT NULL;"),
         })
         {
             using var checkCol = connection.CreateCommand();

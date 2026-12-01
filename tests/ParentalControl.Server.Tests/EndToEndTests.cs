@@ -73,8 +73,8 @@ public class EndToEndTests
         Assert.Equal(HttpStatusCode.OK, result.StatusCode);
 
         // The route of the Device Policy Edits is gone (server-telegram task 5.5), then the unpair.
-        var edit = await pc.PostAsync("/api/device/edits",
-            new DevicePolicyEdit(DevicePolicyEdit.KindScheduleException, FakePc.KidSid, new DateOnly(2026, 12, 6), null, 180, "09:00", "21:00", 9));
+        var edit = await pc.SendAsync(HttpMethod.Post, "/api/device/edits",
+            """{"kind":"schedule_exception","sid":"S-1","date":"2026-12-06","dayOfWeek":null,"dailyMinutes":180,"scheduleStart":"09:00","scheduleEnd":"21:00","graceRequestId":9}"""u8.ToArray());
         Assert.Equal(HttpStatusCode.NotFound, edit.StatusCode);
 
         Assert.Equal(HttpStatusCode.OK, (await pc.SendAsync(HttpMethod.Delete, DeviceRoutes.Device)).StatusCode);

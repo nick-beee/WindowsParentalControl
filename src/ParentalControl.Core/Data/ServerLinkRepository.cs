@@ -128,6 +128,18 @@ public static class ServerLinkRepository
     /// <summary>The last error of the connection or of a revision (design D9), or null to clear it.</summary>
     public static void SetLastError(string? error) => Update("last_error = @a", error, null);
 
+    /// <summary>The features of the server from its last answer, with commas (server-telegram, design D14).</summary>
+    public static void SetFeatures(string features) => Update("server_features = @a", features, null);
+
+    /// <summary>The features that the server named last, or an empty list (the Admin app shows a missing "telegram").</summary>
+    public static IReadOnlyList<string> GetFeatures()
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT server_features FROM server_link WHERE id = 1";
+        return Domain.PolicySync.TelegramRoutes.ParseFeatures(cmd.ExecuteScalar() as string);
+    }
+
     /// <summary>The last day of the usage upload that the server confirmed (design D14).</summary>
     public static void SetUsageConfirmedThrough(DateOnly date) =>
         Update("usage_confirmed_through = @a", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), null);

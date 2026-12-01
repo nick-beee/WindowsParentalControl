@@ -38,12 +38,14 @@ public sealed class ServerSyncWorker : BackgroundService
     private readonly Serilog.ILogger _logger;
     private readonly ServerSyncReporter _reporter;
     private readonly DeviceRequestClock _clock;
+    private readonly ServerTelegramSync _telegram;
     private Connection? _connection;
     private bool _unfinishedClosed;
 
     public ServerSyncWorker(ServerPolicySync policySync, IServerCommandRunner runner, IServerUsageUploader usageUploader,
-        Serilog.ILogger logger, ServiceStartup? startup = null, DeviceRequestClock? clock = null)
+        Serilog.ILogger logger, ServiceStartup? startup = null, DeviceRequestClock? clock = null, ServerTelegramSync? telegram = null)
     {
+        _telegram = telegram ?? new ServerTelegramSync(logger);
         _policySync = policySync;
         _runner = runner;
         _usageUploader = usageUploader;
@@ -67,11 +69,14 @@ public sealed class ServerSyncWorker : BackgroundService
 
     public ServerSyncReporter Reporter => _reporter;
 
-    /// <summary>
-    /// The client of the running connection, or null in Local Mode and before the first connection. The Device Policy
-    /// Edits of the Telegram bot (task 8.1) send through it.
-    /// </summary>
+    /// <summary>The client of the running connection, or null in Local Mode and before the first connection.</summary>
     public ServerDeviceClient? CurrentClient => Volatile.Read(ref _connection)?.Session.Client;
+
+    /// <summary>The Telegram part of the sync (server-telegram): the request page wakes its outbox.</summary>
+    public ServerTelegramSync Telegram => _telegram;
+
+    /// <summary>The time between two rounds of the outbox of alerts, requests and acks (server-telegram).</summary>
+    public static readonly TimeSpan OutboxInterval = TimeSpan.FromSeconds(5);
 
     /// <summary>True while a connection to the Policy Server runs.</summary>
     public bool IsConnectionRunning => Volatile.Read(ref _connection) is not null;
@@ -80,11 +85,6 @@ public sealed class ServerSyncWorker : BackgroundService
     {
         if (_startup is not null)
             await _startup.WaitReadyAsync(stoppingToken);
-
-        // design D13 (task 8.1): the Telegram bot sends the schedule changes of Server Mode through the running connection.
-        // Without a connection the client is null, and the bot answers that the server is not reachable.
-        ScheduleChangeApproval.SendPolicyEdit = (edit, cancellationToken) =>
-            ServerPolicyEditSender.SendAsync(CurrentClient, edit, cancellationToken);
 
 #if VM_TEST
         var applyWaitFile = Environment.GetEnvironmentVariable(TestApplyWaitEnv);
@@ -183,7 +183,7 @@ public sealed class ServerSyncWorker : BackgroundService
         // which this process did not see. Read the category tables again and run the break rule path.
         _policySync.OnAppliedElsewhere();
 
-        var session = new ServerSyncSession(client, _policySync, _runner, _reporter, _logger);
+        var session = new ServerSyncSession(client, _policySync, _runner, _reporter, _logger, _telegram);
         var cts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         var loop = Task.Run(() => RunConnectionAsync(session, cts.Token), CancellationToken.None);
         Volatile.Write(ref _connection, new Connection(session, key, cts, loop));
@@ -207,6 +207,7 @@ public sealed class ServerSyncWorker : BackgroundService
     private async Task RunConnectionAsync(ServerSyncSession session, CancellationToken cancellationToken)
     {
         var usage = Task.Run(() => RunUsageLoopAsync(session, cancellationToken), CancellationToken.None);
+        var outbox = Task.Run(() => RunOutboxLoopAsync(session, cancellationToken), CancellationToken.None);
         var retry = new ServerSyncRetry();
         var lastCleanup = DateTime.MinValue;
         while (!cancellationToken.IsCancellationRequested)
@@ -257,6 +258,32 @@ public sealed class ServerSyncWorker : BackgroundService
             }
         }
         try { await usage; } catch (OperationCanceledException) { }
+        try { await outbox; } catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
+    /// The outbox of server-telegram (design D6, D7, D8): the Parent Alerts, the Grace Requests and the acks of the
+    /// Request Decisions, every 5 seconds and at once after a new request. A failure waits for the next round.
+    /// </summary>
+    private async Task RunOutboxLoopAsync(ServerSyncSession session, CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await _telegram.SendPendingAsync(session.Client, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.Information("The outbox of the server sync waits for the next round: {Error}", ex.Message);
+            }
+            try { await _telegram.WaitAsync(OutboxInterval, cancellationToken); }
+            catch (OperationCanceledException) { return; }
+        }
     }
 
     /// <summary>The slot of the usage upload (task 9.1): every 5 minutes while the connection runs.</summary>
@@ -293,6 +320,7 @@ public sealed class ServerSyncWorker : BackgroundService
         try
         {
             ServerCommandRepository.DeleteExpired(serverNow);
+            ServerDecisionRepository.DeleteOlderThan(serverNow);
             PolicyRevisionStore.DeleteGrantsOlderThan(DateOnly.FromDateTime(serverNow.UtcDateTime).AddDays(-DatabaseManager.RetentionDays));
         }
         catch (Exception ex)

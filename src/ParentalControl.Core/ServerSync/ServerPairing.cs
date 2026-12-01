@@ -64,6 +64,31 @@ public sealed class PendingPairing : IDisposable
     public void Dispose() => Key.Dispose();
 }
 
+/// <summary>The result of <see cref="ServerPairing.OfferBotAsync"/> (server-telegram, design D11).</summary>
+public enum BotOfferOutcome
+{
+    /// <summary>The server took the offer; the PC deleted its local token. The parent confirms it in the server web admin.</summary>
+    Moved,
+
+    /// <summary>The PC has no local token.</summary>
+    NoLocalToken,
+
+    /// <summary>The PC is in Local Mode.</summary>
+    NotPaired,
+
+    /// <summary>The server has a bot or an open offer: the local token stays, unused.</summary>
+    ServerHasBot,
+
+    /// <summary>Telegram refused the token.</summary>
+    TokenRefused,
+
+    /// <summary>The server has no Telegram support (an older server).</summary>
+    NoTelegramOnServer,
+
+    /// <summary>No answer of the server, or another error; the local token stays.</summary>
+    Failed,
+}
+
 /// <summary>The result of <see cref="ServerPairing.UnpairAsync"/>.</summary>
 /// <param name="WasPaired">False if the PC was in Local Mode already.</param>
 /// <param name="ServerConfirmed">True if the server confirmed the signed <c>DELETE /api/device</c>.</param>
@@ -104,6 +129,9 @@ public sealed class ServerPairing
 
     /// <summary>The Windows ID of the Control Time Zone, or null if the PC has none.</summary>
     public Func<string?> ControlTimeZone { get; init; } = ReadControlTimeZone;
+
+    /// <summary>Opens the Device Key for a signed request of the Admin app (the bot move). The tests give a software key.</summary>
+    public Func<DeviceKeyHandle>? OpenKey { get; init; }
 
     /// <summary>The machine name that the server shows.</summary>
     public Func<string> MachineName { get; init; } = () => Environment.MachineName;
@@ -361,6 +389,53 @@ public sealed class ServerPairing
     /// (<c>NCryptDeleteKey</c>) and deletes the <c>server_link</c> row. The policy tables keep the last revision, so the PC
     /// continues in Local Mode with the same limits.
     /// </summary>
+    /// <summary>
+    /// "Move bot to server" (server-telegram, design D11): sends the local bot token in a signed device request. The server
+    /// takes it only while it has no bot, and uses it only after the parent confirms it in its web admin. After the
+    /// acceptance the PC deletes its local token and keeps the chat id. Each other answer keeps the token, which the PC
+    /// does not use while it is in Server Mode.
+    /// </summary>
+    /// <returns>The outcome and a short reason for <see cref="BotOfferOutcome.Failed"/>.</returns>
+    public async Task<(BotOfferOutcome Outcome, string? Error)> OfferBotAsync(CancellationToken cancellationToken)
+    {
+        var link = ServerLinkRepository.Get();
+        if (link is null)
+            return (BotOfferOutcome.NotPaired, null);
+        var token = SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken)?.Trim();
+        if (string.IsNullOrEmpty(token))
+            return (BotOfferOutcome.NoLocalToken, null);
+
+        ServerResponse answer;
+        try
+        {
+            using var key = OpenKey?.Invoke() ?? DeviceKeyStore.OpenMachineKey(KeyName);
+            using var client = new ServerDeviceClient(link, key.Key, DeviceRequestClock.CreateDefault(), CreateHandler(link.TlsPin));
+            answer = await client.OfferBotAsync(new TelegramBotOffer(token), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // The message never contains the token: the request failed before or without an answer.
+            return (BotOfferOutcome.Failed, ex.GetType().Name + ": " + ex.Message.Replace(token, "<token>", StringComparison.Ordinal));
+        }
+
+        if (answer.Status == 404)
+            return (BotOfferOutcome.NoTelegramOnServer, null);
+        if (answer.Status != 200)
+            return (BotOfferOutcome.Failed, DeviceRefusal.Describe(answer.Status, answer.Body));
+        TelegramBotOfferResult result;
+        try { result = PolicyJson.Deserialize<TelegramBotOfferResult>(answer.Body); }
+        catch (System.Text.Json.JsonException) { return (BotOfferOutcome.Failed, "The answer of the server is not valid."); }
+
+        if (result.Accepted)
+        {
+            SettingsRepository.Set(SettingsRepository.KeyTelegramBotToken, "");
+            return (BotOfferOutcome.Moved, null);
+        }
+        return result.Reason == TelegramBotOfferResult.ReasonTokenRefused
+            ? (BotOfferOutcome.TokenRefused, null)
+            : (BotOfferOutcome.ServerHasBot, null);
+    }
+
     public async Task<UnpairResult> UnpairAsync(CancellationToken cancellationToken)
     {
         var link = ServerLinkRepository.Get();

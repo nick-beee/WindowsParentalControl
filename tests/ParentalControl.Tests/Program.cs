@@ -1922,8 +1922,11 @@ SessionProbePlatformChecks.Run();
 // central-policy-server, tasks 6.1, 6.2, 6.3, 7.1 and 13.3: Server Mode on the PC with a fake Policy Server.
 await ServerModeChecks.RunAsync();
 
-// central-policy-server, tasks 5.2, 7.2, 7.3, 8.1 and 9.1: the Pairing, the unpair, the Telegram edits and the usage upload.
+// central-policy-server, tasks 5.2, 7.2, 7.3 and 9.1: the Pairing, the unpair and the usage upload; server-telegram 9.3.
 await ServerPairingChecks.RunAsync();
+
+// server-telegram, tasks 8.1 to 8.4, 9.1, 9.2 and 10.1: Telegram through the Policy Server on the PC.
+await ServerTelegramChecks.RunAsync();
 
 // central-policy-server, task 10.3: the shared API cases of the policy routes (the server tests run the same cases).
 await AdminApiParityChecks.RunAsync();

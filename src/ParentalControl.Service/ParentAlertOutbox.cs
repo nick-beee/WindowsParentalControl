@@ -31,9 +31,21 @@ public sealed class ParentAlertOutbox
     /// <summary>The alerts that wait for a send.</summary>
     public int Count => _queue.Count;
 
+    /// <summary>
+    /// The mode check of the outbox. In Server Mode an alert goes to the memory queue of the Policy Server instead
+    /// (server-telegram, design D6): still no database write, and the sync worker sends it every minute.
+    /// </summary>
+    public Func<bool> IsServerMode { get; init; } = () => ServerMode.IsServerMode;
+
     /// <summary>Adds a plain text alert and starts a send. Untrusted parts must already be in the text as data only.</summary>
     public void Post(string text)
     {
+        if (IsServerMode())
+        {
+            _logger.Information("Parent alert queued for the Policy Server: {Text}", text);
+            ParentalControl.Core.ServerSync.ServerAlertQueue.PostText(text);
+            return;
+        }
         _logger.Information("Parent alert queued: {Text}", text);
         _queue.Enqueue(text);
         _ = FlushAsync();
@@ -44,6 +56,14 @@ public sealed class ParentAlertOutbox
     {
         if (_queue.IsEmpty || Interlocked.Exchange(ref _flushing, 1) == 1)
             return;
+        if (IsServerMode())
+        {
+            // A Pairing while alerts wait: they go to the server, never to Telegram (design D1).
+            while (_queue.TryDequeue(out var waiting))
+                ParentalControl.Core.ServerSync.ServerAlertQueue.PostText(waiting);
+            Interlocked.Exchange(ref _flushing, 0);
+            return;
+        }
         try
         {
             string? chatId;

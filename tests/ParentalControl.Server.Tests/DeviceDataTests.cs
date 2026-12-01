@@ -20,9 +20,8 @@ public class DeviceDataTests
         using var admin = await AdminSide.SignInAsync(server);
         using var pc = await AdminSide.PairAsync(server, admin);
 
-        var exception = new DevicePolicyEdit(DevicePolicyEdit.KindScheduleException, FakePc.KidSid, new DateOnly(2026, 12, 5), null,
-            200, "09:00", "21:00", 17);
-        var response = await pc.PostAsync("/api/device/edits", exception);
+        var response = await pc.SendAsync(HttpMethod.Post, "/api/device/edits",
+            """{"kind":"schedule_exception","sid":"S-1","date":"2026-12-05","dayOfWeek":null,"dailyMinutes":200,"scheduleStart":"09:00","scheduleEnd":"21:00","graceRequestId":17}"""u8.ToArray());
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal(1, AdminSide.NewestRevision(server, pc));
