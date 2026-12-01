@@ -9,14 +9,36 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="16,4,16,16">
 
-            <!-- ═══ Web admin locked (require-admin-sign-in D11) ═══ -->
-            <Border Visibility="{Binding IsWebAdminLocked, Converter={StaticResource BooleanToVisibilityConverter}}"
-                    Background="#FEF3C7" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,12">
+            <!-- ═══ Web admin banner (require-admin-sign-in D11; in Server Mode a note about the Policy Server, #107) ═══ -->
+            <Border Visibility="{Binding IsWebAdminBannerVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                    BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,12">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="#E0F2FE" />
+                        <Setter Property="BorderBrush" Value="#0284C7" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsWebAdminBannerWarning}" Value="True">
+                                <Setter Property="Background" Value="#FEF3C7" />
+                                <Setter Property="BorderBrush" Value="#F59E0B" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <StackPanel>
-                    <TextBlock Text="🔒 The web admin is locked."
-                               FontWeight="SemiBold" Foreground="#78350F" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding WebAdminLockedHint}"
-                               Foreground="#78350F" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <StackPanel.Resources>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="#0C4A6E" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsWebAdminBannerWarning}" Value="True">
+                                    <Setter Property="Foreground" Value="#78350F" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Resources>
+                    <TextBlock Text="{Binding WebAdminBannerTitle}"
+                               FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding WebAdminBannerHint}"
+                               TextWrapping="Wrap" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
 
