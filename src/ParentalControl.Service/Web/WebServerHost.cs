@@ -41,7 +41,7 @@ public sealed class WebServerHost : BackgroundService
     private readonly AdminAccessService _adminAccess;
     private readonly ParentActions _parentActions;
     // The Session Probe host writes the live activity (session-probe-and-agent-channel D5); no agent route does.
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string ProcessName, string WindowTitle, DateTime LastSeen)> _liveActivities = LiveActivities.Shared;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string ProcessName, string WindowTitle, DateTime LastSeen, string AppName)> _liveActivities = LiveActivities.Shared;
     // The capture commands of the parent; the status answer of the Agent Channel reads them (AgentRequests).
     private readonly AgentRequests _agentRequests;
     private System.Collections.Concurrent.ConcurrentDictionary<string, CaptureCommandState> _captureStates => _agentRequests.CaptureStates;
@@ -175,7 +175,7 @@ public sealed class WebServerHost : BackgroundService
 
                 if (_liveActivities.TryGetValue(u.Username, out var act) && (DateTime.Now - act.LastSeen).TotalMinutes < 2)
                 {
-                    sb.AppendLine($"   🎮 Aktives Programm: `{ParentTelegramTexts.Escape(act.ProcessName)}`");
+                    sb.AppendLine("   " + ParentTelegramTexts.ActiveProgram(act.AppName, act.ProcessName));
                 }
                 sb.AppendLine();
             }
@@ -840,19 +840,26 @@ public sealed class WebServerHost : BackgroundService
             var usageRecords = AppUsageRepository.GetUsageForRange(targetUserId, fromDate, targetDate);
             var totalMinutes = usageRecords.Sum(r => r.Minutes);
 
-            var categoryResolver = CategoryConfigCache.Current.Resolver;
-            var appUsageList = usageRecords.Select(r => new
+            // app-identity, design D6: the App Name first, the rule that matches the app of the row most narrowly, and
+            // the category of an existing rule with exactly that match type and pattern. The App Name never matches a rule.
+            var categoryRules = CategoryConfigCache.Current.Rules;
+            var appFolders = CategoryRepository.LocalAppFolders();
+            var appUsageList = usageRecords.Select(r =>
             {
-                // The table has only the process name: show the category of a file-name rule, else null.
-                fileRuleCategory = categoryResolver.ResolveFileName(r.ProcessName) is { Rule.MatchType: RuleMatchType.File } res
-                    ? res.Category.ToString()
-                    : null,
-                userId = r.UserId,
-                username = users.TryGetValue(r.UserId, out var u) ? u.Username : $"User #{r.UserId}",
-                processName = r.ProcessName,
-                windowTitle = r.WindowTitle,
-                minutes = r.Minutes,
-                percentage = totalMinutes > 0 ? (int)Math.Round((double)r.Minutes / totalMinutes * 100) : 0
+                var target = AppRuleTarget.For(r.ProcessName, NullIfEmpty(r.ExePath), appFolders);
+                return new
+                {
+                    userId = r.UserId,
+                    username = users.TryGetValue(r.UserId, out var u) ? u.Username : $"User #{r.UserId}",
+                    processName = r.ProcessName,
+                    appName = NullIfEmpty(r.AppName),
+                    exePath = NullIfEmpty(r.ExePath),
+                    windowTitle = r.WindowTitle,
+                    minutes = r.Minutes,
+                    percentage = totalMinutes > 0 ? (int)Math.Round((double)r.Minutes / totalMinutes * 100) : 0,
+                    ruleTarget = new { matchType = target.MatchTypeName, pattern = target.Pattern },
+                    ruleCategory = target.FindRule(categoryRules)?.Category.ToString(),
+                };
             }).ToList();
 
             var availableUsers = restrictedUsers.Select(u => u.Username).ToList();
@@ -1817,6 +1824,8 @@ public sealed class WebServerHost : BackgroundService
     internal static readonly string CategoryBreakRangeError =
         $"Die Spielzeit muss {CategoryBreakRule.MinUseMinutes} bis {CategoryBreakRule.MaxUseMinutes} Minuten haben, " +
         $"die Pause {CategoryBreakRule.MinBreakMinutes} bis {CategoryBreakRule.MaxBreakMinutes} Minuten.";
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
     private static string CategoryBreakCategoryError(string category) =>
         AppCategories.TryParse(category, out var parsed) && parsed == AppCategory.System

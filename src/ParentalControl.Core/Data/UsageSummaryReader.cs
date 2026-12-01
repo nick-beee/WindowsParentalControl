@@ -7,9 +7,9 @@ namespace ParentalControl.Core.Data;
 /// <summary>
 /// Reads the day summaries of the usage upload (central-policy-server, design D14) from the local tables: one
 /// <see cref="UsageDay"/> for each Restricted User and day, with <c>usage</c>, <c>category_usage</c>,
-/// <c>app_activity_hourly</c>, <c>blocked_starts</c> and <c>grace_requests</c>. It never reads <c>screen_captures</c>,
-/// the files of <c>captures/</c>, <c>app_usage</c> (the window titles) or the free text of the Grace Requests
-/// (<c>reason</c>, <c>decline_reason</c>).
+/// <c>app_activity_named</c> (the exe name, the App Name and the path; app-identity, design D5), <c>blocked_starts</c> and
+/// <c>grace_requests</c>. It never reads <c>screen_captures</c>, the files of <c>captures/</c>, a window title
+/// (<c>app_usage_named</c> and <c>app_usage</c>) or the free text of the Grace Requests (<c>reason</c>, <c>decline_reason</c>).
 /// </summary>
 public static class UsageSummaryReader
 {
@@ -24,7 +24,7 @@ public static class UsageSummaryReader
             SELECT MIN(date) FROM (
                 SELECT date FROM usage WHERE user_id IN ({RestrictedUsers})
                 UNION ALL SELECT date FROM category_usage WHERE user_id IN ({RestrictedUsers})
-                UNION ALL SELECT date FROM app_activity_hourly WHERE user_id IN ({RestrictedUsers})
+                UNION ALL SELECT date FROM app_activity_named WHERE user_id IN ({RestrictedUsers})
                 UNION ALL SELECT date FROM blocked_starts WHERE user_id IN ({RestrictedUsers})
                 UNION ALL SELECT date FROM grace_requests WHERE user_id IN ({RestrictedUsers})
             )
@@ -82,11 +82,15 @@ public static class UsageSummaryReader
     private static List<AppActivityHour> ReadAppActivity(SqliteConnection connection, int userId, string date)
     {
         var list = new List<AppActivityHour>();
-        using var cmd = Command(connection,
-            "SELECT process_name, hour, minutes FROM app_activity_hourly WHERE user_id = @u AND date = @d ORDER BY hour, process_name", userId, date);
+        // Never the window title: the table has none, and the upload must not carry one (spec server-mode).
+        using var cmd = Command(connection, """
+            SELECT process_name, hour, minutes, app_name, exe_path FROM app_activity_named
+            WHERE user_id = @u AND date = @d ORDER BY hour, process_name, app_name
+            """, userId, date);
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
-            list.Add(new AppActivityHour(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2)));
+            list.Add(new AppActivityHour(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2),
+                NullIfEmpty(reader.GetString(3)), NullIfEmpty(reader.GetString(4))));
         return list;
     }
 
@@ -142,6 +146,8 @@ public static class UsageSummaryReader
         && DateTimeOffset.TryParse(stored, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var value)
             ? value
             : null;
+
+    private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
 
     private static DateTimeOffset StartOf(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
 

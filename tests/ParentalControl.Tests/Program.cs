@@ -112,9 +112,9 @@ Debug.Assert(consoleId >= -1, "GetActiveConsoleSessionId should return valid ses
 Console.WriteLine("✅ User Discovery by Username & Console Session Detection Passed.");
 
 // 9. Test App Activity Hourly & Range Queries
-AppUsageRepository.AddMinutes(user.Id, today, "RobloxPlayerBeta.exe", "Roblox", 45, hour: 14);
-AppUsageRepository.AddMinutes(user.Id, today, "chrome.exe", "YouTube", 15, hour: 14);
-AppUsageRepository.AddMinutes(user.Id, today, "chrome.exe", "Homework", 30, hour: 16);
+AppUsageRepository.AddMinutes(user.Id, today, "RobloxPlayerBeta.exe", "", "", "Roblox", 45, hour: 14);
+AppUsageRepository.AddMinutes(user.Id, today, "chrome.exe", "", "", "YouTube", 15, hour: 14);
+AppUsageRepository.AddMinutes(user.Id, today, "chrome.exe", "", "", "Homework", 30, hour: 16);
 
 var hourly = AppUsageRepository.GetHourlyDistribution(user.Id, today, today);
 Debug.Assert(hourly[14] == 60, "Hour 14 should have 60 min total");
@@ -127,40 +127,21 @@ Console.WriteLine("✅ Hourly Activity & App Usage Range Verification Passed.");
 // 9b. Test 20-Second Activity Tick Accumulation & Second-to-Minute Conversion
 AppUsageRepository.ResetAccumulators();
 var testGame = "eldenring.exe";
-AppUsageRepository.AddSeconds(user.Id, today, testGame, "ELDEN RING", 20, hour: 10);
+AppUsageRepository.AddSeconds(user.Id, today, testGame, "", "", "ELDEN RING", 20, hour: 10);
 var check1 = AppUsageRepository.GetForUserAndDate(user.Id, today).FirstOrDefault(a => a.ProcessName == testGame);
 Debug.Assert(check1 == null, "20 seconds should not yet commit a full minute to database");
 
-AppUsageRepository.AddSeconds(user.Id, today, testGame, "ELDEN RING", 20, hour: 10);
+AppUsageRepository.AddSeconds(user.Id, today, testGame, "", "", "ELDEN RING", 20, hour: 10);
 var check2 = AppUsageRepository.GetForUserAndDate(user.Id, today).FirstOrDefault(a => a.ProcessName == testGame);
 Debug.Assert(check2 == null, "40 seconds should not yet commit a full minute to database");
 
-AppUsageRepository.AddSeconds(user.Id, today, testGame, "ELDEN RING", 20, hour: 10);
+AppUsageRepository.AddSeconds(user.Id, today, testGame, "", "", "ELDEN RING", 20, hour: 10);
 var check3 = AppUsageRepository.GetForUserAndDate(user.Id, today).FirstOrDefault(a => a.ProcessName == testGame);
 Debug.Assert(check3 != null && check3.Minutes == 1, "60 seconds (3x20s) must commit exactly 1 minute to database");
 
-// 9c. Test Database Migration Repair for Legacy Inflated Records (> 60m per hour)
-using (var rawConn = DatabaseManager.CreateConnection())
-{
-    using var cmd = rawConn.CreateCommand();
-    cmd.CommandText = """
-        INSERT INTO app_activity_hourly (user_id, date, hour, process_name, minutes)
-        VALUES (@userId, @date, 9, 'legacy_inflated.exe', 180)
-        ON CONFLICT(user_id, date, hour, process_name) DO UPDATE SET minutes = 180;
-        INSERT INTO app_usage (user_id, date, process_name, window_title, minutes)
-        VALUES (@userId, @date, 'legacy_inflated.exe', 'Legacy Game', 180)
-        ON CONFLICT(user_id, date, process_name) DO UPDATE SET minutes = 180;
-        """;
-    cmd.Parameters.AddWithValue("@userId", user.Id);
-    cmd.Parameters.AddWithValue("@date", today.ToString("yyyy-MM-dd"));
-    cmd.ExecuteNonQuery();
-}
-DatabaseManager.Initialize(); // Re-run migration/initialization
-var repairedHourly = AppUsageRepository.GetHourlyDistribution(user.Id, today, today);
-Debug.Assert(repairedHourly[9] == 60, "Legacy inflated 180m record in hour 9 must be repaired and clamped to 60m");
-var repairedApp = AppUsageRepository.GetForUserAndDate(user.Id, today).FirstOrDefault(a => a.ProcessName == "legacy_inflated.exe");
-Debug.Assert(repairedApp != null && repairedApp.Minutes == 60, "Legacy inflated app usage should be re-synced to match repaired hourly sum (60m)");
-Console.WriteLine("✅ 20-Second Telemetry Accumulation & Legacy Inflation Repair Passed.");
+// 9c. The repair of legacy inflated records (> 60m per hour) runs before the copy to the new tables (app-identity):
+// AppIdentityChecks.CheckUpgrade checks it on an old database.
+Console.WriteLine("✅ 20-Second Telemetry Accumulation Passed.");
 
 // 10. Test Session Enumeration & Curfew Countdown Clamping Logic
 var loggedOnSessions = SessionManager.GetLoggedOnSessions();
@@ -2010,6 +1991,9 @@ BlockedProgramChecks.RunData();
 
 // store-package-rules, task 2.5: the rebuild of app_rules, the seed of the default Package Rules, the repository.
 StorePackageRuleChecks.Run();
+
+// app-identity: the App Usage per exe name and App Name, the copy of the old rows, and the App Name lookup.
+AppIdentityChecks.Run();
 
 // category-breaks, tasks 4.1 to 4.4: the tables, the repository and the Category Break enforcer.
 CategoryBreakChecks.Run();

@@ -99,6 +99,8 @@ public static class UserRepository
             DELETE FROM grace_requests WHERE user_id = @id;
             DELETE FROM app_usage WHERE user_id = @id;
             DELETE FROM app_activity_hourly WHERE user_id = @id;
+            DELETE FROM app_usage_named WHERE user_id = @id;
+            DELETE FROM app_activity_named WHERE user_id = @id;
             DELETE FROM usage WHERE user_id = @id;
             DELETE FROM limits WHERE user_id = @id;
             DELETE FROM break_rules WHERE user_id = @id;

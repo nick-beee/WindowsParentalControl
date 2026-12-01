@@ -272,6 +272,18 @@ public static class CategoryRepository
     public static string LocalWindowsAppsFolder() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
 
+    /// <summary>
+    /// The known folders of this computer for the App Name and the rule target of an App Usage row (app-identity,
+    /// design D2): the same folders as the default rules and the Package Rules.
+    /// </summary>
+    public static AppFolders LocalAppFolders()
+    {
+        var folders = LocalDefaultRuleFolders();
+        var windows = WindowsPath.Canonicalize(folders.WindowsFolder);
+        var drive = windows is { Length: >= 2 } && windows[1] == ':' ? windows[..2] : "C:";
+        return new AppFolders(LocalWindowsAppsFolder(), folders.ProgramFiles, folders.ProgramFilesX86, drive);
+    }
+
     /// <summary>The folders of this computer for the default rules.</summary>
     internal static DefaultRuleFolders LocalDefaultRuleFolders()
     {
