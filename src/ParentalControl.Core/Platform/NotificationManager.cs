@@ -9,9 +9,10 @@ public static class NotificationManager
         Send(sessionId, title, message, isWarning, timeoutSeconds, wait).Sent;
 
     /// <summary>
-    /// Sends a session message with <c>WTSSendMessageW</c> and returns the full result: the return value, the response
-    /// (<c>IDOK</c>, <c>IDTIMEOUT</c> = 32000, <c>IDASYNC</c> = 32001), the Win32 error of a failed call and the time
-    /// that the call took. With <paramref name="wait"/> the call returns when the child closes the message or at its timeout.
+    /// Sends a session message with <c>WTSSendMessageW</c> and returns the full result: the return value, the response,
+    /// the Win32 error of a failed call and the time that the call took. With <paramref name="wait"/> the call returns
+    /// when the child closes the message or at its timeout. On Windows 10 (VM 102) the response was <c>IDOK</c> also at
+    /// the timeout and for a message that closed at once, so only the time tells a shown message (issue #115).
     /// </summary>
     public static SessionMessageResult Send(int sessionId, string title, string message, bool isWarning = false, int timeoutSeconds = 20, bool wait = false)
     {
