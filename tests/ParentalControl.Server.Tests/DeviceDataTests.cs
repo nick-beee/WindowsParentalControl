@@ -157,6 +157,75 @@ public class DeviceDataTests
         Assert.Equal(0, server.Database.Read(db => db.ScalarLong("SELECT COUNT(*) FROM usage_days")));
     }
 
+    // ── app-identity task 3.2: the dashboard rows per exe name and App Name (design D6) ──
+
+    private const string SteamBeachBuggy = @"C:\Program Files (x86)\Steam\steamapps\common\Beach Buggy Racing 2\Game_x64.exe";
+    private const string AppMarkup = "<img src=x onerror=alert(1)>";
+
+    [Fact]
+    public async Task The_dashboard_shows_the_App_Name_with_the_exe_name_and_the_rule_of_the_row()
+    {
+        await using var server = await ServerFixture.StartAsync();
+        using var admin = await AdminSide.SignInAsync(server);
+        using var pc = await AdminSide.PairAsync(server, admin);
+        var date = new DateOnly(2026, 12, 1);
+
+        // Scenario "Generic exe on the Policy Server": 76 minutes over two hours, and two games with the same exe name.
+        // The older day has no App Names (scenario "Summary of an older PC"). An App Name with markup comes back as text.
+        var older = UsageWith(date.AddDays(-1), new AppActivityHour("game_x64.exe", 9, 5));
+        var today = UsageWith(date,
+            new AppActivityHour("Game_x64.exe", 15, 40, "Beach Buggy Racing 2", null),
+            new AppActivityHour("GAME_X64.EXE", 16, 36, "Beach Buggy Racing 2", SteamBeachBuggy),
+            new AppActivityHour("Game_x64.exe", 17, 10, "OtherGame", @"C:\Program Files\Epic Games\OtherGame\Game_x64.exe"),
+            new AppActivityHour("x.exe", 18, 3, AppMarkup, @"C:\Users\Kid\Downloads\x.exe"),
+            new AppActivityHour("Minecraft.Windows.exe", 19, 2, "Minecraft",
+                @"C:\Program Files\WindowsApps\Microsoft.MinecraftUWP_1.21.4401.0_x64__8wekyb3d8bbwe\Minecraft.Windows.exe"));
+        Assert.Equal(HttpStatusCode.OK, (await pc.PostAsync(DeviceRoutes.Usage, new UsageUpload(FakePc.Zone, [older, today]))).StatusCode);
+        // A folder rule for the game folder: the row shows its category.
+        var rule = await admin.PostAsync(AdminSide.DevicePath(pc, "/app-rules"), ServerFixture.Json(new
+        {
+            matchType = "folder", pattern = @"C:\Program Files (x86)\Steam\steamapps\common\Beach Buggy Racing 2\", category = "Video",
+        }));
+        Assert.True(rule.IsSuccessStatusCode, await rule.Content.ReadAsStringAsync());
+
+        var dashboard = await AdminSide.GetJsonAsync(admin, AdminSide.DevicePath(pc, "/dashboard?date=2026-12-01&range=week"));
+        var rows = dashboard.GetProperty("appUsage").EnumerateArray().ToList();
+        Assert.Equal(5, rows.Count);
+
+        var beach = rows[0];
+        Assert.Equal("Beach Buggy Racing 2", beach.GetProperty("appName").GetString());
+        Assert.Equal("Game_x64.exe", beach.GetProperty("processName").GetString());
+        Assert.Equal(76, beach.GetProperty("minutes").GetInt32());
+        Assert.Equal(SteamBeachBuggy, beach.GetProperty("exePath").GetString());
+        Assert.Equal(JsonValueKind.Null, beach.GetProperty("windowTitle").ValueKind);
+        Assert.Equal("folder", beach.GetProperty("ruleTarget").GetProperty("matchType").GetString());
+        Assert.Equal(@"C:\Program Files (x86)\Steam\steamapps\common\Beach Buggy Racing 2\", beach.GetProperty("ruleTarget").GetProperty("pattern").GetString());
+        Assert.Equal("Video", beach.GetProperty("ruleCategory").GetString());
+        Assert.False(beach.TryGetProperty("fileRuleCategory", out _));
+
+        var other = rows.Single(r => r.GetProperty("appName").GetString() == "OtherGame");
+        Assert.Equal(10, other.GetProperty("minutes").GetInt32());
+        Assert.Equal(@"C:\Program Files\Epic Games\OtherGame\", other.GetProperty("ruleTarget").GetProperty("pattern").GetString());
+        Assert.Equal(JsonValueKind.Null, other.GetProperty("ruleCategory").ValueKind);
+
+        var old = rows.Single(r => r.GetProperty("appName").ValueKind == JsonValueKind.Null);
+        Assert.Equal("game_x64.exe", old.GetProperty("processName").GetString());
+        Assert.Equal(5, old.GetProperty("minutes").GetInt32());
+        Assert.Equal(JsonValueKind.Null, old.GetProperty("exePath").ValueKind);
+        Assert.Equal("file", old.GetProperty("ruleTarget").GetProperty("matchType").GetString());
+        Assert.Equal("game_x64.exe", old.GetProperty("ruleTarget").GetProperty("pattern").GetString());
+
+        var markup = rows.Single(r => r.GetProperty("processName").GetString() == "x.exe");
+        Assert.Equal(AppMarkup, markup.GetProperty("appName").GetString());
+        var store = rows.Single(r => r.GetProperty("processName").GetString() == "Minecraft.Windows.exe");
+        Assert.Equal("package", store.GetProperty("ruleTarget").GetProperty("matchType").GetString());
+        Assert.Equal("Microsoft.MinecraftUWP_8wekyb3d8bbwe", store.GetProperty("ruleTarget").GetProperty("pattern").GetString());
+        Assert.Equal(76 + 10 + 5 + 3 + 2, dashboard.GetProperty("totalMinutes").GetInt32());
+    }
+
+    private static UsageDay UsageWith(DateOnly date, params AppActivityHour[] rows) => new(
+        FakePc.KidSid, date, rows.Sum(r => r.Minutes), 0, new Dictionary<string, int> { ["Games"] = rows.Sum(r => r.Minutes) }, rows, [], []);
+
     private static UsageDay Day(DateOnly date, int minutes) => new(
         FakePc.KidSid, date, minutes, 0,
         new Dictionary<string, int> { ["Games"] = minutes },

@@ -30,9 +30,6 @@ namespace ParentalControl.Server.Web;
 /// </summary>
 public static class AdminPolicyApi
 {
-    /// <summary>The WindowsApps folder for the App Rule match of the dashboard (as on a 64-bit PC).</summary>
-    private const string WindowsAppsFolder = @"C:\Program Files\WindowsApps";
-
     public static void Map(ServerRouteGroups groups)
     {
         var g = groups.AdminDevice;
@@ -182,34 +179,42 @@ public static class AdminPolicyApi
                 .Where(d => target is null || string.Equals(d.Sid, target.Sid, StringComparison.OrdinalIgnoreCase))
                 .Select(d => (Row: d, Day: d.Parse())).ToList();
 
+            // app-identity, design D6: one row per SID, exe name (ignoring case) and App Name, with the last non-null path.
             var hourly = new int[24];
-            var perApp = new Dictionary<(string Sid, string Process), int>();
-            foreach (var (_, day) in days)
+            var perApp = new Dictionary<(string Sid, string Process, string AppName), AppRow>(AppKeyComparer.Instance);
+            foreach (var (_, day) in days.OrderBy(d => d.Row.Date))
             {
                 foreach (var activity in day.AppActivity)
                 {
                     if (activity.Hour is >= 0 and < 24)
                         hourly[activity.Hour] += activity.Minutes;
-                    var key = (day.Sid, activity.ProcessName);
-                    perApp[key] = perApp.GetValueOrDefault(key) + activity.Minutes;
+                    var key = (day.Sid, activity.ProcessName, activity.AppName ?? "");
+                    if (!perApp.TryGetValue(key, out var row))
+                        perApp[key] = row = new AppRow(activity.ProcessName, NullIfEmpty(activity.AppName));
+                    row.Minutes += activity.Minutes;
+                    if (!string.IsNullOrEmpty(activity.ExePath))
+                        row.ExePath = activity.ExePath;
                 }
             }
-            var total = perApp.Values.Sum();
-            var resolver = new CategoryResolver(RuleObjects(db, deviceId), WindowsAppsFolder);
-            var appUsage = perApp.OrderByDescending(kv => kv.Value).Select(kv =>
+            var total = perApp.Values.Sum(r => r.Minutes);
+            var rules = RuleObjects(db, deviceId);
+            var appUsage = perApp.OrderByDescending(kv => kv.Value.Minutes).Select(kv =>
             {
                 names.TryGetValue(kv.Key.Sid, out var user);
+                var row = kv.Value;
+                var target = AppRuleTarget.For(row.ProcessName, row.ExePath, AppFolders.Defaults);
                 return new
                 {
-                    fileRuleCategory = resolver.ResolveFileName(kv.Key.Process) is { Rule.MatchType: RuleMatchType.File } res
-                        ? res.Category.ToString()
-                        : null,
                     userId = user?.Id ?? 0,
                     username = user?.DisplayName ?? kv.Key.Sid,
-                    processName = kv.Key.Process,
+                    processName = row.ProcessName,
+                    appName = row.AppName,
+                    exePath = row.ExePath,
                     windowTitle = (string?)null,
-                    minutes = kv.Value,
-                    percentage = total > 0 ? (int)Math.Round((double)kv.Value / total * 100) : 0,
+                    minutes = row.Minutes,
+                    percentage = total > 0 ? (int)Math.Round((double)row.Minutes / total * 100) : 0,
+                    ruleTarget = new { matchType = target.MatchTypeName, pattern = target.Pattern },
+                    ruleCategory = target.FindRule(rules)?.Category.ToString(),
                 };
             }).ToList();
 
@@ -242,6 +247,32 @@ public static class AdminPolicyApi
             });
         });
     }
+
+    /// <summary>One row of the App Usage of the dashboard: the sum of its hours and its last exe path.</summary>
+    private sealed class AppRow(string processName, string? appName)
+    {
+        public string ProcessName { get; } = processName;
+        public string? AppName { get; } = appName;
+        public string? ExePath { get; set; }
+        public int Minutes { get; set; }
+    }
+
+    /// <summary>The SID and the exe name ignore case, the App Name does not (it is a display name).</summary>
+    private sealed class AppKeyComparer : IEqualityComparer<(string Sid, string Process, string AppName)>
+    {
+        public static readonly AppKeyComparer Instance = new();
+
+        public bool Equals((string Sid, string Process, string AppName) x, (string Sid, string Process, string AppName) y) =>
+            string.Equals(x.Sid, y.Sid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.Process, y.Process, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.AppName, y.AppName, StringComparison.Ordinal);
+
+        public int GetHashCode((string Sid, string Process, string AppName) key) => HashCode.Combine(
+            StringComparer.OrdinalIgnoreCase.GetHashCode(key.Sid), StringComparer.OrdinalIgnoreCase.GetHashCode(key.Process),
+            StringComparer.Ordinal.GetHashCode(key.AppName));
+    }
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
     private static List<AppRule> RuleObjects(DbSession db, string deviceId) =>
         RevisionBuilder.EffectiveRules(PolicyRepository.RulesForDevice(db, deviceId))

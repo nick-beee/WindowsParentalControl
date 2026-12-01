@@ -36,6 +36,8 @@ public static class UsageUploadCheck
     /// <summary>A process or file name: the longest file name of Windows.</summary>
     public const int MaxNameLength = 260;
     public const int MaxPathLength = 1024;
+    /// <summary>An App Name (app-identity, design D5): the PC cuts it to 128 characters.</summary>
+    public const int MaxAppNameLength = 128;
     public const int MaxShortText = 64;
 
     /// <summary>The reason why the upload is refused, or null if it is valid.</summary>
@@ -56,6 +58,7 @@ public static class UsageUploadCheck
                 return "The Category Usage of a day summary is not valid.";
             if (day.AppActivity is null || day.AppActivity.Count > MaxAppActivity
                 || day.AppActivity.Any(a => a is null || a.ProcessName is null || a.ProcessName.Length > MaxNameLength
+                                            || a.AppName is { Length: > MaxAppNameLength } || a.ExePath is { Length: > MaxPathLength }
                                             || a.Hour is < 0 or > 23 || a.Minutes is < 0 or > 60))
                 return "The App Activity of a day summary is not valid.";
             if (day.BlockedStarts is null || day.BlockedStarts.Count > MaxBlockedStarts

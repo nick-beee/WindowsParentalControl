@@ -71,6 +71,10 @@ public class ServerLimitsTests
             good with { BlockedStarts = [new BlockedStartSummary("x.exe", @"C:\" + new string('a', 1030), 1, 0, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch)] },
             good with { AppActivity = Enumerable.Range(0, 5001).Select(_ => new AppActivityHour("a.exe", 1, 1)).ToList() },
             good with { AppActivity = [new AppActivityHour("game.exe", 24, 10)] },
+            // app-identity task 3.1: scenario "App Name too long", and a path of 1025 characters.
+            good with { AppActivity = [new AppActivityHour("Game_x64.exe", 10, 10, new string('a', 500), @"C:\Games\Game_x64.exe")] },
+            good with { AppActivity = [new AppActivityHour("Game_x64.exe", 10, 10, new string('a', 129))] },
+            good with { AppActivity = [new AppActivityHour("Game_x64.exe", 10, 10, "Game", @"C:\" + new string('a', 1022))] },
         ];
         foreach (var day in bad)
         {
@@ -82,6 +86,29 @@ public class ServerLimitsTests
         Assert.Equal(HttpStatusCode.OK, (await pc.PostAsync(DeviceRoutes.Usage, new UsageUpload(FakePc.Zone, [good]))).StatusCode);
         // A usage upload is not a change of the parent: it writes no audit entry.
         Assert.Equal(0, server.Database.Read(db => db.ScalarLong("SELECT COUNT(*) FROM audit_log WHERE action LIKE 'usage%'")));
+    }
+
+    // app-identity task 3.1: the longest App Name and path pass; scenario "Summary of an older PC".
+    [Fact]
+    public async Task A_usage_upload_with_the_longest_App_Name_and_path_or_an_older_PC_is_saved()
+    {
+        await using var server = await ServerFixture.StartAsync();
+        using var admin = await AdminSide.SignInAsync(server);
+        using var pc = await AdminSide.PairAsync(server, admin);
+        var longest = new UsageDay(FakePc.KidSid, new DateOnly(2026, 12, 1), 10, 0, new Dictionary<string, int> { ["Games"] = 10 },
+            [new AppActivityHour("Game_x64.exe", 10, 10, new string('a', 128), @"C:\" + new string('a', 1021))], [], []);
+        Assert.Equal(1024, longest.AppActivity[0].ExePath!.Length);
+        Assert.Equal(HttpStatusCode.OK, (await pc.PostAsync(DeviceRoutes.Usage, new UsageUpload(FakePc.Zone, [longest]))).StatusCode);
+
+        // An older PC sends neither appName nor exePath.
+        var older = """
+            {"controlTimeZone":"W. Europe Standard Time","days":[{"sid":"S","date":"2026-12-02","minutesUsed":5,"bonusMinutes":0,
+             "categoryUsage":{"Games":5},"appActivity":[{"processName":"Game_x64.exe","hour":9,"minutes":5}],"blockedStarts":[],"graceRequests":[]}]}
+            """.Replace("\"S\"", "\"" + FakePc.KidSid + "\"");
+        Assert.Equal(HttpStatusCode.OK, (await pc.SendAsync(HttpMethod.Post, DeviceRoutes.Usage, System.Text.Encoding.UTF8.GetBytes(older))).StatusCode);
+        var stored = server.Database.Read(db => Devices.UsageRepository.Range(db, pc.DeviceId, new DateOnly(2026, 12, 2), new DateOnly(2026, 12, 2)))
+            .Single().Parse();
+        Assert.Equal(new AppActivityHour("Game_x64.exe", 9, 5), Assert.Single(stored.AppActivity));
     }
 
     [Fact]
