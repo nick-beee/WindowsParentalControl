@@ -5,6 +5,7 @@ using ParentalControl.Core.Platform;
 using ParentalControl.Core.Services;
 using ParentalControl.Domain.Categories;
 using ParentalControl.Domain.Messages;
+using ParentalControl.Domain.Sessions;
 
 namespace ParentalControl.Service;
 
@@ -62,11 +63,10 @@ public sealed class CategoryEnforcer : IDisposable
     // True after the stored Resume Locks are restored (D6). A failed read is tried again at each tick and logged once.
     private bool _resumeLocksRestored;
     private bool _resumeLockReadFailureLogged;
-    // The last message of a Resume Lock per session. The messages run outside the gate, so two ticks can overlap; the
-    // check and the set run under this lock.
-    private readonly object _resumeLockMessageGate = new();
-    private readonly Dictionary<int, DateTime> _lastResumeLockMessage = new();
-    private static readonly TimeSpan ResumeLockMessageInterval = TimeSpan.FromSeconds(10);
+    // The message of a Resume Lock: at most one shown message in 10 seconds per session, and one lock per session at a
+    // time. The messages run outside the gate, so two ticks can overlap (issue #115).
+    private readonly LockMessageSlots _resumeLockMessages = new(TimeSpan.FromSeconds(10));
+    private const int ResumeLockMessageSeconds = 5;
     private readonly Timer _followUp;
     // A copy of the Pending Suspensions for the status route, which reads it without the lock.
     private volatile IReadOnlyList<SuspendAction> _pendingSnapshot = [];
@@ -390,11 +390,13 @@ public sealed class CategoryEnforcer : IDisposable
     }
 
     /// <summary>
-    /// Locks a session of a Resume Lock: first the message (at most one time in 10 seconds per session), then the Enforced
-    /// Workstation Lock. During a Lock Deferral it sends no message and does not lock; the lock is owed, and the tick at
-    /// the end of the deferral locks again if the Resume Lock still runs. It never closes a program. Call it without the
-    /// lock: the message waits up to 5 seconds outside the gate. The lock itself runs in the gate, after a new check that
-    /// the service did not stop and that the Resume Lock of the user still runs (for example, Bonus Minutes ended it).
+    /// Locks a session of a Resume Lock: first the message (at most one shown message in 10 seconds per session), then the
+    /// Enforced Workstation Lock. During a Lock Deferral it sends no message and does not lock; the lock is owed, and the
+    /// tick at the end of the deferral locks again if the Resume Lock still runs. While another tick sends the message
+    /// to the session, it does nothing: that tick locks after its message (issue #115). It never closes a program. Call
+    /// it without the lock: the message waits up to some seconds outside the gate. The lock itself runs in the gate,
+    /// after a new check that the service did not stop and that the Resume Lock of the user still runs (for example,
+    /// Bonus Minutes ended it).
     /// </summary>
     private void LockForResumeLock(int sessionId, int userId)
     {
@@ -402,37 +404,70 @@ public sealed class CategoryEnforcer : IDisposable
         if (_stopped || !_resumes.IsLocked(userId) || _locker.ShouldDefer(sessionId, reason))
             return;
 
-        if (TakeResumeLockMessageSlot(sessionId, DateTime.UtcNow))
-        {
-            var texts = SessionTexts.For(SettingsRepository.GetLanguagePreset());
-            NotificationManager.SendMessage(sessionId, texts["resume_lock_title"], texts["resume_lock_body"],
-                isWarning: true, timeoutSeconds: 5, wait: true);
-        }
+        var start = _resumeLockMessages.TryStart(sessionId, DateTime.UtcNow);
+        if (start == LockMessageStart.Busy)
+            return;
 
-        lock (_gate)
+        DateTime? shownAtUtc = null;
+        try
         {
-            if (_stopped || !_resumes.IsLocked(userId))
+            if (start == LockMessageStart.Message)
+                shownAtUtc = SendResumeLockMessage(sessionId, userId);
+
+            lock (_gate)
             {
-                _logger.Information("Session {SessionId} not locked: the Resume Lock ended before the lock", sessionId);
-                return;
+                if (_stopped || !_resumes.IsLocked(userId))
+                {
+                    _logger.Information("Session {SessionId} not locked: the Resume Lock ended before the lock", sessionId);
+                    return;
+                }
+                if (_locker.Lock(sessionId, reason))
+                {
+                    _sessionTracker.OnSessionLock(sessionId, $"{reason} - workstation locked");
+                    _logger.Information("Session {SessionId} locked: {Reason}", sessionId, reason);
+                }
             }
-            if (_locker.Lock(sessionId, reason))
-            {
-                _sessionTracker.OnSessionLock(sessionId, $"{reason} - workstation locked");
-                _logger.Information("Session {SessionId} locked: {Reason}", sessionId, reason);
-            }
+        }
+        finally
+        {
+            _resumeLockMessages.Finish(sessionId, shownAtUtc);
         }
     }
 
-    /// <summary>True if no message of a Resume Lock went to the session in the last 10 seconds; then it records this one.</summary>
-    private bool TakeResumeLockMessageSlot(int sessionId, DateTime nowUtc)
+    /// <summary>
+    /// Sends the message of a Resume Lock and waits until the child closes it or its timeout ends. A message that closes
+    /// at once did not show (right after an unlock, the switch from the Winlogon desktop closes it), so it is sent again
+    /// as <see cref="LockMessageRetry"/> decides (issue #115). Returns the start of the message that showed, or null.
+    /// </summary>
+    private DateTime? SendResumeLockMessage(int sessionId, int userId)
     {
-        lock (_resumeLockMessageGate)
+        var texts = SessionTexts.For(SettingsRepository.GetLanguagePreset());
+        var timeout = TimeSpan.FromSeconds(ResumeLockMessageSeconds);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var attempt = 1; ; attempt++)
         {
-            if (_lastResumeLockMessage.TryGetValue(sessionId, out var last) && nowUtc - last <= ResumeLockMessageInterval)
-                return false;
-            _lastResumeLockMessage[sessionId] = nowUtc;
-            return true;
+            var startedUtc = DateTime.UtcNow;
+            var result = NotificationManager.Send(sessionId, texts["resume_lock_title"], texts["resume_lock_body"],
+                isWarning: true, timeoutSeconds: ResumeLockMessageSeconds, wait: true);
+            if (LockMessageRetry.WasShown(result))
+            {
+                _logger.Information("Message of the Resume Lock shown in session {SessionId} (try {Attempt}, {Ms} ms)",
+                    sessionId, attempt, Math.Round(result.Elapsed.TotalMilliseconds));
+                return startedUtc;
+            }
+
+            var delay = LockMessageRetry.NextDelay(result, attempt, watch.Elapsed, timeout);
+            if (delay is null)
+            {
+                _logger.Warning("Message of the Resume Lock not shown in session {SessionId} after {Attempts} tries (last try: sent {Sent}, response {Response}, error {Error}, {Ms} ms); locking without it",
+                    sessionId, attempt, result.Sent, result.Response, result.Win32Error, Math.Round(result.Elapsed.TotalMilliseconds));
+                return null;
+            }
+            _logger.Information("Message of the Resume Lock not shown in session {SessionId} (try {Attempt}: sent {Sent}, response {Response}, error {Error}, {Ms} ms); sending it again in {Delay} ms",
+                sessionId, attempt, result.Sent, result.Response, result.Win32Error, Math.Round(result.Elapsed.TotalMilliseconds), delay.Value.TotalMilliseconds);
+            Thread.Sleep(delay.Value);
+            if (_stopped || !_resumes.IsLocked(userId))
+                return null;
         }
     }
 

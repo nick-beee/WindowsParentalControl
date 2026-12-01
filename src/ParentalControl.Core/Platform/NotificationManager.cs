@@ -1,11 +1,21 @@
 using ParentalControl.Domain.Messages;
 using ParentalControl.Core.Data;
+using ParentalControl.Domain.Sessions;
 namespace ParentalControl.Core.Platform;
 
 public static class NotificationManager
 {
-    public static bool SendMessage(int sessionId, string title, string message, bool isWarning = false, int timeoutSeconds = 20, bool wait = false)
+    public static bool SendMessage(int sessionId, string title, string message, bool isWarning = false, int timeoutSeconds = 20, bool wait = false) =>
+        Send(sessionId, title, message, isWarning, timeoutSeconds, wait).Sent;
+
+    /// <summary>
+    /// Sends a session message with <c>WTSSendMessageW</c> and returns the full result: the return value, the response
+    /// (<c>IDOK</c>, <c>IDTIMEOUT</c> = 32000, <c>IDASYNC</c> = 32001), the Win32 error of a failed call and the time
+    /// that the call took. With <paramref name="wait"/> the call returns when the child closes the message or at its timeout.
+    /// </summary>
+    public static SessionMessageResult Send(int sessionId, string title, string message, bool isWarning = false, int timeoutSeconds = 20, bool wait = false)
     {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var style = isWarning
@@ -15,7 +25,7 @@ public static class NotificationManager
             var titleBytes = (title ?? string.Empty).Length * 2;
             var messageBytes = (message ?? string.Empty).Length * 2;
 
-            return NativeMethods.WTSSendMessageW(
+            var sent = NativeMethods.WTSSendMessageW(
                 NativeMethods.WTS_CURRENT_SERVER_HANDLE,
                 sessionId,
                 title ?? string.Empty,
@@ -24,12 +34,14 @@ public static class NotificationManager
                 messageBytes,
                 style,
                 timeoutSeconds,
-                out _,
+                out var response,
                 wait);
+            var error = sent ? 0 : System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+            return new SessionMessageResult(sent, response, error, watch.Elapsed);
         }
         catch
         {
-            return false;
+            return new SessionMessageResult(false, 0, -1, watch.Elapsed);
         }
     }
 
