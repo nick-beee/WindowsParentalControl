@@ -6,7 +6,7 @@ using ParentalControl.Domain.PolicySync;
 namespace ParentalControl.Admin.Views;
 
 /// <summary>
-/// The dialog "Mit Server verbinden" (central-policy-server, design D7). The steps are in <see cref="ServerPairing"/>;
+/// The dialog "Connect to server" (central-policy-server, design D7). The steps are in <see cref="ServerPairing"/>;
 /// this window holds only the UI state and the two confirmations of the parent: the certificate of a server that
 /// Windows does not trust (trust on first use), and the fingerprint of the Server Signing Key.
 /// </summary>
@@ -35,11 +35,11 @@ public partial class ServerConnectWindow : Window
         }
         if (!PairingCode.TryNormalize(CodeBox.Text, out var code))
         {
-            StatusText.Text = "Der Pairing-Code ist nicht gültig. Er hat 10 Zeichen, zum Beispiel ABCDE-FGHJK.";
+            StatusText.Text = ServerPairing.PairingCodeNotValid;
             return;
         }
 
-        SetBusy(true, "Die Verbindung zum Server wird geprüft ...");
+        SetBusy(true, "Checking the connection to the server ...");
         try
         {
             // Step 1: the certificate, before the Pairing Code leaves the PC.
@@ -48,47 +48,47 @@ public partial class ServerConnectWindow : Window
             if (!certificate.TrustedByOs)
             {
                 var trust = MessageBox.Show(this,
-                    "Windows vertraut dem Zertifikat dieses Servers nicht. Das ist normal für das selbst signierte Zertifikat des Servers.\n\n" +
-                    $"Fingerabdruck des Zertifikats:\n{certificate.Fingerprint}\n\n" +
-                    $"Inhaber: {certificate.Subject}\nGültig bis: {certificate.NotAfterUtc.ToLocalTime():dd.MM.yyyy}\n\n" +
-                    "Vergleichen Sie den Fingerabdruck mit dem Fingerabdruck des Zertifikats in der Web-Verwaltung des Servers. " +
-                    "Wählen Sie „Ja“ nur, wenn beide gleich sind. Der PC vertraut danach nur diesem Zertifikat.",
-                    "Zertifikat bestätigen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                    "Windows does not trust the certificate of this server. This is normal for the self-signed certificate of the Policy Server.\n\n" +
+                    $"Fingerprint of the certificate:\n{certificate.Fingerprint}\n\n" +
+                    $"Subject: {certificate.Subject}\nValid until: {certificate.NotAfterUtc.ToLocalTime():yyyy-MM-dd}\n\n" +
+                    "Compare the fingerprint with the fingerprint of the certificate in the web admin of the Policy Server. " +
+                    "Select \"Yes\" only if the two are equal. After that, the PC trusts only this certificate.",
+                    "Confirm the certificate", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
                 if (trust != MessageBoxResult.Yes)
                 {
-                    StatusText.Text = "Abgebrochen. Der Pairing-Code wurde nicht gesendet, und es wurde nichts gespeichert.";
+                    StatusText.Text = "Cancelled. The Pairing Code was not sent, and nothing was saved.";
                     return;
                 }
                 pin = certificate.SpkiPin;
             }
 
             // Step 2: the Device Key and POST /api/pair.
-            StatusText.Text = "Der Geräteschlüssel wird erstellt, und der PC meldet sich beim Server an ...";
+            StatusText.Text = "Creating the Device Key and registering the PC with the server ...";
             using var pending = await _pairing.StartAsync(url, code, pin, CancellationToken.None);
 
             // Step 3: the fingerprint of the Server Signing Key. Only a confirmation saves the Pairing.
             var confirm = MessageBox.Show(this,
-                $"Der Server hat den PC als Gerät „{pending.DeviceId}“ angenommen.\n\n" +
-                $"Fingerabdruck des Server-Signaturschlüssels:\n{pending.ServerKeyFingerprint}\n\n" +
-                "Vergleichen Sie ihn mit dem Fingerabdruck in der Web-Verwaltung des Servers. Wählen Sie „Ja“ nur, wenn beide gleich sind. " +
-                "Bei „Nein“ bleibt der PC im lokalen Modus, und es wird nichts gespeichert.",
-                "Fingerabdruck bestätigen", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                $"The server accepted the PC as the device \"{pending.DeviceId}\".\n\n" +
+                $"Fingerprint of the Server Signing Key:\n{pending.ServerKeyFingerprint}\n\n" +
+                "Compare it with the fingerprint in the web admin of the Policy Server. Select \"Yes\" only if the two are equal. " +
+                "If you select \"No\", the PC stays in Local Mode, and nothing is saved.",
+                "Confirm the fingerprint", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (confirm != MessageBoxResult.Yes)
             {
-                StatusText.Text = "Der Abbruch wird an den Server gesendet ...";
+                StatusText.Text = "Sending the cancel to the server ...";
                 var confirmed = await _pairing.CancelAsync(pending, CancellationToken.None);
                 StatusText.Text = confirmed
-                    ? "Abgebrochen. Der PC bleibt im lokalen Modus. Der Server hat das Gerät entfernt."
-                    : "Abgebrochen. Der PC bleibt im lokalen Modus. Der Server hat den Abbruch nicht bestätigt: Entfernen Sie das Gerät in der Web-Verwaltung des Servers.";
+                    ? "Cancelled. The PC stays in Local Mode. The server removed the device."
+                    : "Cancelled. The PC stays in Local Mode. The server did not confirm the cancel: remove the device in the web admin of the Policy Server.";
                 return;
             }
 
-            StatusText.Text = "Die erste Revision wird angewendet ...";
+            StatusText.Text = "Applying the first revision ...";
             AppliedRevision = await _pairing.ConfirmAsync(pending, CancellationToken.None);
             MessageBox.Show(this,
-                $"Dieser PC ist jetzt mit dem Server {url} verbunden (Revision {AppliedRevision}).\n\n" +
-                "Der Dienst startet die Verbindung innerhalb von 30 Sekunden. Limits, Zeitpläne und Ausnahmen ändern Sie ab jetzt in der Web-Verwaltung des Servers.",
-                "Verbunden", MessageBoxButton.OK, MessageBoxImage.Information);
+                $"This PC is now connected to the server {url} (revision {AppliedRevision}).\n\n" +
+                "The service starts the connection within 30 seconds. From now on, change the limits, the schedules and the exceptions in the web admin of the Policy Server.",
+                "Connected", MessageBoxButton.OK, MessageBoxImage.Information);
             _busy = false;
             DialogResult = true;
         }
@@ -98,7 +98,7 @@ public partial class ServerConnectWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Fehler: " + ex.Message;
+            StatusText.Text = "Error: " + ex.Message;
         }
         finally
         {

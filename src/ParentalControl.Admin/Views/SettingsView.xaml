@@ -28,10 +28,10 @@
                         <Button DockPanel.Dock="Right"
                                 Style="{StaticResource MaterialDesignIconForegroundButton}"
                                 Command="{Binding RefreshServerStatusCommand}"
-                                ToolTip="Status neu lesen" Width="28" Height="28">
+                                ToolTip="Read the status again" Width="28" Height="28">
                             <md:PackIcon Kind="Refresh" Width="18" Height="18" />
                         </Button>
-                        <TextBlock Text="🌐 Policy-Server"
+                        <TextBlock Text="🌐 Policy Server"
                                    FontSize="14" FontWeight="DemiBold"
                                    Foreground="{DynamicResource MaterialDesign.Brush.Primary.Foreground}"
                                    VerticalAlignment="Center" />
@@ -40,7 +40,7 @@
 
                 <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2">
                     <StackPanel>
-                        <TextBlock Text="Empfohlen: Ein Policy-Server verwaltet die Limits dieses PCs. Sie ändern sie dann in der Web-Verwaltung des Servers, auch vom Handy. Der PC setzt die Limits weiter selbst durch, auch wenn der Server nicht erreichbar ist."
+                        <TextBlock Text="Recommended: a Policy Server manages the limits of this PC. You then change them in the web admin of the Policy Server, also from a phone. The PC still enforces the limits itself, also when the server is not reachable."
                                    TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,16" LineHeight="20" />
                         <Border Visibility="{Binding IsRemovedByServer, Converter={StaticResource BooleanToVisibilityConverter}}"
                                 Background="#FEE2E2" BorderBrush="#DC2626" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,12">
@@ -48,12 +48,12 @@
                         </Border>
                         <TextBlock Text="{Binding ServerStatusText}" TextWrapping="Wrap" FontFamily="Consolas, Segoe UI" Margin="0,0,0,16" LineHeight="20" />
                         <WrapPanel Margin="0,0,0,8">
-                            <Button Content="Mit Server verbinden"
+                            <Button Content="Connect to server"
                                     Command="{Binding ConnectServerCommand}"
                                     Visibility="{Binding IsLocalMode, Converter={StaticResource BooleanToVisibilityConverter}}"
                                     Style="{StaticResource MaterialDesignRaisedButton}"
                                     Margin="0,0,12,8" />
-                            <Button Content="Vom Server trennen"
+                            <Button Content="Disconnect from server"
                                     Command="{Binding DisconnectServerCommand}"
                                     Visibility="{Binding IsServerMode, Converter={StaticResource BooleanToVisibilityConverter}}"
                                     Background="#D32F2F" Foreground="White" BorderBrush="#D32F2F"

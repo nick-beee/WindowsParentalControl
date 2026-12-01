@@ -92,7 +92,7 @@ export const de = {
   pairingSigningKey: 'Fingerabdruck des Server-Signaturschlüssels',
   pairingTls: 'Fingerabdruck des Zertifikats (TLS)',
   pairingSteps: [
-    'Öffne auf dem PC Parental Control Admin und wähle „Mit Server verbinden“.',
+    'Öffne auf dem PC Parental Control Admin und wähle „Connect to server“.',
     'Gib die Adresse des Servers und den Pairing-Code ein.',
     'Wenn Parental Control Admin den Fingerabdruck des Zertifikats zeigt, vergleiche ihn mit dem TLS-Fingerabdruck hier. Hinter einem Proxy mit einem vertrauenswürdigen Zertifikat (zum Beispiel Tailscale serve) fragt Parental Control Admin nicht danach.',
     'Vergleiche dann den Fingerabdruck des Server-Signaturschlüssels. Bestätige nur, wenn alle Zeichen gleich sind. Sonst brich ab und entferne den PC hier.',

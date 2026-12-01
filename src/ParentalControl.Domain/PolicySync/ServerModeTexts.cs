@@ -1,18 +1,14 @@
 namespace ParentalControl.Domain.PolicySync;
 
 /// <summary>
-/// The German texts of Server Mode (central-policy-server, design D12, D13) for the local web admin, the Admin app and
-/// the Telegram bot. The Domain holds them, so the service and the Admin app show the same text.
+/// The German texts of Server Mode (central-policy-server, design D12, D13) for the local web admin and the Telegram
+/// bot. The web admin has a copy of <see cref="Managed"/> in <c>de.ts</c>. The Admin app is English: its texts are in
+/// <c>ServerLinkStatus</c> (Core).
 /// </summary>
 public static class ServerModeTexts
 {
-    /// <summary>The text of the local web admin and of the Admin app in Server Mode, with the server address.</summary>
+    /// <summary>The text of the local web admin in Server Mode, with the server address.</summary>
     public static string Managed(string serverUrl) => $"Dieser PC wird vom Server {serverUrl} verwaltet.";
-
-    /// <summary>The text of the read-only policy editors of the Admin app in Server Mode (design D12).</summary>
-    public static string ReadOnlyEditors(string serverUrl) =>
-        Managed(serverUrl) + " Limits, Zeitpläne, Ausnahmen, Pausen und Nachrichten ändern Sie in der Web-Verwaltung des Servers. "
-        + "Bonusminuten, die Zeitzone, Telegram, die Anmeldung (TOTP) und der Datenordner bleiben hier änderbar.";
 
     /// <summary>The Telegram answer if a Device Policy Edit does not reach the server (design D13).</summary>
     public const string PolicyEditUnreachable = "Der Server ist nicht erreichbar. Die Änderung gilt nicht.";

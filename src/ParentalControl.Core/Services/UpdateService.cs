@@ -120,7 +120,7 @@ public static class UpdateService
     /// no other process can change, rename or delete the checked file.
     /// </summary>
     private static async Task<(bool Success, string? InstallerPath, FileStream? Handle, string Message)> DownloadVerifiedInstallerAsync(
-        IProgress<int>? progress, CancellationToken cancellationToken)
+        IProgress<int>? progress, bool english, CancellationToken cancellationToken)
     {
         string releaseJson;
         try
@@ -135,14 +135,14 @@ public static class UpdateService
         catch (Exception ex)
         {
             _logger.Error(ex, "Failed to read the latest release for the update");
-            return (false, null, null, $"Die neueste Version ist nicht lesbar: {ex.Message}");
+            return (false, null, null, Text(english, $"Die neueste Version ist nicht lesbar: {ex.Message}", $"The latest version cannot be read: {ex.Message}"));
         }
 
         var selection = UpdateReleasePolicy.Select(releaseJson, AppVersion.GitHubRepo, AppVersion.Current);
         if (!selection.IsAccepted)
         {
             _logger.Warning("Update refused: {Reason}", selection.Refusal);
-            return (false, null, null, $"Update abgelehnt: {selection.Refusal}");
+            return (false, null, null, Text(english, $"Update abgelehnt: {selection.Refusal}", $"Update refused: {selection.Refusal}"));
         }
 
         var candidate = selection.Candidate!;
@@ -154,7 +154,8 @@ public static class UpdateService
             if (expectedHash is null)
             {
                 _logger.Warning("Update refused: the checksum file of {Tag} is not valid", candidate.Tag);
-                return (false, null, null, $"Update abgelehnt: {UpdateReleasePolicy.ChecksumFileName} ist nicht gültig.");
+                return (false, null, null, Text(english, $"Update abgelehnt: {UpdateReleasePolicy.ChecksumFileName} ist nicht gültig.",
+                    $"Update refused: {UpdateReleasePolicy.ChecksumFileName} is not valid."));
             }
 
             // A new directory with a random name for each download. The child cannot prepare it in advance.
@@ -183,27 +184,29 @@ public static class UpdateService
                 handle.Dispose();
                 TryDelete(installerPath);
                 _logger.Warning("Update refused: the SHA-256 of {Path} is not the hash of release {Tag}", installerPath, candidate.Tag);
-                return (false, null, null, "Update abgelehnt: Die SHA-256 des Installers passt nicht zur Version.");
+                return (false, null, null, Text(english, "Update abgelehnt: Die SHA-256 des Installers passt nicht zur Version.",
+                    "Update refused: the SHA-256 of the installer does not match the release."));
             }
 
             _logger.Information("Installer {Version} downloaded and SHA-256 verified: {Path}", candidate.Version, installerPath);
-            return (true, installerPath, handle, "Das Update ist heruntergeladen und geprüft.");
+            return (true, installerPath, handle, Text(english, "Das Update ist heruntergeladen und geprüft.", "The update is downloaded and checked."));
         }
         catch (Exception ex)
         {
             _logger.Error(ex, "Failed to download the update installer");
-            return (false, null, null, $"Das Update ist nicht heruntergeladen: {ex.Message}");
+            return (false, null, null, Text(english, $"Das Update ist nicht heruntergeladen: {ex.Message}", $"The update is not downloaded: {ex.Message}"));
         }
     }
 
     /// <summary>
     /// Downloads and checks the installer of the latest release (see <see cref="DownloadVerifiedInstallerAsync"/>).
-    /// For the Admin app: it releases the handle and gives the path of the checked installer.
+    /// For the Admin app: it releases the handle and gives the path of the checked installer. The message is English,
+    /// because the Admin app is English.
     /// </summary>
     public static async Task<(bool Success, string? InstallerPath, string Message)> DownloadVerifiedUpdateAsync(
         IProgress<int>? progress = null, CancellationToken cancellationToken = default)
     {
-        var (success, path, handle, message) = await DownloadVerifiedInstallerAsync(progress, cancellationToken);
+        var (success, path, handle, message) = await DownloadVerifiedInstallerAsync(progress, english: true, cancellationToken);
         handle?.Dispose();
         return (success, path, message);
     }
@@ -248,18 +251,25 @@ public static class UpdateService
         }
     }
 
+    /// <summary>The German text for the web admin, or the English text for the Admin app.</summary>
+    private static string Text(bool english, string german, string englishText) => english ? englishText : german;
+
     private static void TryDelete(string path)
     {
         try { File.Delete(path); } catch { }
     }
 
-    public static (bool Success, string Message) LaunchInstaller(string installerPath, bool silent = false)
+    /// <summary>
+    /// Starts the checked installer. <paramref name="english"/> selects the language of the message: English for the
+    /// Admin app, German for the web admin.
+    /// </summary>
+    public static (bool Success, string Message) LaunchInstaller(string installerPath, bool silent = false, bool english = false)
     {
         try
         {
             if (string.IsNullOrWhiteSpace(installerPath) || !File.Exists(installerPath))
             {
-                return (false, "Die Installer-Datei fehlt.");
+                return (false, Text(english, "Die Installer-Datei fehlt.", "The installer file is missing."));
             }
 
             _logger.Information("Launching update installer (Silent={Silent}): {Path}", silent, installerPath);
@@ -275,12 +285,12 @@ public static class UpdateService
             // The lock keeps a handle that a probe or agent start makes inheritable out of this start (N6).
             lock (Platform.ProcessLaunchLock.Gate)
                 Process.Start(startInfo)?.Dispose();
-            return (true, "Der Installer läuft.");
+            return (true, Text(english, "Der Installer läuft.", "The installer runs."));
         }
         catch (Exception ex)
         {
             _logger.Error(ex, "Failed to launch update installer");
-            return (false, $"Der Installer startet nicht: {ex.Message}");
+            return (false, Text(english, $"Der Installer startet nicht: {ex.Message}", $"The installer does not start: {ex.Message}"));
         }
     }
 
@@ -317,7 +327,7 @@ public static class UpdateService
 
         try
         {
-            var (downloaded, installerPath, handle, msg) = await DownloadVerifiedInstallerAsync(progress, cancellationToken);
+            var (downloaded, installerPath, handle, msg) = await DownloadVerifiedInstallerAsync(progress, english: false, cancellationToken);
             if (!downloaded || string.IsNullOrWhiteSpace(installerPath) || handle is null)
             {
                 handle?.Dispose();

@@ -278,16 +278,16 @@ The PC keeps this address. For another address, unpair the PC and pair it again.
 
    Each fingerprint has 4 groups of 8 characters, for example `ABCDEFGH IJKLMNOP QRSTUVWX YZ234567`. The log of the container shows the same two fingerprints at each start. Keep the dialog open until step 6. If the code expires, select **Neuen Code erzeugen**.
 2. On the PC, sign in with an administrator account and start **Parental Control Admin**.
-3. Open the settings. In the card **Policy-Server**, select **Mit Server verbinden**.
-4. Enter the address that the PC uses (see the table above) and the Pairing Code. Select **Verbinden**.
-5. If Windows does not trust the certificate, the dialog **Zertifikat bestätigen** shows its fingerprint. Compare it with the TLS fingerprint in the web admin. Select **Ja** only if both are equal. Behind a TLS proxy, the PC sees the certificate of the proxy. Windows usually trusts it, so this dialog does not come.
-6. The dialog **Fingerabdruck bestätigen** shows the fingerprint of the Server Signing Key. Compare it with the web admin. Select **Ja** only if both are equal. This step always comes.
-7. The Admin app shows "Dieser PC ist jetzt mit dem Server … verbunden". The service starts the connection within 30 seconds.
+3. Open the settings. In the card **Policy Server**, select **Connect to server**.
+4. Enter the address that the PC uses (see the table above) and the Pairing Code. Select **Connect**.
+5. If Windows does not trust the certificate, the dialog **Confirm the certificate** shows its fingerprint. Compare it with the TLS fingerprint in the web admin. Select **Yes** only if both are equal. Behind a TLS proxy, the PC sees the certificate of the proxy. Windows usually trusts it, so this dialog does not come.
+6. The dialog **Confirm the fingerprint** shows the fingerprint of the Server Signing Key. Compare it with the web admin. Select **Yes** only if both are equal. This step always comes.
+7. The Admin app shows "This PC is now connected to the server …". The service starts the connection within 30 seconds.
 8. Close the dialog in the web admin. The PC is now in the card **PCs**. Select **Auswählen** (or the PC in **PC auswählen**) to see its rules and its usage.
 
-If you select **Nein** at a fingerprint, the Admin app deletes the Device Key and sends the cancel to the server. The PC stays in Local Mode. If the server did not confirm the cancel, the card **PCs** shows the PC with the badge **nicht bestätigt**. Remove it with **PC entfernen**.
+If you select **No** at a fingerprint, the Admin app deletes the Device Key and sends the cancel to the server. The PC stays in Local Mode. If the server did not confirm the cancel, the card **PCs** shows the PC with the badge **nicht bestätigt**. Remove it with **PC entfernen**.
 
-The server refuses a Pairing Code after 5 wrong tries, also if the code is correct after them. It accepts at most 20 wrong codes in one hour from all sources. After that, wait one hour. The Admin app shows "Der Pairing-Code ist falsch, abgelaufen oder schon benutzt." for a refused code: make a new code with **PC hinzufügen**.
+The server refuses a Pairing Code after 5 wrong tries, also if the code is correct after them. It accepts at most 20 wrong codes in one hour from all sources. After that, wait one hour. The Admin app shows "The Pairing Code is wrong, expired or already used." for a refused code: make a new code with **PC hinzufügen**.
 
 The Device Key is a CNG machine key on the PC. It is not exportable, and only SYSTEM and the Administrators group can use it. The PC signs each request with it.
 
@@ -328,13 +328,13 @@ In Server Mode, the local web admin of the PC is off. `http://localhost:5050/adm
 ### Unpair on the PC
 
 1. On the PC, start **Parental Control Admin** as an administrator.
-2. In the card **Policy-Server**, select **Vom Server trennen** and confirm.
+2. In the card **Policy Server**, select **Disconnect from server** and confirm.
 
 The Admin app sends a signed removal to the server, deletes the Device Key and deletes the server link. The PC keeps the last applied policy and continues in Local Mode with the same limits. The local web admin works again with the TOTP secret of the PC.
 
 ### Remove the PC on the server
 
-In the card **PCs** of the web admin, select **PC entfernen** and confirm. The list then shows the PC with the badge **entfernt**. The server then sends the PC no further revision, and the waiting commands of the PC expire. The PC keeps the last applied policy and stays in Server Mode. The Admin app shows "Der Server hat diesen PC entfernt". Then unpair the PC in the Admin app, or pair it again with a new Pairing Code. A removed PC cannot come back with its old Device ID.
+In the card **PCs** of the web admin, select **PC entfernen** and confirm. The list then shows the PC with the badge **entfernt**. The server then sends the PC no further revision, and the waiting commands of the PC expire. The PC keeps the last applied policy and stays in Server Mode. The Admin app shows "The server removed this PC". Then unpair the PC in the Admin app, or pair it again with a new Pairing Code. A removed PC cannot come back with its old Device ID.
 
 ## 11. Reset the admin sign-in
 
@@ -425,7 +425,7 @@ To apply new `PCS_TLS_NAMES` at once, delete `/data/keys/tls.pem` and restart th
 
 ### The status of a PC
 
-The Admin app shows the status in the card **Policy-Server**: the address, the Device ID, the last contact, the applied revision and the last error. The service writes an event for each kind of error, at most one time per hour.
+The Admin app shows the status in the card **Policy Server**: the address, the Device ID, the last contact, the applied revision and the last error. The service writes an event for each kind of error, at most one time per hour.
 
 The last error starts with a kind, for example `connection: …` or `http: The server answered HTTP 401 (time).`. For a refused request, the code in the parentheses comes from the server.
 

@@ -5,7 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using ParentalControl.Core.Data;
 using ParentalControl.Core;
 using ParentalControl.Core.Models;
-using ParentalControl.Domain.PolicySync;
+using ParentalControl.Core.ServerSync;
 
 namespace ParentalControl.Admin.ViewModels;
 
@@ -109,7 +109,7 @@ public partial class UserDetailViewModel : ObservableObject
         try { link = ServerMode.Refresh(); }
         catch { link = ServerMode.Link; }
         IsServerMode = link is not null;
-        ManagedText = link is null ? string.Empty : ServerModeTexts.ReadOnlyEditors(link.ServerUrl);
+        ManagedText = link is null ? string.Empty : ServerLinkStatus.ReadOnlyEditors(link.ServerUrl);
     }
 
     /// <summary>True if the policy can change here. Else it shows the text that names the server and returns false.</summary>
@@ -118,7 +118,7 @@ public partial class UserDetailViewModel : ObservableObject
         RefreshMode();
         if (!IsServerMode)
             return true;
-        MessageBox.Show(ManagedText, "Vom Server verwaltet", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(ManagedText, "Managed by the server", MessageBoxButton.OK, MessageBoxImage.Information);
         return false;
     }
 
