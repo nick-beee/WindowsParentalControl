@@ -54,7 +54,7 @@ The service SHALL apply a Request Decision only if its signature is valid for th
 - **THEN** the PC refuses it and the request stays pending
 
 ### Requirement: The child sees the answer in Server Mode
-After the PC applies a Request Decision, it SHALL show the child the same message as an answer from the bot in Local Mode, in the Language Preset of the PC: the bonus, the schedule exception, the day schedule, or the decline with its reason. For an approval it SHALL show the message only after it applied the revision with the change.
+After the PC applies a Request Decision, it SHALL show the child the same message as an answer from the bot in Local Mode, in the Language Preset of the PC: the bonus, the schedule exception, the day schedule, or the decline with its reason. For an approval it SHALL show the message only after it applied the revision with the change. For a request of an earlier day it SHALL only mark the request and show no message.
 
 #### Scenario: Approval with a new revision
 - **WHEN** the parent approves 30 minutes and the PC applies the revision with the Bonus Grant and then the decision
@@ -78,7 +78,7 @@ In Server Mode the Admin app SHALL offer "Move bot to server" while the PC has a
 ## MODIFIED Requirements
 
 ### Requirement: Server Commands run one time and only in time
-In Server Mode the service SHALL run a Server Command (`lock`, `sign_out`, `end_break` or `security_lock` for a user of this PC) only if its signature is valid for the saved Server Signing Key, it names the Device ID of this PC, its expiry is not past in server time, and the PC did not run a command with the same id. It SHALL never use the clock of the PC for the expiry.
+In Server Mode the service SHALL run a Server Command (`lock`, `sign_out` or `end_break` for a user of this PC, or `security_lock` for a session of this PC) only if its signature is valid for the saved Server Signing Key, it names the Device ID of this PC, its expiry is not past in server time, and the PC did not run a command with the same id. It SHALL never use the clock of the PC for the expiry.
 
 #### Scenario: Lock from the server
 - **WHEN** the PC is connected and the parent sends `lock` with a countdown of 15 seconds for the child in the server web admin
