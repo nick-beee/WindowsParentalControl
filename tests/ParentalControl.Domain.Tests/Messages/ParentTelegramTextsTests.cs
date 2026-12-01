@@ -75,4 +75,29 @@ public class ParentTelegramTextsTests
     [Fact]
     public void EscapeMarksTheMarkdownCharacters() =>
         Assert.Equal("a\\_b\\*c\\[d\\`e", ParentTelegramTexts.Escape("a_b*c[d`e"));
+
+    // app-identity task 2.7: spec app-usage "The Telegram status names the active app".
+    [Fact]
+    public void ActiveProgramNamesTheAppNameAndTheExe() =>
+        Assert.Equal("🎮 Aktives Programm: Beach Buggy Racing 2 (`Game\\_x64.exe`)",
+            ParentTelegramTexts.ActiveProgram("Beach Buggy Racing 2", "Game_x64.exe"));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void ActiveProgramWithoutAnAppNameNamesTheExeOnly(string? appName) =>
+        Assert.Equal("🎮 Aktives Programm: `RobloxPlayerBeta.exe`", ParentTelegramTexts.ActiveProgram(appName, "RobloxPlayerBeta.exe"));
+
+    [Fact]
+    public void ActiveProgramEscapesMarkdownInTheAppName()
+    {
+        var text = ParentTelegramTexts.ActiveProgram("*Super*_Game_ [1]`", "a.exe");
+        Assert.Equal("🎮 Aktives Programm: \\*Super\\*\\_Game\\_ \\[1]\\` (`a.exe`)", text);
+    }
+
+    [Fact]
+    public void ActiveProgramEscapesHtmlForTheServer() =>
+        Assert.Equal("🎮 Aktives Programm: &lt;b&gt;x&lt;/b&gt; (<code>a&amp;b.exe</code>)",
+            ParentTelegramTexts.ActiveProgram("<b>x</b>", "a&b.exe", TelegramMarkup.Html));
 }

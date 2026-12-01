@@ -22,9 +22,17 @@ public static class StorePackage
     /// the PublisherId in lower case. Both inputs are compared after <see cref="WindowsPath.Canonicalize"/>; a null
     /// or relative folder gives false (fail closed).
     /// </summary>
-    public static bool TryGetFamilyName(string? exePath, string? windowsAppsFolder, out string familyName)
+    public static bool TryGetFamilyName(string? exePath, string? windowsAppsFolder, out string familyName) =>
+        TryGetPackageFolder(exePath, windowsAppsFolder, out _, out familyName);
+
+    /// <summary>
+    /// As <see cref="TryGetFamilyName"/>, and also gives the canonical package folder (with a trailing ""). The name of
+    /// that folder is the package full name. The App Name lookup reads the package manifest in it (app-identity, design D2).
+    /// </summary>
+    public static bool TryGetPackageFolder(string? exePath, string? windowsAppsFolder, out string packageFolder, out string familyName)
     {
         familyName = "";
+        packageFolder = "";
         var path = WindowsPath.Canonicalize(exePath);
         var folder = WindowsPath.CanonicalizeFolder(windowsAppsFolder);
         if (path is null || folder is null || !WindowsPath.IsBelow(path, folder))
@@ -45,6 +53,7 @@ public static class StorePackage
             return false;
 
         familyName = name + "_" + publisherId.ToLowerInvariant();
+        packageFolder = folder + rest[..separator] + @"\";
         return true;
     }
 

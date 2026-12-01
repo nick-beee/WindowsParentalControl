@@ -45,6 +45,12 @@ An optional weekday and weekend minute value on an App Rule. It replaces the Cat
 ## Category Usage
 The whole minutes that a Restricted User spends with an exe of one App Category as a Counted Process on one day. The Session Probe samples give the time, under the gap rule. System and a locked session add no time. No data of the Session Agent adds time.
 
+## App Usage
+The minutes of a Restricted User for one exe name and App Name on one day, and for each hour of that day (the App Activity). The Session Probe samples give the time, the same samples as the Category Usage; no data of the Session Agent adds time. Each row keeps the last full exe path and the last window title. Two exes with the same file name and different App Names get separate rows. The App Usage changes no limit; the window title never leaves the PC.
+
+## App Name
+The display name of a counted exe, from its Store package (the display name in the package manifest), its game library folder (the first folder below `steamapps\common`, `Epic Games`, `Riot Games` or `XboxGames`) or its version information (the ProductName, then the FileDescription), in this order. A row without one shows the exe name. It is cosmetic and untrusted text: the admin pages show it only as text and always with the exe name, and it never matches an App Rule or changes a category, a limit, a Break, a Category Break or a block.
+
 ## Category Limit
 The daily limit of an App Category: the weekend value on Saturday and Sunday, the weekday value on the other days, plus today's Bonus Minutes. A category can have no limit.
 

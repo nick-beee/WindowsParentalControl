@@ -182,11 +182,19 @@ public sealed record UsageDay(
     [property: JsonPropertyName("blockedStarts")] IReadOnlyList<BlockedStartSummary> BlockedStarts,
     [property: JsonPropertyName("graceRequests")] IReadOnlyList<GraceRequestSummary> GraceRequests);
 
-/// <summary>A row of <c>app_activity_hourly</c>: the minutes of one process in one hour (0 to 23) of the day.</summary>
+/// <summary>
+/// A row of <c>app_activity_named</c>: the minutes of one exe name and App Name in one hour (0 to 23) of the day
+/// (app-identity, design D5). <see cref="AppName"/> and <see cref="ExePath"/> are null if the row has none; an older PC
+/// sends neither field. The row never carries a window title.
+/// </summary>
+/// <param name="AppName">The App Name: cosmetic and untrusted text, at most 128 characters.</param>
+/// <param name="ExePath">The last full exe path of the row.</param>
 public sealed record AppActivityHour(
     [property: JsonPropertyName("processName")] string ProcessName,
     [property: JsonPropertyName("hour")] int Hour,
-    [property: JsonPropertyName("minutes")] int Minutes);
+    [property: JsonPropertyName("minutes")] int Minutes,
+    [property: JsonPropertyName("appName")] string? AppName = null,
+    [property: JsonPropertyName("exePath")] string? ExePath = null);
 
 /// <summary>A row of <c>blocked_starts</c>: the starts of one Blocked Program on the day.</summary>
 /// <param name="ClosedCount">The starts that the service closed.</param>
