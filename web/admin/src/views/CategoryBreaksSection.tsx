@@ -75,7 +75,8 @@ function CategoryBreakRow({ user, item, reload }: RowProps) {
         result.queued ? t.commandQueued(t.commandKind('end_category_break'), name) : t.categoryBreakEnded(category, name),
       )
     } catch (e) {
-      notify.error(e instanceof ApiError && e.status === 409 ? t.categoryBreakNotRunning : errorMessage(e))
+      // A 409 of the PC: no Category Break runs. A 409 of the server: the PC does not know category breaks (its own text).
+      notify.error(e instanceof ApiError && e.status === 409 && host === 'pc' ? t.categoryBreakNotRunning : errorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -120,7 +121,10 @@ function CategoryBreakRow({ user, item, reload }: RowProps) {
         />
       </td>
       <td>
-        {endsAt !== null ? (
+        {locked && item.enabled ? (
+          // A rule that is on for a PC that lost the feature: the PC refuses each revision until the rule is off.
+          <span className="badge badge-pending">⚠️ {t.categoryBreakLockedOn}</span>
+        ) : endsAt !== null ? (
           <span className="badge badge-pending">⏸️ {t.categoryBreakRunning(clockTime(endsAt))}</span>
         ) : item.enabled && host === 'server' ? (
           <span className="badge badge-approved">{t.breakOnBadge}</span>

@@ -69,10 +69,10 @@ public static class PolicyFeatures
 
     /// <summary>
     /// The features that a PC must know to enforce the policy: <see cref="CategoryBreaks"/> if a user has a Category Break
-    /// Rule that is on. A rule that is off restricts nothing, so an older PC can drop it.
+    /// Rule that is on. A rule that is off restricts nothing, so an older PC can drop it; a removed user is not restricted.
     /// </summary>
     public static IReadOnlyList<string> Required(PolicyContent policy) =>
-        policy.Users.Any(u => u.CategoryBreakRules?.Any(r => r.Enabled) == true) ? [CategoryBreaks] : [];
+        policy.Users.Any(u => !u.Removed && u.CategoryBreakRules?.Any(r => r is not null && r.Enabled) == true) ? [CategoryBreaks] : [];
 
     /// <summary>
     /// The policy with the guard key <see cref="PolicySettings.RequiresKey"/> when it needs a feature, and without the key

@@ -242,6 +242,13 @@ internal static class DeviceActions
             c.Actions.Add(new AnswerAction(tap.CallbackId, ServerTelegramTexts.DeviceGone));
             return;
         }
+        // Only to a device that still knows category breaks (spec "The server sends end_category_break").
+        if (!DeviceRepository.HasPolicyFeature(db, ticket.DeviceId, PolicyFeatures.CategoryBreaks))
+        {
+            TelegramStore.SetTicketState(db, ticket.TicketId, TelegramStore.StateDone, "no_feature");
+            c.Actions.Add(new AnswerAction(tap.CallbackId, Web.ServerTexts.CategoryBreaksUnsupported));
+            return;
+        }
         var command = CommandService.Insert(db, key, c.Now, ticket.DeviceId, ServerCommandKind.EndCategoryBreak, ticket.Sid,
             new ServerCommandParameters(BreakStartedUtc: started, Category: category.ToString()), Actor);
         TelegramStore.SetTicketCommand(db, ticket.TicketId, command.CommandId);

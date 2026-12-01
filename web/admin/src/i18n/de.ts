@@ -289,6 +289,7 @@ export const de = {
     `Die Pause für ${category} von ${user} jetzt beenden? Die Programme laufen dann weiter.`,
   categoryBreakEnded: (category: string, user: string) => `Die Pause für ${category} von ${user} ist beendet.`,
   categoryBreakNotRunning: 'Für diese Kategorie läuft keine Pause mehr.',
+  categoryBreakLockedOn: 'An, aber der PC kennt die Regel nicht. Speichern schaltet sie aus.',
   colPlayMinutes: 'Spielzeit N (Min.)',
 
   // ── Screen captures ──

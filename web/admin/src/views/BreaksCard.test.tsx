@@ -313,6 +313,40 @@ describe('Category Breaks in the card "Pausen"', () => {
     expect(screen.queryByRole('button', { name: t.categoryBreakEndLabel(games, 'Kid') })).toBeNull()
   })
 
+  it('on the server: a rule that is on for a PC without the feature says that a save turns it off', async () => {
+    mockFetch({
+      'GET /api/admin/devices/dev-1/breaks': [item()],
+      'GET /api/admin/devices/dev-1/category-breaks': [categoryUser([categoryItem({ enabled: true })], { deviceSupported: false })],
+    })
+    render(
+      <ApiProvider value={createApi('/api/admin/devices/dev-1')} host="server">
+        <NoticeProvider>
+          <BreaksCard tick={0} />
+        </NoticeProvider>
+      </ApiProvider>,
+    )
+    expect(await screen.findByText(new RegExp(t.categoryBreakLockedOn))).toBeInTheDocument()
+  })
+
+  it('on the server: a 409 of the end shows the text of the server', async () => {
+    mockFetch({
+      'GET /api/admin/devices/dev-1/breaks': [item()],
+      'GET /api/admin/devices/dev-1/category-breaks': [categoryUser([categoryItem()])],
+      'POST /api/admin/devices/dev-1/category-breaks/7/Games/end': () => json({ error: t.categoryBreakUnsupported }, 409),
+    })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(
+      <ApiProvider value={createApi('/api/admin/devices/dev-1')} host="server">
+        <NoticeProvider>
+          <BreaksCard tick={0} />
+        </NoticeProvider>
+      </ApiProvider>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: t.categoryBreakEndLabel(games, 'Kid') }))
+    expect(await screen.findAllByText(t.categoryBreakUnsupported)).not.toHaveLength(0)
+    expect(screen.queryByText(t.categoryBreakNotRunning)).toBeNull()
+  })
+
   it('on the server: an end button for each rule that is on, which queues the command', async () => {
     const calls = mockFetch({
       'GET /api/admin/devices/dev-1/breaks': [item()],

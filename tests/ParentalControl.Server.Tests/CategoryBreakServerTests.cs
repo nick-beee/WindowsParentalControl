@@ -328,6 +328,55 @@ public class CategoryBreakServerTests
     }
 
     [Fact]
+    public async Task A_tap_after_the_PC_lost_the_feature_sends_nothing()
+    {
+        // Spec "The server sends end_category_break": only to a device with the feature (a PC that was downgraded after the notice).
+        var (server, admin, pc) = await StartAsync(bot: true);
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        await PollAsync(pc, Features);
+        var now = server.Time.GetUtcNow();
+        var notice = await SendAlertAsync(server, pc, now, now.AddMinutes(15));
+        await PollAsync(pc, null);
+
+        await TelegramSide.TapAsync(server, notice, "Pause beenden");
+        Assert.Equal(ServerTexts.CategoryBreaksUnsupported, TelegramSide.Answers(server).Single());
+        Assert.Equal(0L, server.Database.Read(db => db.ScalarLong("SELECT COUNT(*) FROM commands")));
+    }
+
+    [Fact]
+    public async Task A_global_change_keeps_the_guard_key_of_a_device_with_a_rule_on()
+    {
+        var (server, admin, pc) = await StartAsync();
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        await PollAsync(pc, Features);
+        var kid = await AdminSide.UserIdAsync(admin, pc);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsync(Path(pc, kid, "Games"), Rule(true))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsync(AdminSide.DevicePath(pc, "/categories"),
+            ServerFixture.Json(new { category = "Video", weekdayMinutes = 30, weekendMinutes = 30 }))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync(AdminSide.DevicePath(pc, "/settings"),
+            ServerFixture.Json(new { telegramNotifyBreak = true }))).StatusCode);
+
+        var document = AdminSide.NewestDocument(server, pc);
+        Assert.Equal(4, document.Revision);
+        Assert.Equal("category_breaks", document.Policy.Settings[PolicySettings.RequiresKey]);
+    }
+
+    [Fact]
+    public async Task The_PUT_checks_the_user_before_the_body_as_the_PC()
+    {
+        var (server, admin, pc) = await StartAsync();
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsync(Path(pc, 999999, "Games"), ServerFixture.Json(new { enabled = true }))).StatusCode);
+    }
+
+    [Fact]
     public async Task An_alert_with_System_is_refused()
     {
         var (server, admin, pc) = await StartAsync(bot: true);

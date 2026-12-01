@@ -887,6 +887,9 @@ public static class AdminPolicyApi
             return DeviceGone();
         if (CategoryError(category, out var parsed) is { } categoryError)
             return categoryError;
+        // The order of the checks of the PC: the user (404) before the body (400).
+        if (database.Read(db => UserOf(db, deviceId, userId)) is not { IsRestricted: true })
+            return Error(StatusCodes.Status404NotFound, ServerTexts.NoRestrictedUser);
         if (await ReadObjectAsync(ctx) is not { } root
             || !root.TryGetProperty("enabled", out var enabled) || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
             || !TryInt(root, "useMinutes", out var useMinutes) || !TryInt(root, "breakMinutes", out var breakMinutes))
@@ -923,14 +926,18 @@ public static class AdminPolicyApi
             return DeviceGone();
         if (CategoryError(category, out var parsed) is { } categoryError)
             return categoryError;
-        var (user, supported) = database.Read(db => (UserOf(db, deviceId, userId),
-            DeviceRepository.HasPolicyFeature(db, deviceId, PolicyFeatures.CategoryBreaks)));
-        if (user is not { IsRestricted: true })
+        if (database.Read(db => UserOf(db, deviceId, userId)) is not { IsRestricted: true } user)
             return Error(StatusCodes.Status404NotFound, ServerTexts.NoRestrictedUser);
-        if (!supported)
+        CommandRow command;
+        try
+        {
+            command = commands.Send(deviceId, ServerCommandKind.EndCategoryBreak, user.Sid,
+                new ServerCommandParameters(Category: parsed.ToString()), Actor(ctx));
+        }
+        catch (FeatureMissingException)
+        {
             return Error(StatusCodes.Status409Conflict, ServerTexts.CategoryBreaksUnsupported);
-        var command = commands.Send(deviceId, ServerCommandKind.EndCategoryBreak, user.Sid,
-            new ServerCommandParameters(Category: parsed.ToString()), Actor(ctx));
+        }
         return Results.Json(new { ended = false, queued = true, commandId = command.CommandId, state = command.State },
             statusCode: StatusCodes.Status202Accepted);
     }

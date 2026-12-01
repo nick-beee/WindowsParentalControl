@@ -30,6 +30,9 @@ public enum CommandResultOutcome
 /// never delivers a command after its expiry: it shows it as expired. The result of the PC sets the state done (for
 /// <c>done</c>) or failed (for each other result), and keeps the result and its detail.
 /// </summary>
+/// <summary>The device did not name the policy feature that a command needs (category-breaks, ADR 0017).</summary>
+public sealed class FeatureMissingException(string feature) : InvalidOperationException($"The device does not know the policy feature {feature}.");
+
 public sealed class CommandService(ServerDatabase database, ServerSigningKey key, DeviceSignals signals, TimeProvider time)
 {
     public const int MaxMessageLength = 500;
@@ -75,7 +78,12 @@ public sealed class CommandService(ServerDatabase database, ServerSigningKey key
                 effective = parameters?.BreakStartedUtc is { } start ? new ServerCommandParameters(BreakStartedUtc: start) : null;
                 break;
             case ServerCommandKind.EndCategoryBreak:
-                // category-breaks (design D8): the category, and the start only from a Telegram button.
+                // category-breaks (design D8, spec "The server sends end_category_break"): only to a device that named the
+                // feature in its last valid poll. The check runs in the transaction of the insert, so a poll that clears the
+                // features cannot slip between the check and the insert.
+                if (!DeviceRepository.HasPolicyFeature(db, deviceId, PolicyFeatures.CategoryBreaks))
+                    throw new FeatureMissingException(PolicyFeatures.CategoryBreaks);
+                // The category, and the start only from a Telegram button.
                 if (!Domain.Categories.AppCategories.TryParse(parameters?.Category, out var category)
                     || !Domain.Breaks.CategoryBreakRule.IsAllowedCategory(category))
                     throw new ArgumentException("An end of a Category Break needs an App Category other than System.", nameof(parameters));
