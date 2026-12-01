@@ -32,7 +32,7 @@
             <!-- ═══ EXPANDED WIDGET ═══ -->
             <Border x:Name="ExpandedPanel"
                     Width="240"
-                    Height="192"
+                    MinHeight="192"
                     Background="#131c2e"
                     BorderBrush="#2563eb"
                     BorderThickness="1.5"
@@ -67,6 +67,9 @@
                                 <TextBlock x:Name="CurfewIcon" Text="🌙 " FontSize="10" Visibility="Collapsed" />
                                 <TextBlock x:Name="CurfewText" Text="--:--" FontSize="10" Foreground="#475569" />
                             </StackPanel>
+                            <!-- One line per running Category Break (category-breaks, design D7). -->
+                            <TextBlock x:Name="CategoryBreakText" FontSize="10" Foreground="#fbbf24" HorizontalAlignment="Center"
+                                       TextAlignment="Center" Margin="0,2,0,0" Visibility="Collapsed" />
                         </StackPanel>
                     </Border>
 

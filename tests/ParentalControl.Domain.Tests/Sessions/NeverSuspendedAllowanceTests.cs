@@ -34,6 +34,31 @@ public class NeverSuspendedAllowanceTests
     }
 
     [Fact]
+    public void Never_suspended_exe_in_a_Games_Category_Break_gets_the_fallback()
+    {
+        // category-breaks 2.4: the probe host passes "limit reached or in a Category Break" as the exhausted test, so a
+        // never-suspended Games exe counts toward the Probe Lock during a Games Category Break while Games has time left.
+        var gamesLimitReached = false;
+        var gamesBreakRuns = true;
+        bool Exhausted(AppCategory c) => c == AppCategory.Games && (gamesLimitReached || gamesBreakRuns);
+        const string windowsGame = @"C:\Windows\Games\solitaire.exe";
+        var allowance = New();
+        Assert.Empty(Run(allowance, Sel(P(windowsGame, AppCategory.Games)), 0, 60, exhausted: Exhausted));
+        Assert.Equal([windowsGame], allowance.Sample(S(61), true, Sel(P(windowsGame, AppCategory.Games)), S(1), Exhausted));
+
+        // Without the Category Break the exe has time left and gets nothing.
+        gamesBreakRuns = false;
+        Assert.Empty(Run(New(), Sel(P(windowsGame, AppCategory.Games)), 0, 120, exhausted: Exhausted));
+    }
+
+    [Fact]
+    public void Agent_Window_Budget_still_exempts_the_agent_during_a_Category_Break()
+    {
+        // The agent in Unknown during an Unknown Category Break: the exempt part does not count (design, Risks).
+        Assert.Empty(Run(New(), Sel(P(Agent, AppCategory.Unknown, agent: true)), 0, 300, exhausted: c => c == AppCategory.Unknown, agentExempt: 5));
+    }
+
+    [Fact]
     public void Thirty_seconds_give_no_fallback()
     {
         Assert.Empty(Run(New(), Sel(P(Notepad, AppCategory.Unknown)), 0, 30));

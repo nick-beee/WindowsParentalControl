@@ -88,6 +88,30 @@ public static class AgentTexts
     public static string CategoryBreakLine(TextSet texts, Categories.AppCategory category, string endsLocal) =>
         texts.Format("category_break_line", ("name", CategoryNames.For(category, texts.Preset)), ("break_end", endsLocal));
 
+    /// <summary>
+    /// The lines of the running Category Breaks of a status answer, in the order of the answer. An entry with an unknown
+    /// category, with System or without a time is left out: the agent shows only what it can name.
+    /// </summary>
+    public static IReadOnlyList<string> CategoryBreakLines(TextSet texts, IEnumerable<(string? Category, string? EndsLocal)> breaks) =>
+        breaks.Where(b => !string.IsNullOrWhiteSpace(b.EndsLocal)
+                          && Categories.AppCategories.TryParse(b.Category, out var c) && c != Categories.AppCategory.System)
+            .Select(b =>
+            {
+                Categories.AppCategories.TryParse(b.Category, out var category);
+                return CategoryBreakLine(texts, category, b.EndsLocal!);
+            })
+            .ToList();
+
+    /// <summary>
+    /// The tray tooltip: the base text and one line per running Category Break, cut to <see cref="TrayTooltipMaxLength"/>
+    /// characters (the limit of <c>NotifyIcon.Text</c>).
+    /// </summary>
+    public static string TrayTooltip(string baseText, IReadOnlyList<string> breakLines)
+    {
+        var text = breakLines.Count == 0 ? baseText : baseText + "\n" + string.Join("\n", breakLines);
+        return text.Length > TrayTooltipMaxLength ? text[..TrayTooltipMaxLength] : text;
+    }
+
     /// <summary>The tooltip of the tray icon for the remaining time.</summary>
     public static string RemainingTooltip(TextSet texts, int remainingSeconds)
     {

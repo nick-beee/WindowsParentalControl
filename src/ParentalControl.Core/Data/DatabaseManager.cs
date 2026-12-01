@@ -335,6 +335,30 @@ public static class DatabaseManager
                 warned_1 INTEGER NOT NULL DEFAULT 0
             );
 
+            -- category-breaks (design D12): the Category Break Rule and the state of each user and App Category.
+            CREATE TABLE IF NOT EXISTS category_break_rules (
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                category TEXT NOT NULL,
+                enabled INTEGER NOT NULL,
+                use_minutes INTEGER NOT NULL,
+                break_minutes INTEGER NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, category)
+            );
+
+            CREATE TABLE IF NOT EXISTS category_break_state (
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                category TEXT NOT NULL,
+                play_minutes INTEGER NOT NULL DEFAULT 0,
+                last_play_utc TEXT NULL,
+                break_started_utc TEXT NULL,
+                break_ends_utc TEXT NULL,
+                suspended_any INTEGER NOT NULL DEFAULT 0,
+                warned_5 INTEGER NOT NULL DEFAULT 0,
+                warned_1 INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, category)
+            );
+
             CREATE TABLE IF NOT EXISTS blocked_starts (
                 user_id INTEGER NOT NULL,
                 date TEXT NOT NULL,

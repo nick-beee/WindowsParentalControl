@@ -24,6 +24,7 @@ public sealed class UsageMonitorWorker : BackgroundService
     private const string CountOperation = "count of the session time";
     private const string CheckOperation = "limit check";
     private const string CategoryCheckOperation = "category check";
+    private const string CategoryBreakCheckOperation = "category break check";
     private const string ProbeOperation = "storage probe";
 
 #if VM_TEST
@@ -214,6 +215,19 @@ public sealed class UsageMonitorWorker : BackgroundService
             catch (Exception ex)
             {
                 _logger.Error(ex, "Error during the break check");
+            }
+
+            // Category Breaks (category-breaks, design D5): after the session Break, before the category check, so that a
+            // Category Break that starts now suspends in the same tick. It is a limit check: an error fails the tick.
+            try
+            {
+                _categoryEnforcer.CategoryBreaks.Tick();
+            }
+            catch (Exception ex)
+            {
+                readFailed = true;
+                var failure = _health.ReportFailure(CategoryBreakCheckOperation, ex);
+                _logger.Error(ex, "Error during the Category Break check ({Cause})", failure.Kind);
             }
 
             // 4. App Categories: warnings, suspension and resume. An error here must not stop the session checks. The

@@ -173,6 +173,19 @@ public sealed class BreakEnforcer
         return state.IsBreakRunning(DateTime.UtcNow) ? state.BreakEndsUtc : null;
     }
 
+    /// <summary>
+    /// The minutes of Continuous Use until the next Break of the user, or null if the Break Rule is off or a Break runs
+    /// (category-breaks, design D5: a session Break that comes first stops the Category Break warning and start).
+    /// </summary>
+    public int? MinutesUntilNextBreak(int userId)
+    {
+        // A read only: the tick of the Breaks runs first and ends a Break whose end time is past.
+        var rule = BreakRepository.GetRule(userId);
+        var state = ReadState(userId);
+        if (!rule.Enabled || state.IsBreakRunning(DateTime.UtcNow)) return null;
+        return Math.Max(0, rule.UseMinutes - state.ContinuousUseMinutes);
+    }
+
     // --- Tick (called by UsageMonitorWorker) ---
 
     /// <summary>
@@ -242,7 +255,7 @@ public sealed class BreakEnforcer
     /// Both are null without a schedule. The same rule as in <see cref="UsageMonitorWorker"/>: the day and the Schedule
     /// Window are in the Control Time Zone, and the used time includes the Pending Usage.
     /// </summary>
-    private static (int? MinutesUntilOtherLock, DateTime? ScheduleEndUtc) OtherLockTimes(int userId, Domain.Time.ControlClock clock)
+    internal static (int? MinutesUntilOtherLock, DateTime? ScheduleEndUtc) OtherLockTimes(int userId, Domain.Time.ControlClock clock)
     {
         var moment = clock.Read();
         var today = moment.Today;

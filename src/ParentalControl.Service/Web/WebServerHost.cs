@@ -36,6 +36,7 @@ public sealed class WebServerHost : BackgroundService
     private readonly ForegroundHistory _foregroundHistory;
     private readonly CategoryEnforcer _categoryEnforcer;
     private readonly BreakEnforcer _breakEnforcer;
+    private CategoryBreakEnforcer _categoryBreaks => _categoryEnforcer.CategoryBreaks;
     private readonly SessionLocker _sessionLocker;
     private readonly AdminAccessService _adminAccess;
     private readonly ParentActions _parentActions;
@@ -1749,6 +1750,94 @@ public sealed class WebServerHost : BackgroundService
                 : Results.Conflict(new { error = "Bei diesem Benutzer läuft keine Pause." });
         });
 
+        // ═══ Category Breaks (category-breaks, design D11). The admin gate covers each route below /api/admin/; in Server
+        // Mode each of them answers 403. The Policy Server has the same request and response shapes. ═══
+        app.MapGet("/api/admin/category-breaks", (HttpContext ctx) =>
+        {
+            var now = DateTime.UtcNow;
+            return Results.Ok(UserRepository.GetAll().Where(u => u.IsRestricted)
+                .OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase)
+                .Select(u => new
+                {
+                    userId = u.Id,
+                    username = u.Username,
+                    deviceSupported = true,
+                    categories = _categoryBreaks.GetStatus(u.Id).Select(s => CategoryBreakItem(s, now)).ToList(),
+                })
+                .ToList());
+        });
+
+        app.MapPut("/api/admin/category-breaks/{userId:int}/{category}", async (HttpContext ctx, int userId, string category) =>
+        {
+            if (!AppCategories.TryParse(category, out var parsed) || !CategoryBreakRule.IsAllowedCategory(parsed))
+                return Results.BadRequest(new { error = CategoryBreakCategoryError(category) });
+            var user = UserRepository.GetById(userId);
+            if (user is null || !user.IsRestricted)
+                return Results.NotFound(new { error = "Diesen eingeschränkten Benutzer gibt es nicht." });
+
+            JsonElement root;
+            try { root = (await JsonDocument.ParseAsync(ctx.Request.Body)).RootElement.Clone(); }
+            catch (JsonException) { return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." }); }
+
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("enabled", out var enabledProp)
+                || enabledProp.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+                || !TryReadWholeNumber(root, "useMinutes", out var useMinutes)
+                || !TryReadWholeNumber(root, "breakMinutes", out var breakMinutes))
+                return Results.BadRequest(new { error = "Die Felder enabled (true oder false), useMinutes und breakMinutes (ganze Zahlen) sind nötig." });
+
+            var rule = new CategoryBreakRule(enabledProp.GetBoolean(), useMinutes, breakMinutes);
+            if (!rule.IsValid)
+                return Results.BadRequest(new { error = CategoryBreakRangeError });
+
+            _categoryBreaks.ChangeRule(user, parsed, rule);
+            _logger.Information("Web Admin set the Category Break Rule {Category} of {Username} to {Rule}", parsed, user.Username, rule);
+            var status = _categoryBreaks.GetStatus(user.Id).First(s => s.Category == parsed);
+            return Results.Ok(CategoryBreakItem(status, DateTime.UtcNow));
+        });
+
+        app.MapPost("/api/admin/category-breaks/{userId:int}/{category}/end", (HttpContext ctx, int userId, string category) =>
+        {
+            if (!AppCategories.TryParse(category, out var parsed) || !CategoryBreakRule.IsAllowedCategory(parsed))
+                return Results.BadRequest(new { error = CategoryBreakCategoryError(category) });
+            var user = UserRepository.GetById(userId);
+            if (user is null || !user.IsRestricted)
+                return Results.NotFound(new { error = "Diesen eingeschränkten Benutzer gibt es nicht." });
+
+            // The programs of the category resume within the next tick; nothing closes (hard rule). The Server Command
+            // end_category_break runs the same code (ParentActions).
+            return _parentActions.EndCategoryBreak(user, parsed) == ParentEndOutcome.Ended
+                ? Results.Ok(new { ended = true })
+                : Results.Conflict(new { error = "Für diese Kategorie läuft keine Pause." });
+        });
+
+    }
+
+    /// <summary>The German text of the range check of a Category Break Rule (web admin, PC and Policy Server).</summary>
+    internal static readonly string CategoryBreakRangeError =
+        $"Die Spielzeit muss {CategoryBreakRule.MinUseMinutes} bis {CategoryBreakRule.MaxUseMinutes} Minuten haben, " +
+        $"die Pause {CategoryBreakRule.MinBreakMinutes} bis {CategoryBreakRule.MaxBreakMinutes} Minuten.";
+
+    private static string CategoryBreakCategoryError(string category) =>
+        AppCategories.TryParse(category, out var parsed) && parsed == AppCategory.System
+            ? "System kann keine Pause haben."
+            : "Diese Kategorie gibt es nicht.";
+
+    /// <summary>One category of <c>GET /api/admin/category-breaks</c>. A category without a rule has the form values, off.</summary>
+    private static object CategoryBreakItem(CategoryBreakStatus s, DateTime nowUtc)
+    {
+        var rule = s.Rule ?? CategoryBreakRule.FormDefault;
+        return new
+        {
+            category = s.Category.ToString(),
+            enabled = s.Rule?.Enabled ?? false,
+            useMinutes = rule.UseMinutes,
+            breakMinutes = rule.BreakMinutes,
+            playMinutes = s.PlayMinutes,
+            breakEndsAt = s.BreakEndsUtc is { } end && end > nowUtc
+                ? DateTime.SpecifyKind(end, DateTimeKind.Utc).ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+                : null,
+        };
     }
 
     /// <summary>One item of <c>GET /api/admin/breaks</c>. <c>breakEndsAt</c> is a UTC time, or null if no Break runs.</summary>
