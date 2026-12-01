@@ -16,6 +16,9 @@ public enum SuspensionReason
 
     /// <summary>The exe is a Blocked Program, and the process did not start after the block took effect.</summary>
     Blocked,
+
+    /// <summary>The App Category of the exe is in a Category Break of the user (change <c>category-breaks</c>, design D4).</summary>
+    CategoryBreak,
 }
 
 /// <summary>A process that the service suspended. The pid and the start time identify the process.</summary>
@@ -23,10 +26,18 @@ public sealed record SuspensionRecord(int Pid, DateTime StartTimeUtc, int Sessio
     SuspensionReason Reason = SuspensionReason.Limit);
 
 /// <summary>
-/// The category of an exe for a user, whether the exe has no time left today, and whether it is a Blocked Program
-/// (the caller uses <see cref="BlockedStartDecider.IsBlockedProgram"/>).
+/// The category of an exe for a user, whether the exe has no time left today, whether it is a Blocked Program
+/// (the caller uses <see cref="BlockedStartDecider.IsBlockedProgram"/>), and whether its App Category is in a Category
+/// Break of the user.
 /// </summary>
-public sealed record ExeVerdict(AppCategory Category, bool IsExhausted, bool IsBlocked = false);
+public sealed record ExeVerdict(AppCategory Category, bool IsExhausted, bool IsBlocked = false, bool IsInBreak = false)
+{
+    /// <summary>
+    /// True if the exe still has a reason to stay suspended apart from a block: no time left, or a Category Break of its
+    /// category. System never has one. The Child Resume and the Resume Lock use it with the block check of the caller.
+    /// </summary>
+    public bool HasLimitOrBreak => Category != AppCategory.System && (IsExhausted || IsInBreak);
+}
 
 /// <summary>A process to suspend. <see cref="IsRecorded"/> is true if a record exists (the process runs again).</summary>
 public sealed record SuspendAction(SessionProcess Process, int UserId, AppCategory Category, string ExePath, bool IsRecorded,
@@ -78,6 +89,11 @@ public sealed record PlannerInput(
 /// A process of a Blocked Program is suspended with the reason Blocked, also without a Foreground Window, and
 /// stays suspended while the block applies, also if its exe has time left. When the block ends, its record
 /// changes to Limit if the exe has no time left and was a Foreground Window today; else the process resumes.
+/// A process whose App Category is in a Category Break is suspended with the reason CategoryBreak, with the same
+/// candidate rule as a limit (a Foreground Window today). A record keeps the first reason of the order block, limit,
+/// Category Break, and changes it when that reason ends or a stronger one starts. A recorded process with a limit or a
+/// Category Break stays suspended without a Foreground Window since the last service start. A record resumes only when
+/// no reason applies (change <c>category-breaks</c>, design D4).
 /// </summary>
 public static class SuspensionPlanner
 {
@@ -122,11 +138,16 @@ public static class SuspensionPlanner
                 verdict = input.Verdict(userId, path);
             }
 
+            // A record of a limit or a Category Break was a candidate (a Foreground Window today) at its suspension, so it
+            // keeps both reasons without a new Foreground Window. A record of a block needs one for them, as a new candidate.
+            var wasCandidate = record.Reason != SuspensionReason.Blocked;
             var reason = verdict is null ? (SuspensionReason?)null
                 : BlockApplies(verdict, path!) ? SuspensionReason.Blocked
-                : verdict.IsExhausted && verdict.Category != AppCategory.System
-                  && (record.Reason == SuspensionReason.Limit || input.WasForeground(record.UserId, path!)) ? SuspensionReason.Limit
-                : null;
+                : verdict.Category == AppCategory.System ? null
+                : !(verdict.IsExhausted || verdict.IsInBreak) ? null
+                : !wasCandidate && !input.WasForeground(record.UserId, path!) ? null
+                : verdict.IsExhausted ? SuspensionReason.Limit
+                : SuspensionReason.CategoryBreak;
 
             if (reason is not { } keep)
             {
@@ -164,12 +185,13 @@ public static class SuspensionPlanner
                 continue;
             }
 
-            if (verdict.Category == AppCategory.System || !verdict.IsExhausted)
+            if (verdict.Category == AppCategory.System || !(verdict.IsExhausted || verdict.IsInBreak))
                 continue;
             if (!input.WasForeground(userId, path))
                 continue;
 
-            toSuspend.Add(new SuspendAction(process, userId, verdict.Category, path, IsRecorded: false));
+            toSuspend.Add(new SuspendAction(process, userId, verdict.Category, path, IsRecorded: false,
+                verdict.IsExhausted ? SuspensionReason.Limit : SuspensionReason.CategoryBreak));
         }
 
         return new SuspensionPlan(toSuspend, toResume, toDrop, toRelabel);

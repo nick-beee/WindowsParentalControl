@@ -27,7 +27,7 @@ public enum ResumeLockEndReason
     /// <summary>The parent gave Bonus Minutes after the start of the lock.</summary>
     BonusMinutes,
 
-    /// <summary>No resumed exe still has no time left or is still a Blocked Program.</summary>
+    /// <summary>No resumed exe still has no time left, is still a Blocked Program, or is still in a Category Break.</summary>
     NoReasonLeft,
 }
 
@@ -316,7 +316,7 @@ public sealed class ResumeLocks
 
     /// <summary>
     /// Ends each Resume Lock whose reason ended: a new day, more Bonus Minutes than at its start, or no resumed exe that
-    /// <paramref name="stillDue"/> keeps (no time left, or a Blocked Program). The count of the user starts again at 0, and
+    /// <paramref name="stillDue"/> keeps (no time left, a Blocked Program, or a Category Break). The count of the user starts again at 0, and
     /// the 30-second gap of the user ends too.
     /// </summary>
     public IReadOnlyList<ResumeLockEnd> Release(DateOnly day, Func<int, int> bonusMinutes, Func<int, string, bool> stillDue)

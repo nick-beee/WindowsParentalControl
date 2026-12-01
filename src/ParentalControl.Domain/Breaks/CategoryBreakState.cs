@@ -1,0 +1,40 @@
+namespace ParentalControl.Domain.Breaks;
+
+/// <summary>
+/// The stored state of one Restricted User and App Category (table <c>category_break_state</c>). All times are UTC.
+/// </summary>
+/// <param name="PlayMinutes">The Category Play Time: whole minutes of Category Usage since the last Category Rest or Category Break.</param>
+/// <param name="LastPlayUtc">The time of the last sample that added Category Play Time, or the service start (design D3).</param>
+/// <param name="BreakStartedUtc">The start of the stored Category Break, or null.</param>
+/// <param name="BreakEndsUtc">The end of the stored Category Break, or null. It runs while the time is before this value.</param>
+/// <param name="SuspendedAny">The running Category Break suspended at least one process (the end message goes out only then).</param>
+/// <param name="Warned5">The 5-minute warning of this cycle went out.</param>
+/// <param name="Warned1">The 1-minute warning of this cycle went out.</param>
+public sealed record CategoryBreakState(
+    int PlayMinutes,
+    DateTime? LastPlayUtc,
+    DateTime? BreakStartedUtc,
+    DateTime? BreakEndsUtc,
+    bool SuspendedAny,
+    bool Warned5,
+    bool Warned1)
+{
+    public static CategoryBreakState Empty { get; } = new(0, null, null, null, false, false, false);
+
+    /// <summary>True if a Category Break is stored, also if its end time is already past.</summary>
+    public bool HasBreak => BreakEndsUtc is not null;
+
+    /// <summary>True if a Category Break is stored and its end time is after <paramref name="nowUtc"/>.</summary>
+    public bool IsBreakRunning(DateTime nowUtc) => BreakEndsUtc is { } end && nowUtc < end;
+
+    /// <summary>The state after a Category Rest or a Category Break: no play, no break, no warning. The time of the last play stays.</summary>
+    public CategoryBreakState ResetCycle() => this with
+    {
+        PlayMinutes = 0,
+        BreakStartedUtc = null,
+        BreakEndsUtc = null,
+        SuspendedAny = false,
+        Warned5 = false,
+        Warned1 = false,
+    };
+}

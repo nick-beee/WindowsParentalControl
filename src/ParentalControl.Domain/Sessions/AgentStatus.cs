@@ -7,6 +7,13 @@ namespace ParentalControl.Domain.Sessions;
 /// <summary>A process in <see cref="AgentStatus.suspendedApps"/> or <see cref="AgentStatus.pendingApps"/>.</summary>
 public sealed record AgentStatusApp(int pid, DateTime startTimeUtc);
 
+/// <summary>
+/// A running Category Break of the user in <see cref="AgentStatus.categoryBreaks"/> (change <c>category-breaks</c>,
+/// design D7). <paramref name="category"/> is the name of the App Category, <paramref name="endsLocal"/> the end in the
+/// Control Time Zone as "HH:mm". The service formats the time, so the time zone of the session does not change it.
+/// </summary>
+public sealed record AgentStatusCategoryBreak(string category, DateTime endsUtc, string endsLocal);
+
 /// <summary>The active Interactive Session Prompt in the status answer.</summary>
 public sealed record AgentStatusPrompt(int id, string message, string urgency, int targetDisplay, int timeoutSeconds,
     IReadOnlyList<string> options);
@@ -35,7 +42,8 @@ public sealed record AgentStatus(
     int suspendedAppsTotal,
     IReadOnlyList<AgentStatusApp>? pendingApps,
     int pendingAppsTotal,
-    string? lockReason = null); // LockReasons.ToWire: null if the session is not locked
+    string? lockReason = null, // LockReasons.ToWire: null if the session is not locked
+    IReadOnlyList<AgentStatusCategoryBreak>? categoryBreaks = null); // at most AgentStatusLimits.MaxCategoryBreaks
 
 #pragma warning restore IDE1006
 
@@ -54,6 +62,19 @@ public static class AgentStatusLimits
     public const int MaxReasonChars = 1000;
     /// <summary>The user name, the curfew text, the urgency and the language.</summary>
     public const int MaxShortChars = 256;
+
+    /// <summary>One running Category Break per App Category except System (category-breaks, design D7).</summary>
+    public const int MaxCategoryBreaks = 6;
+
+    /// <summary>The first <see cref="MaxCategoryBreaks"/> running Category Breaks, ordered by category.</summary>
+    public static IReadOnlyList<AgentStatusCategoryBreak> CategoryBreaks(
+        IEnumerable<(Categories.AppCategory Category, DateTime EndsUtc, string EndsLocal)> breaks) =>
+        breaks.Where(b => b.Category != Categories.AppCategory.System)
+            .OrderBy(b => b.Category)
+            .Take(MaxCategoryBreaks)
+            .Select(b => new AgentStatusCategoryBreak(b.Category.ToString(), DateTime.SpecifyKind(b.EndsUtc, DateTimeKind.Utc),
+                Text(b.EndsLocal, 5) ?? ""))
+            .ToList();
 
     /// <summary>The first <see cref="MaxApps"/> processes, and the number of all of them.</summary>
     public static (IReadOnlyList<AgentStatusApp> Apps, int Total) Apps(IEnumerable<(int Pid, DateTime StartUtc)> processes)

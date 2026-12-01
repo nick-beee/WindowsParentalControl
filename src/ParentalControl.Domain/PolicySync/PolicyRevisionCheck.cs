@@ -21,6 +21,12 @@ public enum PolicyRevisionRefusal
 
     /// <summary>The settings contain a key outside the allowlist (<see cref="PolicySettings"/>).</summary>
     SettingNotAllowed,
+
+    /// <summary>
+    /// The guard key <see cref="PolicySettings.RequiresKey"/> names a policy feature that this PC does not know (ADR
+    /// 0017): the revision needs a newer version of Parental Control on this PC.
+    /// </summary>
+    UnknownFeature,
 }
 
 /// <summary>The result of <see cref="PolicyRevisionCheck.Check"/>. <see cref="Document"/> is set only if valid.</summary>
@@ -42,7 +48,8 @@ public sealed record PolicyRevisionCheckResult(PolicyRevisionRefusal Refusal, Po
 /// <item>The parse of the document.</item>
 /// <item>The Device ID.</item>
 /// <item>The revision number: it must be higher than the applied one. The check never uses a time.</item>
-/// <item>The settings keys: one key outside the allowlist makes the whole revision invalid.</item>
+/// <item>The settings keys: one key outside the allowlist makes the whole revision invalid. The guard key
+/// <see cref="PolicySettings.RequiresKey"/> is checked against <see cref="PolicyFeatures.Known"/> instead.</item>
 /// </list>
 /// The apply (design D8, step 1) checks the revision number again inside its transaction.
 /// </summary>
@@ -53,8 +60,9 @@ public static class PolicyRevisionCheck
     /// <param name="serverSigningKey">The SubjectPublicKeyInfo of the Server Signing Key that the Pairing saved.</param>
     /// <param name="deviceId">The Device ID of this PC.</param>
     /// <param name="appliedRevision">The applied revision number (0 before the first apply).</param>
+    /// <param name="knownFeatures">The policy features of this PC; null gives <see cref="PolicyFeatures.Known"/>. Tests only.</param>
     public static PolicyRevisionCheckResult Check(ReadOnlySpan<byte> document, ReadOnlySpan<byte> signature,
-        ReadOnlySpan<byte> serverSigningKey, string deviceId, long appliedRevision)
+        ReadOnlySpan<byte> serverSigningKey, string deviceId, long appliedRevision, IReadOnlySet<string>? knownFeatures = null)
     {
         if (!P256Signature.Verify(serverSigningKey, document, signature))
             return PolicyRevisionCheckResult.Refused(PolicyRevisionRefusal.BadSignature,
@@ -81,8 +89,15 @@ public static class PolicyRevisionCheck
             return PolicyRevisionCheckResult.Refused(PolicyRevisionRefusal.NotNewer,
                 $"Revision {revision.Revision} is not higher than the applied revision {appliedRevision}.");
 
-        foreach (var key in revision.Policy.Settings.Keys)
+        foreach (var (key, value) in revision.Policy.Settings)
         {
+            if (key == PolicySettings.RequiresKey)
+            {
+                if (PolicyFeatures.Unknown(value, knownFeatures) is { Count: > 0 } unknown)
+                    return PolicyRevisionCheckResult.Refused(PolicyRevisionRefusal.UnknownFeature,
+                        $"The revision needs a newer version of Parental Control on this PC (unknown policy feature: {string.Join(", ", unknown)}).");
+                continue;
+            }
             if (!PolicySettings.IsAllowed(key))
                 return PolicyRevisionCheckResult.Refused(PolicyRevisionRefusal.SettingNotAllowed,
                     $"The settings key '{key}' is not in the allowlist.");
@@ -99,6 +114,8 @@ public static class PolicyRevisionCheck
         var policy = revision.Policy;
         if (policy.Users.Any(u => u == null || u.ScheduleDays.Any(d => d == null) || u.ScheduleExceptions.Any(e => e == null)))
             return "A user, a day schedule or a schedule exception is null.";
+        if (policy.Users.Any(u => u.CategoryBreakRules?.Any(r => r == null) == true))
+            return "A Category Break Rule is null.";
         if (policy.Users.Any(u => string.IsNullOrWhiteSpace(u.Sid)))
             return "A user has no SID.";
         if (policy.AppCategories.Any(c => c == null) || policy.AppRules.Any(r => r == null))

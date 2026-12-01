@@ -63,6 +63,14 @@ internal static class BlockedProgramChecks
         Debug.Assert(relabeled.Reason == SuspensionReason.Limit && relabeled.Category == AppCategory.Video, "UpdateReason should store reason and category");
         SuspensionRepository.Delete(5151, start);
 
+        // category-breaks 4.1: the reason "category_break" round-trips.
+        var breakRecord = rec with { Pid = 5152, Category = AppCategory.Games, Reason = SuspensionReason.CategoryBreak };
+        SuspensionRepository.Insert(breakRecord);
+        Debug.Assert(SuspensionRepository.GetAll().Single(r => r.Pid == 5152) == breakRecord, "A Category Break record should round-trip");
+        Debug.Assert(SuspensionRepository.UpdateReason(5152, start, SuspensionReason.Limit, AppCategory.Games), "UpdateReason should find the Category Break record");
+        Debug.Assert(SuspensionRepository.GetAll().Single(r => r.Pid == 5152).Reason == SuspensionReason.Limit, "A Category Break record should change to Limit");
+        SuspensionRepository.Delete(5152, start);
+
         // 5.5: the parent report.
         var day = new DateOnly(2026, 11, 26);
         var t = new DateTime(2026, 11, 26, 9, 0, 0, DateTimeKind.Utc);

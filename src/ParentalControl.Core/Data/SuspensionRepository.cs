@@ -14,11 +14,21 @@ public static class SuspensionRepository
     private static DateTime FromDb(string text) =>
         DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind).ToUniversalTime();
 
-    internal static string ToDb(SuspensionReason reason) => reason == SuspensionReason.Blocked ? "blocked" : "limit";
+    internal static string ToDb(SuspensionReason reason) => reason switch
+    {
+        SuspensionReason.Blocked => "blocked",
+        SuspensionReason.CategoryBreak => "category_break",
+        _ => "limit",
+    };
 
-    // A row of stage 1 has "limit". An unknown text reads as Limit, the reason of stage 1.
-    private static SuspensionReason ReasonFromDb(string? text) =>
-        string.Equals(text, "blocked", StringComparison.Ordinal) ? SuspensionReason.Blocked : SuspensionReason.Limit;
+    // A row of stage 1 has "limit". An unknown text reads as Limit, the reason of stage 1. An older version reads
+    // "category_break" as Limit too: the record resumes when the exe has time left (category-breaks, Migration Plan 4).
+    private static SuspensionReason ReasonFromDb(string? text) => text switch
+    {
+        "blocked" => SuspensionReason.Blocked,
+        "category_break" => SuspensionReason.CategoryBreak,
+        _ => SuspensionReason.Limit,
+    };
 
     public static List<SuspensionRecord> GetAll()
     {
