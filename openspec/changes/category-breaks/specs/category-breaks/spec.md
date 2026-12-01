@@ -291,7 +291,7 @@ The system SHALL have the routes `GET /api/admin/category-breaks` (the Category 
 
 #### Scenario: Read the rules
 - **WHEN** the parent sends `GET /api/admin/category-breaks` with a valid Admin Session
-- **THEN** the response lists `Kid` with an item for each of Games, Video, Social, Study, Creative and Unknown, each with `enabled`, `useMinutes`, `breakMinutes`, `playMinutes` and `breakEndsAt` (null when no Category Break runs)
+- **THEN** the response lists `Kid` with an item for each of Games, Video, Social, Study, Creative and Unknown, each with `enabled`, `useMinutes`, `breakMinutes`, `playMinutes` and `breakEndsAt` (null when no Category Break runs), and the user item has `deviceSupported` (true on the PC)
 
 #### Scenario: Child ends its own break
 - **WHEN** a process of the Restricted User sends `POST /api/admin/category-breaks/{userId}/Games/end` to `127.0.0.1:5050` without an Admin Session
