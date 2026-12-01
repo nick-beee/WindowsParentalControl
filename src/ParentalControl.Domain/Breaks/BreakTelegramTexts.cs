@@ -14,7 +14,7 @@ public sealed record BreakStatus(
 
 /// <summary>
 /// The Telegram texts of the Breaks for the parent. They are German for each Language Preset (remove-indonesian-texts).
-/// The caller escapes the user name for Markdown.
+/// The caller escapes the user name for the markup (Markdown on the PC, HTML on the Policy Server).
 /// </summary>
 public static class BreakTelegramTexts
 {
@@ -22,7 +22,7 @@ public static class BreakTelegramTexts
 
     private static string Minutes(int value) => value == 1 ? "1 Minute" : $"{value.ToString(CultureInfo.InvariantCulture)} Minuten";
 
-    public static string Header() => "⏸️ *Pausen*";
+    public static string Header(TelegramMarkup? markup = null) => "⏸️ " + (markup ?? TelegramMarkup.Markdown).Bold("Pausen");
 
     public static string NoUsers() => "ℹ️ Es gibt noch kein eingeschränktes Kinderkonto.";
 
@@ -51,10 +51,10 @@ public static class BreakTelegramTexts
     public static string NotReady() => "⚠️ Die Pausen-Funktion ist noch nicht bereit.";
 
     /// <summary>The notice at a Break start (setting <c>telegram_notify_break</c>).</summary>
-    public static string Notice(string name, DateTime startUtc, DateTime endUtc, TimeZoneInfo zone)
+    public static string Notice(string name, DateTime startUtc, DateTime endUtc, TimeZoneInfo zone, TelegramMarkup? markup = null)
     {
         var minutes = BreakPlanner.MinutesLeft(startUtc, endUtc);
-        return $"⏸️ *Pause gestartet*\n{name} hat {Minutes(minutes)} Pause, bis {Time(endUtc, zone)} Uhr.";
+        return $"⏸️ {(markup ?? TelegramMarkup.Markdown).Bold("Pause gestartet")}\n{name} hat {Minutes(minutes)} Pause, bis {Time(endUtc, zone)} Uhr.";
     }
 
     public static string HelpLine() => "• `/break` — Pausen anzeigen und eine laufende Pause beenden";

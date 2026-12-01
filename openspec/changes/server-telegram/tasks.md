@@ -2,10 +2,10 @@
 
 ## 1. Domain: wire formats, checks and texts
 
-- [ ] 1.1 Add the records of `POST /api/device/alerts` (alert kinds of D6), `POST /api/device/grace-requests`, `POST /api/device/telegram-offer`, the `features` and `decisions` fields of `PollResponse`, and `RequestDecisionDocument` to `ParentalControl.Domain.PolicySync`. Verify with xUnit round-trip tests in `tests/ParentalControl.Domain.Tests` (`dotnet test tests/ParentalControl.Domain.Tests`).
-- [ ] 1.2 Add `RequestDecisionCheck` (signature, Device ID, shape, `notAfter` in server time, the 200-character limit of the custom reason) with the rules of `ServerCommandCheck`. Verify with xUnit tests for a valid decision, a bad signature, another device, an expired decision and a bad shape.
-- [ ] 1.3 Add the command kind `security_lock` (parameter `sessionId`) and the optional `end_break` parameter `breakStartedUtc` to `ServerCommandDocument`, `ServerCommandParameters` and `ServerCommandCheck`. Verify with xUnit tests that an old `end_break` without the parameter still passes and that `security_lock` without `sessionId` is refused.
-- [ ] 1.4 Move the German templates of the typed alerts and of the Grace Request card from `TelegramBotService` to `ParentTelegramTexts`, add the HTML escape `ParentTelegramTexts.Html` and the device header line. Verify with xUnit tests that each value with `<`, `&` and a link is escaped, and that the PC bot in Local Mode keeps its texts (the existing tests stay green).
+- [x] 1.1 Add the records of `POST /api/device/alerts` (alert kinds of D6), `POST /api/device/grace-requests`, `POST /api/device/telegram-offer`, the `features` and `decisions` fields of `PollResponse`, and `RequestDecisionDocument` to `ParentalControl.Domain.PolicySync`. Verify with xUnit round-trip tests in `tests/ParentalControl.Domain.Tests` (`dotnet test tests/ParentalControl.Domain.Tests`).
+- [x] 1.2 Add `RequestDecisionCheck` (signature, Device ID, shape, `notAfter` in server time, the 200-character limit of the custom reason) with the rules of `ServerCommandCheck`. Verify with xUnit tests for a valid decision, a bad signature, another device, an expired decision and a bad shape.
+- [x] 1.3 Add the command kind `security_lock` (parameter `sessionId`) and the optional `end_break` parameter `breakStartedUtc` to `ServerCommandDocument`, `ServerCommandParameters` and `ServerCommandCheck`. Verify with xUnit tests that an old `end_break` without the parameter still passes and that `security_lock` without `sessionId` is refused.
+- [x] 1.4 Move the German templates of the typed alerts and of the Grace Request card from `TelegramBotService` to `ParentTelegramTexts`, add the HTML escape `ParentTelegramTexts.Html` and the device header line. Verify with xUnit tests that each value with `<`, `&` and a link is escaped, and that the PC bot in Local Mode keeps its texts (the existing tests stay green).
 
 ## 2. Server: storage, token and logs
 

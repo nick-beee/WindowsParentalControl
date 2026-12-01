@@ -103,7 +103,7 @@ public static class DeviceRefusal
 }
 
 /// <summary>A signed document: the exact bytes that the server signed, and the detached signature (IEEE P1363).</summary>
-/// <param name="Document">The UTF-8 bytes of a <see cref="PolicyRevisionDocument"/> or a <see cref="ServerCommandDocument"/>.</param>
+/// <param name="Document">The UTF-8 bytes of a <see cref="PolicyRevisionDocument"/>, a <see cref="ServerCommandDocument"/> or a <see cref="RequestDecisionDocument"/>.</param>
 public sealed record SignedDocument(
     [property: JsonPropertyName("document"), JsonConverter(typeof(Base64UrlBytesConverter))] byte[] Document,
     [property: JsonPropertyName("signature"), JsonConverter(typeof(Base64UrlBytesConverter))] byte[] Signature);
@@ -142,10 +142,15 @@ public sealed record PairResponse(
 /// <summary>
 /// The answer 200 to <c>GET /api/device/poll?after=&lt;rev&gt;</c> (design D4, D18). <see cref="Revision"/> is set
 /// only if the server has a revision higher than <c>after</c>. <see cref="Commands"/> are the waiting Server Commands.
+/// <see cref="Decisions"/> are the signed Request Decisions that the PC did not confirm (server-telegram, design D8), and
+/// <see cref="Features"/> names the features of the server (design D14). A server before server-telegram sends neither
+/// field, so both are optional.
 /// </summary>
 public sealed record PollResponse(
     [property: JsonPropertyName("revision")] SignedDocument? Revision,
-    [property: JsonPropertyName("commands")] IReadOnlyList<SignedDocument> Commands);
+    [property: JsonPropertyName("commands")] IReadOnlyList<SignedDocument> Commands,
+    [property: JsonPropertyName("decisions"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SignedDocument>? Decisions = null,
+    [property: JsonPropertyName("features"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Features = null);
 
 /// <summary>The body of <c>POST /api/device/usage</c> (design D14). It never contains a screen capture.</summary>
 /// <param name="ControlTimeZone">The Windows time zone ID of the Control Time Zone, or null if the PC has none.</param>
