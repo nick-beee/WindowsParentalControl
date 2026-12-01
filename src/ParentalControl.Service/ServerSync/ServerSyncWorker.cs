@@ -281,7 +281,11 @@ public sealed class ServerSyncWorker : BackgroundService
             {
                 _logger.Information("The outbox of the server sync waits for the next round: {Error}", ex.Message);
             }
-            try { await _telegram.WaitAsync(OutboxInterval, cancellationToken); }
+            // A device that the server removed (410) gets no answer: wait as long as the poll does.
+            bool removed;
+            try { removed = ServerLinkRepository.Get()?.RemovedByServer == true; }
+            catch (Exception) { removed = false; }
+            try { await _telegram.WaitAsync(removed ? TimeSpan.FromMinutes(5) : OutboxInterval, cancellationToken); }
             catch (OperationCanceledException) { return; }
         }
     }

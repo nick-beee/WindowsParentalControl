@@ -33,6 +33,9 @@ static class ServerTelegramChecks
         var presetBefore = SettingsRepository.GetLanguagePreset();
         try
         {
+            // The shared test database: other checks leave queue rows and requests. The outbox works on all of them.
+            Sql("DELETE FROM pending_telegram_queue");
+            Sql("UPDATE grace_requests SET server_sent_at_utc = '2000-01-01T00:00:00Z' WHERE server_sent_at_utc IS NULL");
             CheckTables();
             await CheckGateAsync(link);
             await CheckAlertsAsync(deviceKey, link);
@@ -44,7 +47,7 @@ static class ServerTelegramChecks
         finally
         {
             ServerContact.Reset();
-            TelegramServerModeGate.IsServerMode = () => ServerMode.IsServerMode;
+            TelegramServerModeGate.IsServerMode = ServerMode.IsServerModeNow;
             SettingsRepository.Set(SettingsRepository.KeyLanguagePreset, presetBefore);
             ServerLinkRepository.Delete();
             Sql("DELETE FROM pending_telegram_queue WHERE notification_type LIKE 'server:%'");
@@ -118,7 +121,7 @@ static class ServerTelegramChecks
         TelegramServerModeGate.IsServerMode = () => false;
         await http.GetAsync("https://api.telegram.org/bot1:x/getMe");
         Debug.Assert(inner.Count == 1, "8.1: the gate should send in Local Mode");
-        TelegramServerModeGate.IsServerMode = () => ServerMode.IsServerMode;
+        TelegramServerModeGate.IsServerMode = ServerMode.IsServerModeNow;
 
         // In Server Mode the bot of the PC queues its alerts for the server and checks no internet at Telegram.
         ServerLinkRepository.Save(link);
@@ -189,9 +192,9 @@ static class ServerTelegramChecks
             // The Storage Lockdown alert in Server Mode: memory only, no database row (design D6).
             var outbox = new ParentAlertOutbox((_, _) => Task.FromResult(false), () => "1", Logger) { IsServerMode = () => true };
             var rows = Scalar("SELECT COUNT(*) FROM pending_telegram_queue");
-            var texts = ServerAlertQueue.TextCount;
             outbox.Post("Speicher voll");
-            Debug.Assert(Scalar("SELECT COUNT(*) FROM pending_telegram_queue") == rows && ServerAlertQueue.TextCount == texts + 1,
+            var held = ServerAlertQueue.PeekTexts(ServerAlertQueue.MaxTextsInMemory).LastOrDefault();
+            Debug.Assert(Scalar("SELECT COUNT(*) FROM pending_telegram_queue") == rows && held is { Payload.Text: "Speicher voll" },
                 "8.3: the Storage Lockdown alert should write no row and wait in memory");
 
             ServerAlertQueue.Enqueue(ParentAlertKinds.UserSignIn, new ParentAlertPayload(Username: "TelegramKid", RemainingMinutes: 30), DateTime.Now);
@@ -216,7 +219,8 @@ static class ServerTelegramChecks
                 .SelectMany(b => b.Alerts).ToList();
             Debug.Assert(sent.Any(a => a.Kind == ParentAlertKinds.UserSignIn && a.Payload.Username == "TelegramKid" && ParentAlertCheck.IsAlertId(a.AlertId)),
                 "8.3: the server should get the typed sign-in alert with an id");
-            Debug.Assert(sent.Any(a => a.Kind == ParentAlertKinds.Text && a.Payload.Text == "Speicher voll") && ServerAlertQueue.TextCount == texts,
+            Debug.Assert(sent.Any(a => a.AlertId == held!.AlertId && a.Payload.Text == "Speicher voll")
+                         && ServerAlertQueue.PeekTexts(ServerAlertQueue.MaxTextsInMemory).All(a => a.AlertId != held!.AlertId),
                 "8.3: the text alert should go as plain text and leave the memory queue");
         }
         finally
@@ -251,7 +255,7 @@ static class ServerTelegramChecks
             server.Down = true;
             try { await sync.SendPendingAsync(client, CancellationToken.None); }
             catch (HttpRequestException) { }
-            Debug.Assert(GraceRequestRepository.GetUnsentToServer().Any(r => r.Id == request.Id), "9.1: the request should wait while the server is down");
+            Debug.Assert(GraceRequestRepository.GetUnsentToServer(100).Any(r => r.Id == request.Id), "9.1: the request should wait while the server is down");
 
             server.Down = false;
             List<DeviceGraceRequest> Posts() => server.Requests.Where(r => r.Path == TelegramRoutes.GraceRequests)

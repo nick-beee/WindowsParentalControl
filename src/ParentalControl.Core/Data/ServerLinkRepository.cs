@@ -194,6 +194,16 @@ public static class ServerMode
 
     public static bool IsServerMode => Link is not null;
 
+    /// <summary>
+    /// The mode from a fresh read of the row, for a rare call that must not use a copy of up to 30 seconds ago (the
+    /// Admin app writes the row in its own process). A failed read gives the last known mode.
+    /// </summary>
+    public static bool IsServerModeNow()
+    {
+        try { return Refresh() is not null; }
+        catch (Exception) { return IsServerMode; }
+    }
+
     /// <summary>Reads the row again. A failed read keeps the last value and throws.</summary>
     public static ServerLink? Refresh()
     {

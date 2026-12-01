@@ -67,7 +67,7 @@ public static class ServerContact
 public sealed class TelegramServerModeGate(HttpMessageHandler inner) : DelegatingHandler(inner)
 {
     /// <summary>The tests set their own mode check.</summary>
-    public static Func<bool> IsServerMode { get; set; } = () => ServerMode.IsServerMode;
+    public static Func<bool> IsServerMode { get; set; } = ServerMode.IsServerModeNow;
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -109,11 +109,37 @@ public static class ServerAlertQueue
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>The memory queue keeps at most this many alerts; a longer queue drops the oldest.</summary>
+    public const int MaxTextsInMemory = 200;
+
     /// <summary>Adds a text alert in memory. No database write.</summary>
     public static void PostText(string text)
     {
         var clean = text.Length > ParentAlertCheck.MaxTextLength ? text[..ParentAlertCheck.MaxTextLength] : text;
-        Texts.Enqueue(new ParentAlert(ParentAlertCheck.NewAlertId(), ParentAlertKinds.Text, DateTimeOffset.Now, new ParentAlertPayload(Text: clean)));
+        PostAlert(new ParentAlert(ParentAlertCheck.NewAlertId(), ParentAlertKinds.Text, DateTimeOffset.Now, new ParentAlertPayload(Text: clean)));
+    }
+
+    /// <summary>Adds an alert of any kind in memory, for a path that cannot write the database.</summary>
+    public static void PostAlert(ParentAlert alert)
+    {
+        Texts.Enqueue(alert);
+        while (Texts.Count > MaxTextsInMemory && Texts.TryDequeue(out _)) { }
+    }
+
+    /// <summary>
+    /// Writes a typed alert into the database queue; if the write fails (for example a full disk), the alert waits in
+    /// memory instead, so it is not lost while the service runs.
+    /// </summary>
+    public static void EnqueueOrHold(string kind, ParentAlertPayload payload, DateTime eventTimeLocal)
+    {
+        try
+        {
+            Enqueue(kind, payload, eventTimeLocal);
+        }
+        catch (Exception)
+        {
+            PostAlert(new ParentAlert(ParentAlertCheck.NewAlertId(), kind, new DateTimeOffset(eventTimeLocal), payload));
+        }
     }
 
     /// <summary>The text alerts that wait, the oldest first (at most <paramref name="limit"/>).</summary>

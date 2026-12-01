@@ -217,7 +217,7 @@ internal sealed class BlockEnforcer : IDisposable
             if (ServerMode.IsServerMode)
             {
                 if (SettingsRepository.IsNotifyBlockedTelegramEnabled() && BlockedStartRepository.TryMarkParentNotified(user.Id, today, fileName))
-                    ParentalControl.Core.ServerSync.ServerAlertQueue.Enqueue(ParentalControl.Domain.PolicySync.ParentAlertKinds.BlockedStart,
+                    ParentalControl.Core.ServerSync.ServerAlertQueue.EnqueueOrHold(ParentalControl.Domain.PolicySync.ParentAlertKinds.BlockedStart,
                         new ParentalControl.Domain.PolicySync.ParentAlertPayload(Username: user.Username, FileName: fileName, ExePath: exePath, Closed: closed),
                         DateTime.Now);
             }

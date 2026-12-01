@@ -25,18 +25,13 @@ public sealed class TelegramBotService
     /// </summary>
     private bool RouteToServer(string kind, ParentalControl.Domain.PolicySync.ParentAlertPayload payload, DateTime eventTimeLocal)
     {
-        try
-        {
-            ParentalControl.Core.ServerSync.ServerAlertQueue.Enqueue(kind, payload, eventTimeLocal);
-        }
-        catch (Exception ex)
-        {
-            _logger.Warning(ex, "Could not queue the {Kind} alert for the Policy Server", kind);
-        }
+        // A failed database write keeps the alert in memory (no loss while the service runs).
+        ParentalControl.Core.ServerSync.ServerAlertQueue.EnqueueOrHold(kind, payload, eventTimeLocal);
         return true;
     }
 
-    private static bool InServerMode => ServerMode.IsServerMode;
+    // A fresh read: the Admin app writes server_link in its own process, and the copy of the service is up to 30 s old.
+    private static bool InServerMode => ServerMode.IsServerModeNow();
 
     private static string Hm(TimeOnly? time) => time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
 

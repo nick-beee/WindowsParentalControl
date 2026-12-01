@@ -64,7 +64,11 @@ public sealed class ServerTelegramSync(Serilog.ILogger logger, IChildNotifier? n
             await SendAlertsAsync(client, cancellationToken);
     }
 
-    private static bool IsFinalRefusal(int status) => status is >= 400 and < 500 and not (401 or 408 or 429 or DeviceRoutes.RemovedStatus);
+    /// <summary>
+    /// Only a refusal of the body itself (400, 422) is final. Each other status (a proxy during a restart: 403, 404, 413,
+    /// 5xx; 401, 408, 429, 410) can pass, so the item waits for the next round and is not lost.
+    /// </summary>
+    private static bool IsFinalRefusal(int status) => status is 400 or 422;
 
     // ── Grace Requests (design D7) ──
 
@@ -75,22 +79,37 @@ public sealed class ServerTelegramSync(Serilog.ILogger logger, IChildNotifier? n
             var body = ToWire(request);
             if (body is null || body.Error is { } error)
             {
-                logger.Warning("Grace Request {Id} cannot go to the server ({Error}); it is not sent", request.Id, body?.Error ?? "no user");
-                GraceRequestRepository.MarkSentToServer(request.Id);
+                logger.Warning("Grace Request {Id} cannot go to the server ({Error}); it is declined", request.Id, body?.Error ?? "no user");
+                RefuseForGood(request);
                 continue;
             }
             var answer = await client.SendGraceRequestAsync(body, cancellationToken);
-            if (answer.Status == 200 || IsFinalRefusal(answer.Status))
+            if (answer.Status == 200)
             {
-                if (answer.Status != 200)
-                    logger.Warning("The server refused Grace Request {Id} with HTTP {Status}", request.Id, answer.Status);
                 GraceRequestRepository.MarkSentToServer(request.Id);
+                continue;
+            }
+            if (IsFinalRefusal(answer.Status))
+            {
+                logger.Warning("The server refused Grace Request {Id} with HTTP {Status}; it is declined", request.Id, answer.Status);
+                RefuseForGood(request);
                 continue;
             }
             logger.Information("Grace Request {Id} is not sent yet: HTTP {Status}", request.Id, answer.Status);
             return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// A request that can never reach the parent: the PC marks it as declined with the default reason, so the child can
+    /// send a new one. Fail closed: it never gives time.
+    /// </summary>
+    private static void RefuseForGood(GraceRequest request)
+    {
+        GraceRequestRepository.MarkSentToServer(request.Id);
+        GraceRequestRepository.Resolve(request.Id, "DECLINED",
+            SessionTexts.For(SettingsRepository.GetLanguagePreset())["decline_reason_default"]);
     }
 
     /// <summary>The wire form of a local request, or null if its user is gone.</summary>
