@@ -99,3 +99,30 @@ public class CategoryBreakTextsTests
         Assert.Equal("▶️ Pause für Spiele von Kid beenden", CategoryBreakTelegramTexts.EndButton("Kid", AppCategory.Games));
     }
 }
+
+public class CategoryBreakAgentLinesTests
+{
+    [Fact]
+    public void Lines_name_each_category_of_the_answer()
+    {
+        var lines = AgentTexts.CategoryBreakLines(AgentTexts.For("de"), [("Games", "15:15"), ("Video", "16:00")]);
+        Assert.Equal(["Spiele: Pause bis 15:15", "Videos: Pause bis 16:00"], lines);
+    }
+
+    [Fact]
+    public void Unknown_category_System_and_empty_time_are_left_out()
+    {
+        var lines = AgentTexts.CategoryBreakLines(AgentTexts.For("en"), [("Later", "15:15"), ("System", "15:15"), ("Games", ""), ("Games", "15:15")]);
+        Assert.Equal(["Games: break until 15:15"], lines);
+    }
+
+    [Fact]
+    public void Tray_tooltip_adds_the_lines_and_keeps_the_limit()
+    {
+        Assert.Equal("Parental Control: noch 30 Minuten\nSpiele: Pause bis 15:15",
+            AgentTexts.TrayTooltip("Parental Control: noch 30 Minuten", ["Spiele: Pause bis 15:15"]));
+        var long_ = AgentTexts.TrayTooltip("Parental Control: noch 30 Minuten", ["Spiele: Pause bis 15:15", "Videos: Pause bis 16:00"]);
+        Assert.Equal(AgentTexts.TrayTooltipMaxLength, long_.Length);
+        Assert.Equal("x", AgentTexts.TrayTooltip("x", []));
+    }
+}

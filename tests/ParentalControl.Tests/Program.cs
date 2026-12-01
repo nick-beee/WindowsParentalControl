@@ -1096,6 +1096,11 @@ Console.WriteLine("✅ Data Folder Owner & Access Rules Passed.");
         var isOpen = template is "/" or "/request" or "/api/request" or "/admin" or "/admin/assets/{file}";
         Debug.Assert(isOpen || AdminRoutePolicy.Classify(template) != AdminRouteClass.Open, $"Route {template} is neither a child route nor behind the admin gate");
     }
+    // category-breaks 4.5: the Category Break routes exist and are admin routes.
+    foreach (var cbRoute in new[] { "/api/admin/category-breaks", "/api/admin/category-breaks/{userId:int}/{category}",
+                 "/api/admin/category-breaks/{userId:int}/{category}/end" })
+        Debug.Assert(routeTemplates.Contains(cbRoute) && AdminRoutePolicy.Classify(cbRoute) == AdminRouteClass.Admin,
+            $"Route {cbRoute} should be mapped and need an Admin Session");
     // add-usage-breaks, task 7.1: the break routes exist and are admin routes.
     foreach (var breakRoute in new[] { "/api/admin/breaks", "/api/admin/breaks/{userId:int}", "/api/admin/breaks/{userId:int}/end" })
     {
@@ -1169,6 +1174,23 @@ Console.WriteLine("✅ Data Folder Owner & Access Rules Passed.");
         var noSessionPut = await Send(HttpMethod.Put, $"/api/admin/breaks/{breakUser.Id}", content: Json("""{"enabled":false,"useMinutes":45,"breakMinutes":10}"""));
         Debug.Assert((int)noSessionPut.StatusCode == 401 && BreakRepository.GetRule(breakUser.Id).Enabled, "Changing the Break Rule without a session should give 401 and no change");
         Debug.Assert((int)(await Send(HttpMethod.Get, "/api/admin/breaks")).StatusCode == 401, "Reading the Breaks without a session should give 401");
+
+        // category-breaks 4.5, spec "Child ends its own break": no Admin Session gives 401, and the Category Break continues.
+        ParentalControl.Domain.Breaks.CategoryBreakState RunningCategoryBreak()
+        {
+            var start = DateTime.UtcNow.AddMinutes(-2);
+            return new ParentalControl.Domain.Breaks.CategoryBreakState(0, start, start, start.AddMinutes(10), true, true, true);
+        }
+        CategoryBreakRepository.SetRule(breakUser.Id, AppCategory.Games, new ParentalControl.Domain.Breaks.CategoryBreakRule(true, 60, 15));
+        CategoryBreakRepository.SaveState(breakUser.Id, AppCategory.Games, RunningCategoryBreak());
+        Debug.Assert((int)(await Send(HttpMethod.Post, $"/api/admin/category-breaks/{breakUser.Id}/Games/end")).StatusCode == 401,
+            "Ending a Category Break without a session should give 401");
+        Debug.Assert(CategoryBreakRepository.GetState(breakUser.Id, AppCategory.Games).IsBreakRunning(DateTime.UtcNow),
+            "The Category Break should continue after a refused end");
+        Debug.Assert((int)(await Send(HttpMethod.Put, $"/api/admin/category-breaks/{breakUser.Id}/Games",
+            content: Json("""{"enabled":false,"useMinutes":60,"breakMinutes":15}"""))).StatusCode == 401
+            && CategoryBreakRepository.GetRule(breakUser.Id, AppCategory.Games)!.Enabled, "Changing a Category Break Rule without a session should give 401");
+        Debug.Assert((int)(await Send(HttpMethod.Get, "/api/admin/category-breaks")).StatusCode == 401, "Reading the Category Breaks without a session should give 401");
 
         // add-blocked-programs, spec "Not signed in": the routes of the block refuse a request without a session.
         var gateRuleId = AppRuleRepository.Insert(RuleMatchType.File, "gatecheck-blocked.exe", AppCategory.Unknown, null, isBlocked: true);
@@ -1366,6 +1388,82 @@ Console.WriteLine("✅ Data Folder Owner & Access Rules Passed.");
             SettingsRepository.Set(SettingsRepository.KeyTelegramNotifyBreak, "false");
             SettingsRepository.Set(SettingsRepository.KeyMsgBreakWarn, "");
             SettingsRepository.Set(SettingsRepository.KeyMsgBreakRunning, "");
+        }
+
+        // category-breaks 4.5: the Category Break routes with a valid Admin Session.
+        {
+            var list = await Send(HttpMethod.Get, "/api/admin/category-breaks", cookie);
+            Debug.Assert((int)list.StatusCode == 200, "GET /api/admin/category-breaks should work with a session");
+            using (var listDoc = System.Text.Json.JsonDocument.Parse(await list.Content.ReadAsStringAsync()))
+            {
+                var item = listDoc.RootElement.EnumerateArray().Single(e => e.GetProperty("userId").GetInt32() == breakUser.Id);
+                Debug.Assert(item.GetProperty("deviceSupported").GetBoolean(), "The PC should report deviceSupported = true");
+                var categories = item.GetProperty("categories").EnumerateArray().ToList();
+                Debug.Assert(categories.Select(c => c.GetProperty("category").GetString()).SequenceEqual(
+                    new[] { "Games", "Video", "Social", "Study", "Creative", "Unknown" }), "Each App Category except System should be listed");
+                var games = categories[0];
+                Debug.Assert(games.GetProperty("enabled").GetBoolean() && games.GetProperty("useMinutes").GetInt32() == 60
+                    && games.GetProperty("breakMinutes").GetInt32() == 15 && games.GetProperty("breakEndsAt").GetString() is { } cbEnd && cbEnd.EndsWith("Z"),
+                    "The Games item should show the rule and the running Category Break");
+                var video = categories[1];
+                Debug.Assert(!video.GetProperty("enabled").GetBoolean() && video.GetProperty("useMinutes").GetInt32() == 45
+                    && video.GetProperty("breakMinutes").GetInt32() == 10 && video.GetProperty("playMinutes").GetInt32() == 0
+                    && video.GetProperty("breakEndsAt").ValueKind == System.Text.Json.JsonValueKind.Null, "A category without a rule should show the form values, off");
+                Debug.Assert(!listDoc.RootElement.EnumerateArray().Any(e => e.GetProperty("userId").GetInt32() == adminUser.Id), "A user that is not restricted should not be listed");
+            }
+
+            var cbGood = """{"enabled":true,"useMinutes":60,"breakMinutes":15}""";
+            foreach (var bad in new[]
+            {
+                """{"enabled":true,"useMinutes":9,"breakMinutes":15}""",
+                """{"enabled":true,"useMinutes":241,"breakMinutes":15}""",
+                """{"enabled":true,"useMinutes":60,"breakMinutes":3}""",
+                """{"enabled":true,"useMinutes":60,"breakMinutes":121}""",
+                """{"enabled":true,"useMinutes":60}""",
+                """not json""",
+            })
+                Debug.Assert((int)(await Send(HttpMethod.Put, $"/api/admin/category-breaks/{breakUser.Id}/Video", cookie, content: Json(bad))).StatusCode == 400,
+                    $"PUT {bad} for a Category Break Rule should give 400");
+            foreach (var badCategory in new[] { "System", "School", "5" })
+            {
+                Debug.Assert((int)(await Send(HttpMethod.Put, $"/api/admin/category-breaks/{breakUser.Id}/{badCategory}", cookie, content: Json(cbGood))).StatusCode == 400,
+                    $"PUT for the category {badCategory} should give 400");
+                Debug.Assert((int)(await Send(HttpMethod.Post, $"/api/admin/category-breaks/{breakUser.Id}/{badCategory}/end", cookie)).StatusCode == 400,
+                    $"End for the category {badCategory} should give 400");
+            }
+            Debug.Assert(CategoryBreakRepository.GetRule(breakUser.Id, AppCategory.Video) is null
+                && CategoryBreakRepository.GetRule(breakUser.Id, AppCategory.System) is null, "A refused PUT should store nothing");
+            Debug.Assert((int)(await Send(HttpMethod.Put, "/api/admin/category-breaks/999999/Games", cookie, content: Json(cbGood))).StatusCode == 404,
+                "PUT for an unknown user should give 404");
+            Debug.Assert((int)(await Send(HttpMethod.Put, $"/api/admin/category-breaks/{adminUser.Id}/Games", cookie, content: Json(cbGood))).StatusCode == 404,
+                "PUT for a user that is not restricted should give 404");
+
+            // End: 200, then 409; the Category Play Time is 0.
+            var cbEnded = await Send(HttpMethod.Post, $"/api/admin/category-breaks/{breakUser.Id}/Games/end", cookie);
+            Debug.Assert((int)cbEnded.StatusCode == 200 && (await cbEnded.Content.ReadAsStringAsync()).Contains("\"ended\":true"), "Ending a running Category Break should give 200");
+            var cbAfter = CategoryBreakRepository.GetState(breakUser.Id, AppCategory.Games);
+            Debug.Assert(!cbAfter.IsBreakRunning(DateTime.UtcNow) && cbAfter.PlayMinutes == 0, "The Category Break should end and the play should be 0");
+            Debug.Assert(EventRepository.GetEvents(userSid: breakSid).Any(e => e.EventType == EventType.CATEGORY_BREAK_ENDED), "The end should write CATEGORY_BREAK_ENDED");
+            Debug.Assert((int)(await Send(HttpMethod.Post, $"/api/admin/category-breaks/{breakUser.Id}/Games/end", cookie)).StatusCode == 409,
+                "A second end should give 409");
+
+            // Spec "Shorter N": 40 minutes of play, N from 60 to 30 gives 25.
+            CategoryBreakRepository.SaveState(breakUser.Id, AppCategory.Games,
+                ParentalControl.Domain.Breaks.CategoryBreakState.Empty with { PlayMinutes = 40, LastPlayUtc = DateTime.UtcNow });
+            var cbPut = await Send(HttpMethod.Put, $"/api/admin/category-breaks/{breakUser.Id}/games", cookie,
+                content: Json("""{"enabled":true,"useMinutes":30,"breakMinutes":15}"""));
+            Debug.Assert((int)cbPut.StatusCode == 200, "A valid PUT should give 200 (the category ignores letter case)");
+            using (var putDoc = System.Text.Json.JsonDocument.Parse(await cbPut.Content.ReadAsStringAsync()))
+                Debug.Assert(putDoc.RootElement.GetProperty("category").GetString() == "Games" && putDoc.RootElement.GetProperty("playMinutes").GetInt32() == 25,
+                    "A change of N from 60 to 30 with 40 minutes should give 25");
+
+            // Rule off during a Category Break ends it.
+            CategoryBreakRepository.SaveState(breakUser.Id, AppCategory.Games, RunningCategoryBreak());
+            var cbOff = await Send(HttpMethod.Put, $"/api/admin/category-breaks/{breakUser.Id}/Games", cookie,
+                content: Json("""{"enabled":false,"useMinutes":30,"breakMinutes":15}"""));
+            Debug.Assert((int)cbOff.StatusCode == 200 && !CategoryBreakRepository.GetState(breakUser.Id, AppCategory.Games).IsBreakRunning(DateTime.UtcNow),
+                "Rule off should end the running Category Break");
+            Debug.Assert(!gateEnforcer.CategoryBreaks.IsRunning(breakUser.Id, AppCategory.Games), "IsRunning should follow the end");
         }
 
         // Origin check.
@@ -1912,6 +2010,9 @@ BlockedProgramChecks.RunData();
 
 // store-package-rules, task 2.5: the rebuild of app_rules, the seed of the default Package Rules, the repository.
 StorePackageRuleChecks.Run();
+
+// category-breaks, tasks 4.1 to 4.4: the tables, the repository and the Category Break enforcer.
+CategoryBreakChecks.Run();
 
 // harden-clock-and-disk: the write switch, the usage ledger, the Control Time Zone.
 ClockAndStorageChecks.Run(user);

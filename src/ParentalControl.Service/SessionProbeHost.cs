@@ -722,7 +722,9 @@ public sealed class SessionProbeHost : BackgroundService
 
         var dayLimits = config.Calculator.Evaluate(today, CategoryUsageForLocks(userId, today),
             Safe(() => UsageRepository.GetUsage(userId, today)?.BonusMinutes ?? 0, 0));
-        bool IsExhausted(AppCategory category) => dayLimits.CategoryLimit(category)?.IsReached ?? false;
+        // A category in a Category Break counts as exhausted for a program that is never suspended (category-breaks, D4).
+        bool IsExhausted(AppCategory category) =>
+            (dayLimits.CategoryLimit(category)?.IsReached ?? false) || _enforcer.CategoryBreaks.IsRunning(userId, category);
 
         if (!_allowances.TryGetValue(userId, out var allowance))
             _allowances[userId] = allowance = new NeverSuspendedAllowance(_protected.IsProtected);
@@ -749,6 +751,12 @@ public sealed class SessionProbeHost : BackgroundService
         var tickNeeded = false;
         foreach (var (category, time) in ProbeCategoryTime.PerCategory(selection, credit.Time, TimeSpan.FromSeconds(exemptSeconds)))
         {
+            // During a Category Break the category adds no Category Usage and no Category Play Time (category-breaks).
+            if (_enforcer.CategoryBreaks.IsRunning(userId, category))
+            {
+                _categoryRemainderMs.Remove((userId, category));
+                continue;
+            }
             var ms = (long)time.TotalMilliseconds;
             var key = (userId, category);
             var total = _categoryRemainderMs.GetValueOrDefault(key) + ms;
@@ -759,6 +767,8 @@ public sealed class SessionProbeHost : BackgroundService
             if (minutes > 0)
             {
                 _ledger.AddCategory(userId, today, category, minutes);
+                // The Category Play Time: the same minutes at the same moment (category-breaks, design D2). The only caller.
+                _enforcer.CategoryBreaks.AddPlay(userId, category, minutes);
                 tickNeeded = true;
             }
         }

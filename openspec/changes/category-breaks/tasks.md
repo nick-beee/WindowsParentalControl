@@ -12,8 +12,8 @@
 
 - [x] 2.1 Add `SuspensionReason.CategoryBreak` and `ExeVerdict.IsInBreak`. Change `SuspensionPlanner` so that a candidate is suspended for a block, a limit or a Category Break, the record keeps the first reason of the order block, limit, Category Break, `ToRelabel` follows a change, and a record resumes only without a reason. Verify with xUnit tests for "Limit ends during a Category Break", "Games limit exhausted at the end", "Bonus Minutes during a Category Break" and a blocked exe in a Category Break.
 - [x] 2.2 Change `PendingSuspensions` so that time left does not drop a Pending Suspension of an exe in a Category Break. Verify with an xUnit test for "Bonus Minutes during the Pending Suspension of a Category Break".
-- [ ] 2.3 Change `ResumeEvidence` and `ResumeLocks` to the predicate "no time left, blocked, or in a Category Break". Verify with xUnit tests for "Resume during a Category Break" and "The Category Break ends" (the Resume Lock ends), and that the existing tests stay green.
-- [ ] 2.4 Change the never-suspended rule (`ProbeCategoryTime` and its caller) to treat a category in a Category Break as exhausted. Verify with an xUnit test that a never-suspended exe in a Games Category Break counts toward the Probe Lock, and that the Agent Window Budget still exempts the agent.
+- [x] 2.3 Change `ResumeEvidence` and `ResumeLocks` to the predicate "no time left, blocked, or in a Category Break". Verify with xUnit tests for "Resume during a Category Break" and "The Category Break ends" (the Resume Lock ends), and that the existing tests stay green.
+- [x] 2.4 Change the never-suspended rule (`ProbeCategoryTime` and its caller) to treat a category in a Category Break as exhausted. Verify with an xUnit test that a never-suspended exe in a Games Category Break counts toward the Probe Lock, and that the Agent Window Budget still exempts the agent.
 
 ## 3. Domain: policy sync
 
@@ -26,17 +26,17 @@
 
 ## 4. Core and Service on the PC
 
-- [ ] 4.1 Add the tables `category_break_rules` and `category_break_state`, `CategoryBreakRepository`, the reason text `'category_break'` in `SuspensionRepository`, and the events `CATEGORY_BREAK_STARTED` and `CATEGORY_BREAK_ENDED`. Verify with a test in `tests/ParentalControl.Tests` that a database of v1.6.0 upgrades and that the reason round-trips (`scripts/vm-test.sh`, expect `ALL ASSERTIONS PASSED`).
-- [ ] 4.2 Add `CategoryBreakEnforcer` (lock around plan and write, messages after the lock, `IsRunning`, `AddPlay`, `Tick`, `ServiceStart`, `EndByParent`, rule change). Call `AddPlay` from `SessionProbeHost` next to the only `UsageLedger.AddCategory` call. Verify with a test in `tests/ParentalControl.Tests` that a probe minute adds the same minutes to both counts, and with a source test that no other caller of `AddPlay` exists.
-- [ ] 4.3 Call `CategoryBreakEnforcer.Tick` in `UsageMonitorWorker.ProcessTick` after `BreakEnforcer.Tick` and before `CategoryEnforcer.Tick`; an error fails the tick. Pass `IsInBreak` into the verdict of `CategoryEnforcer`. Verify with a test that the order is kept (source test) and that a thrown error counts as a failed tick.
-- [ ] 4.4 Send the messages of design D6 (`cbreak_running` at most one time in 60 seconds per user and category; `cbreak_end` only with `suspended_any`). Verify with tests in `tests/ParentalControl.Tests` with a fake message sender.
-- [ ] 4.5 Add the routes of design D11 below `/api/admin/category-breaks` with the Admin Session gate and the 403 in Server Mode; each user item has `deviceSupported: true` on the PC. Verify with tests for 200, 400 (range, System, unknown category), 401 without a session, 404, 409 and 403 in Server Mode.
+- [x] 4.1 Add the tables `category_break_rules` and `category_break_state`, `CategoryBreakRepository`, the reason text `'category_break'` in `SuspensionRepository`, and the events `CATEGORY_BREAK_STARTED` and `CATEGORY_BREAK_ENDED`. Verify with a test in `tests/ParentalControl.Tests` that a database of v1.6.0 upgrades and that the reason round-trips (`scripts/vm-test.sh`, expect `ALL ASSERTIONS PASSED`).
+- [x] 4.2 Add `CategoryBreakEnforcer` (lock around plan and write, messages after the lock, `IsRunning`, `AddPlay`, `Tick`, `ServiceStart`, `EndByParent`, rule change). Call `AddPlay` from `SessionProbeHost` next to the only `UsageLedger.AddCategory` call. Verify with a test in `tests/ParentalControl.Tests` that a probe minute adds the same minutes to both counts, and with a source test that no other caller of `AddPlay` exists.
+- [x] 4.3 Call `CategoryBreakEnforcer.Tick` in `UsageMonitorWorker.ProcessTick` after `BreakEnforcer.Tick` and before `CategoryEnforcer.Tick`; an error fails the tick. Pass `IsInBreak` into the verdict of `CategoryEnforcer`. Verify with a test that the order is kept (source test) and that a thrown error counts as a failed tick.
+- [x] 4.4 Send the messages of design D6 (`cbreak_running` at most one time in 60 seconds per user and category; `cbreak_end` only with `suspended_any`). Verify with tests in `tests/ParentalControl.Tests` with a fake message sender.
+- [x] 4.5 Add the routes of design D11 below `/api/admin/category-breaks` with the Admin Session gate and the 403 in Server Mode; each user item has `deviceSupported: true` on the PC. Verify with tests for 200, 400 (range, System, unknown category), 401 without a session, 404, 409 and 403 in Server Mode.
 - [ ] 4.6 Telegram in Local Mode: the notice at a Category Break start with `telegram_notify_break`, the lines of running Category Breaks in `/break`, and the callback `cbk_end` with the chat check and the start check. Verify with tests of the bot handler for "Old button", "Button of another category" and a callback from another chat.
 - [ ] 4.7 Server Mode on the PC: apply `categoryBreakRules` in the apply transaction (`null` keeps the rows), refuse a revision with an unknown `policy_requires` with a `SERVER_SYNC` event and the Admin app error, add `&features=category_breaks` to the poll target, run `end_category_break`, send `category_break_started` only to a server with `category_breaks`, and show the text of "The PC keeps its Category Break Rules with an older server" in the Admin app. Verify with tests against a fake server for each of these, and that the signed target with `features` passes the signature check of the server code.
 
 ## 5. Session Agent
 
-- [ ] 5.1 Show one line per entry of `categoryBreaks` in the widget and in the tray tooltip, with the category name of the Language Preset ("Spiele: Pause bis 15:15", "Games: break until 15:15"). Verify with a test of the text builder and the manual checks of group 8.
+- [x] 5.1 Show one line per entry of `categoryBreaks` in the widget and in the tray tooltip, with the category name of the Language Preset ("Spiele: Pause bis 15:15", "Games: break until 15:15"). Verify with a test of the text builder and the manual checks of group 8.
 
 ## 6. Policy Server
 

@@ -29,5 +29,8 @@ public enum EventType
     PROBE_WOULD_LOCK,
     // central-policy-server (design D9, D18): a failure of the sync with the Policy Server, and a Server Command.
     SERVER_SYNC,
-    SERVER_COMMAND
+    SERVER_COMMAND,
+    // category-breaks (design D12): a Category Break of one App Category starts or ends.
+    CATEGORY_BREAK_STARTED,
+    CATEGORY_BREAK_ENDED
 }

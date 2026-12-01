@@ -2,6 +2,7 @@ using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
 using ParentalControl.Domain.Breaks;
+using ParentalControl.Domain.Categories;
 using ParentalControl.Domain.Messages;
 
 namespace ParentalControl.Service;
@@ -99,6 +100,14 @@ public sealed class ParentActions
     /// with that start ends (an old Telegram button never ends a later Break). The session stays locked: the child unlocks it.
     /// </summary>
     public ParentEndOutcome EndBreak(User user, long? expectedStartUnixSeconds = null) => _breakEnforcer.EndByParent(user, expectedStartUnixSeconds);
+
+    /// <summary>
+    /// Ends the running Category Break of the category of the user (category-breaks, design D8). With a start (a Telegram
+    /// button or the Server Command with a start), only the Category Break with that start ends. The programs resume in
+    /// the next category check; nothing closes.
+    /// </summary>
+    public ParentEndOutcome EndCategoryBreak(User user, AppCategory category, long? expectedStartUnixSeconds = null) =>
+        _categoryEnforcer.CategoryBreaks.EndByParent(user, category, expectedStartUnixSeconds);
 
     /// <summary>
     /// The lock of the administrator sign-in alert ("Nicht ich — PC sperren"): the session and the active console session

@@ -73,11 +73,14 @@ public sealed class CategoryEnforcer : IDisposable
 
     /// <summary>For a test: a locker of its own, without a Lock Deferral from the web routes.</summary>
     public CategoryEnforcer(SessionTracker sessionTracker, ForegroundHistory foregroundHistory, TelegramBotService telegram, Serilog.ILogger logger)
-        : this(sessionTracker, foregroundHistory, telegram, new SessionLocker(logger), logger) { }
+        : this(sessionTracker, foregroundHistory, telegram, new SessionLocker(logger), logger,
+            new CategoryBreakEnforcer(sessionTracker, new BreakEnforcer(logger), logger)) { }
 
     public CategoryEnforcer(SessionTracker sessionTracker, ForegroundHistory foregroundHistory, TelegramBotService telegram,
-        SessionLocker locker, Serilog.ILogger logger)
+        SessionLocker locker, Serilog.ILogger logger, CategoryBreakEnforcer categoryBreaks)
     {
+        CategoryBreaks = categoryBreaks;
+        CategoryBreaks.Changed += RequestTick;
         _sessionTracker = sessionTracker;
         _locker = locker;
         _foregroundHistory = foregroundHistory;
@@ -100,11 +103,18 @@ public sealed class CategoryEnforcer : IDisposable
     {
         UsageRepository.BonusMinutesAdded -= RequestTick;
         CategoryConfigCache.Changed -= RequestTick;
+        CategoryBreaks.Changed -= RequestTick;
         _sessionTracker.SessionUnlocked -= OnSessionUnlocked;
         _sessionTracker.SessionEnded -= OnSessionEnded;
         _followUp.Dispose();
         _blockEnforcer.Dispose();
     }
+
+    /// <summary>
+    /// The Category Breaks (change <c>category-breaks</c>). The verdict of the planner reads <see cref="CategoryBreakEnforcer.IsRunning"/>,
+    /// so a category in a Category Break is suspended with the reason CategoryBreak through this enforcer.
+    /// </summary>
+    public CategoryBreakEnforcer CategoryBreaks { get; }
 
     private void OnSessionUnlocked(int sessionId) => RequestTick();
 
@@ -209,7 +219,8 @@ public sealed class CategoryEnforcer : IDisposable
             {
                 var resolution = config.Resolver.Resolve(path);
                 var exhausted = dayLimits.TryGetValue(userId, out var day) && day.IsExhausted(resolution);
-                return new ExeVerdict(resolution.Category, exhausted, _blockEnforcer.IsBlockedProgram(resolution));
+                return new ExeVerdict(resolution.Category, exhausted, _blockEnforcer.IsBlockedProgram(resolution),
+                    CategoryBreaks.IsRunning(userId, resolution.Category));
             }
 
             var plan = SuspensionPlanner.Plan(new PlannerInput(
@@ -240,7 +251,12 @@ public sealed class CategoryEnforcer : IDisposable
             }
 
             foreach (var record in plan.ToResume)
-                ResumeRecord(record, record.Reason == SuspensionReason.Blocked ? "block removed" : "time available again");
+                ResumeRecord(record, record.Reason switch
+                {
+                    SuspensionReason.Blocked => "block removed",
+                    SuspensionReason.CategoryBreak => "Category Break ended",
+                    _ => "time available again",
+                });
 
             // A recorded process that is suspended now, outside a hold and a guard, and whose reason still applies (not
             // resumed or dropped by this plan): the check watches it with its CPU time now, or counts a Child Resume if
@@ -261,8 +277,15 @@ public sealed class CategoryEnforcer : IDisposable
             // Two phases: the agent minimizes the windows of a pending process, and the next steps suspend it.
             var step = _pending.Step(plan.ToSuspend, nowUtc);
             foreach (var action in step.Started)
-                _logger.Information("Pending suspension of {Exe} (pid {Pid}, {Category}){Again}: suspend in {Delay} s",
-                    action.ExePath, action.Process.Pid, action.Category, action.IsRecorded ? " again" : "", PendingSuspensions.Delay.TotalSeconds);
+            {
+                _logger.Information("Pending suspension of {Exe} (pid {Pid}, {Category}, {Reason}){Again}: suspend in {Delay} s",
+                    action.ExePath, action.Process.Pid, action.Category, action.Reason, action.IsRecorded ? " again" : "",
+                    PendingSuspensions.Delay.TotalSeconds);
+                // A new start or a new Foreground Window during a Category Break: the message with its end, before the
+                // suspension, at most one time in 60 seconds per user and category (design D6).
+                if (action.Reason == SuspensionReason.CategoryBreak && !action.IsRecorded)
+                    CategoryBreaks.SendRunningMessage(action.Process.SessionId, action.UserId, action.Category);
+            }
 
             foreach (var action in step.Ready)
                 Suspend(action, users, dayLimits, config.Resolver);
@@ -327,15 +350,15 @@ public sealed class CategoryEnforcer : IDisposable
         static int Bonus(int userId, DateOnly day) => UsageRepository.GetUsage(userId, day)?.BonusMinutes ?? 0;
         string Name(int userId) => users.TryGetValue(userId, out var u) ? u.Username : UserRepository.GetById(userId)?.Username ?? userId.ToString();
 
-        // A resumed exe keeps the lock due while it has no time left or is still a Blocked Program. A user without a
-        // session has no limits in this tick: keep the lock; the next day or Bonus Minutes still end it.
+        // A resumed exe keeps the lock due while it has no time left, is still a Blocked Program, or is still in a Category
+        // Break. A user without a session has no limits in this tick: keep the lock; the next day or Bonus Minutes still end it.
         var ended = _resumes.Release(today, userId => Bonus(userId, today), (userId, path) =>
         {
             if (!restrictedSessions.Values.Contains(userId))
                 return true;
             var v = verdict(userId, path);
-            return v.Category != AppCategory.System
-                   && (v.IsExhausted || (v.IsBlocked && !_blockEnforcer.ProtectedPrograms.IsProtected(path)));
+            return v.HasLimitOrBreak
+                   || (v.Category != AppCategory.System && v.IsBlocked && !_blockEnforcer.ProtectedPrograms.IsProtected(path));
         });
         foreach (var end in ended)
         {
@@ -733,6 +756,11 @@ public sealed class CategoryEnforcer : IDisposable
                 {
                     if (!action.IsRecorded && user is not null)
                         _blockEnforcer.OnBlockedSuspended(p.Pid, action.ExePath, user);
+                }
+                else if (action.Reason == SuspensionReason.CategoryBreak)
+                {
+                    // The start message of the Category Break named the category; the end message goes out only after a suspension.
+                    CategoryBreaks.MarkSuspended(action.UserId, action.Category);
                 }
                 else if (!action.IsRecorded && user is not null)
                 {

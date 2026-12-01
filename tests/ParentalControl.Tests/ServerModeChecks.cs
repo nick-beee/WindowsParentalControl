@@ -634,8 +634,12 @@ static class ServerModeChecks
             var gamesBefore = CategoryRepository.GetLimits()[AppCategory.Games];
             var put = await http.PutAsync(baseUrl + "/api/admin/categories", Json("""{"category":"Games","weekdayMinutes":999,"weekendMinutes":999}"""));
             Debug.Assert((int)put.StatusCode == 403 && CategoryRepository.GetLimits()[AppCategory.Games] == gamesBefore, "7.1: a policy route should answer 403 and change nothing");
-            foreach (var path in new[] { "/api/admin/dashboard", "/api/admin/settings", "/api/admin/breaks" })
+            foreach (var path in new[] { "/api/admin/dashboard", "/api/admin/settings", "/api/admin/breaks", "/api/admin/category-breaks" })
                 Debug.Assert((int)(await http.GetAsync(baseUrl + path)).StatusCode == 403, "7.1: each admin route should answer 403: " + path);
+            // category-breaks 4.5, spec "Local change in Server Mode": the PUT answers 403 and keeps the old rule.
+            var cbPut = await http.PutAsync(baseUrl + "/api/admin/category-breaks/1/Games", Json("""{"enabled":true,"useMinutes":60,"breakMinutes":15}"""));
+            Debug.Assert((int)cbPut.StatusCode == 403 && CategoryBreakRepository.GetRule(1, AppCategory.Games) is null,
+                "category-breaks 4.5: a local PUT in Server Mode should answer 403 and store nothing");
             Debug.Assert((int)(await http.PostAsync(baseUrl + "/api/admin/logout", Json("{}"))).StatusCode == 403, "7.1: the logout should answer 403");
 
             // /admin serves the view "managed".

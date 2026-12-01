@@ -31,7 +31,11 @@ public sealed record AgentStatusResponse(
     string? language = null,
     List<AgentAppDto>? suspendedApps = null,
     List<AgentAppDto>? pendingApps = null,
-    string? lockReason = null);
+    string? lockReason = null,
+    List<AgentCategoryBreakDto>? categoryBreaks = null);
+
+/// <summary>A running Category Break in the status answer (category-breaks, design D7). The service formats the end time.</summary>
+public sealed record AgentCategoryBreakDto(string? category, DateTime endsUtc, string? endsLocal);
 
 /// <summary>The answer of the service to a <c>status</c> request on the Agent Channel.</summary>
 public sealed record AgentStatusAnswer(long id, string? type, bool ok, AgentStatusResponse? status);
@@ -226,6 +230,10 @@ internal sealed class AgentController : IDisposable
                 status.username ?? Environment.UserName,
                 status.isCurfewClamped);
 
+            var breakLines = AgentTexts.CategoryBreakLines(_texts,
+                (status.categoryBreaks ?? []).Select(b => (b.category, b.endsLocal)));
+            _widgetWindow.UpdateCategoryBreaks(breakLines);
+
             if (status.lastDeclinedId != null && status.lastDeclinedId != _lastShownDeclinedId)
             {
                 _lastShownDeclinedId = status.lastDeclinedId;
@@ -245,7 +253,7 @@ internal sealed class AgentController : IDisposable
                 tooltip = AgentTexts.RemainingTooltip(_texts, status.remainingSeconds);
             }
 
-            if (tooltip.Length > AgentTexts.TrayTooltipMaxLength) tooltip = tooltip.Substring(0, AgentTexts.TrayTooltipMaxLength);
+            tooltip = AgentTexts.TrayTooltip(tooltip, breakLines);
             _notifyIcon.Text = tooltip;
             // Check for capture command from service
             if (status.captureRequested)

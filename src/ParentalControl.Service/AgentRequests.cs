@@ -1,3 +1,4 @@
+using ParentalControl.Domain.Breaks;
 using ParentalControl.Core;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
@@ -182,7 +183,10 @@ public sealed class AgentRequests
             suspendedAppsTotal: suspended.Total,
             pendingApps: pending.Apps,
             pendingAppsTotal: pending.Total,
-            lockReason: LockReasons.ToWire(lockReason));
+            lockReason: LockReasons.ToWire(lockReason),
+            // The running Category Breaks, from the state of the service (category-breaks, design D7).
+            categoryBreaks: AgentStatusLimits.CategoryBreaks(_categoryEnforcer.CategoryBreaks.RunningBreaks(user.Id)
+                .Select(b => (b.Category, b.EndsUtc, BreakTexts.EndText(b.EndsUtc, ControlTime.Zone)))));
     }
 
     /// <summary>Gives a capture request back after its status answer did not reach the agent.</summary>

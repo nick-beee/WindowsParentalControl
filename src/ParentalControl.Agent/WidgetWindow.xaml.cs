@@ -175,6 +175,16 @@ public partial class WidgetWindow : Window
         });
     }
 
+    /// <summary>Shows one line per running Category Break, or hides the lines (category-breaks, design D7).</summary>
+    public void UpdateCategoryBreaks(IReadOnlyList<string> lines)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            CategoryBreakText.Text = string.Join("\n", lines);
+            CategoryBreakText.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        });
+    }
+
     public void ShowDeclineToast(string reason, DateTime time)
     {
         Dispatcher.Invoke(() =>
