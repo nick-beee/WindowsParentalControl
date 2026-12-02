@@ -26,7 +26,8 @@ public class ParentTelegramTextsTests
     {
         var text = ParentTelegramTexts.SignIn("Kid_1", "KIDPC", "`15:00:00`", 95, new TimeOnly(8, 0), new TimeOnly(20, 0));
         Assert.StartsWith("👤 *Anmeldung*\n", text);
-        Assert.Contains("• *Benutzer:* `Kid\\_1`", text);
+        // Legacy Markdown shows a code span as it is: an escape there shows as a backslash (check 6.5 of app-identity).
+        Assert.Contains("• *Benutzer:* `Kid_1`", text);
         Assert.Contains("• *Bildschirmzeit übrig:* 1 Std. 35 Min.", text);
         Assert.Contains("• *Computerzeit:* 08:00 – 20:00 Uhr", text);
     }
@@ -79,7 +80,7 @@ public class ParentTelegramTextsTests
     // app-identity task 2.7: spec app-usage "The Telegram status names the active app".
     [Fact]
     public void ActiveProgramNamesTheAppNameAndTheExe() =>
-        Assert.Equal("🎮 Aktives Programm: Beach Buggy Racing 2 (`Game\\_x64.exe`)",
+        Assert.Equal("🎮 Aktives Programm: Beach Buggy Racing 2 (`Game_x64.exe`)",
             ParentTelegramTexts.ActiveProgram("Beach Buggy Racing 2", "Game_x64.exe"));
 
     [Theory]
@@ -95,6 +96,13 @@ public class ParentTelegramTextsTests
         var text = ParentTelegramTexts.ActiveProgram("*Super*_Game_ [1]`", "a.exe");
         Assert.Equal("🎮 Aktives Programm: \\*Super\\*\\_Game\\_ \\[1]\\` (`a.exe`)", text);
     }
+
+    [Theory]
+    [InlineData("Game_x64.exe", "`Game_x64.exe`")]
+    [InlineData("a*b[c].exe", "`a*b[c].exe`")]
+    [InlineData("a`b.exe", "`a'b.exe`")]
+    public void CodeTextShowsTheValueWithoutAnEscape(string value, string expected) =>
+        Assert.Equal(expected, ParentTelegramTexts.CodeText(value));
 
     [Fact]
     public void ActiveProgramEscapesHtmlForTheServer() =>

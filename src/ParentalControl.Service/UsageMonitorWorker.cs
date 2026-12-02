@@ -292,7 +292,7 @@ public sealed class UsageMonitorWorker : BackgroundService
                         {
                             chat_id = chatId,
                             text = $"⚠️ *SICHERHEITSWARNUNG: Die Systemuhr wurde verstellt*\n"
-                                 + $"Computer: `{ParentTelegramTexts.Escape(Environment.MachineName)}`\n"
+                                 + $"Computer: {ParentTelegramTexts.CodeText(Environment.MachineName)}\n"
                                  + $"Verschiebung: {wallDeltaSec - monotonicDeltaSec:F0} Sekunden.\n"
                                  + $"Die Bildschirmzeit und die Computerzeit gelten weiter.",
                             parse_mode = "Markdown"
