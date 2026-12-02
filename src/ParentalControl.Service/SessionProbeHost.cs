@@ -683,15 +683,20 @@ public sealed class SessionProbeHost : BackgroundService
                 sessionId, selection.NotAttributed[0]);
         }
 
-        // The set of Foreground Window exes of the day (the suspend candidates). In memory only. A path that is not
-        // absolute is not a full set: such an exe is never suspended (ProtectedPrograms), so the rule of a program
-        // that is never suspended limits it (final review, item 8).
+        // The set of Foreground Window exes of the day (the suspend candidates). A new path is stored after the probe
+        // locks of this sample (D14), so the set survives a service restart (#133). A path that is not absolute is not
+        // a full set: such an exe is never suspended (ProtectedPrograms), so the rule of a program that is never
+        // suspended limits it (final review, item 8).
         var fullSet = false;
+        var newForeground = new List<string>();
         foreach (var exe in selection.ExesToRecord)
         {
             var canonical = resolver.Resolve(exe).CanonicalPath ?? exe;
             switch (_history.Record(userId, today, canonical))
             {
+                case ForegroundRecord.Added:
+                    newForeground.Add(canonical);
+                    break;
                 case ForegroundRecord.Full:
                     fullSet = true;
                     break;
@@ -742,6 +747,9 @@ public sealed class SessionProbeHost : BackgroundService
         }
 
         // The writes, after the locks.
+        // The new Foreground Window exes (#133). A failed write keeps the path in memory: it stays a candidate until the next service start.
+        foreach (var path in newForeground)
+            _health.TryWrite(() => ForegroundHistoryRepository.Add(userId, today, path), "foreground history", _logger);
         if (selection.Blind || item)
             _logger.Information("Session Probe of session {SessionId}: {Kind} ({Detail}){Ignored}", sessionId,
                 selection.Blind ? "blind sample" : "budget item", Describe(sample, selection, credit),

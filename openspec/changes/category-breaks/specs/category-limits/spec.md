@@ -174,3 +174,24 @@ A Resume Lock SHALL end at the first of these: the next day of the Control Time 
 - **WHEN** a Resume Lock started because the child resumed a game again and again during a Games Category Break, and the Category Break ends while Games has time left
 - **THEN** the Resume Lock ends
 
+
+## ADDED Requirements
+
+### Requirement: Foreground Window exes survive a service restart
+The system SHALL store each exe that becomes a Foreground Window exe of a Restricted User on a day. After a service start on the same day, the stored exes SHALL be Foreground Window exes of that user and day, as before the restart. The system SHALL keep only the stored exes of the current day. A failed write SHALL NOT stop a probe lock, a suspension or a Category Break.
+
+#### Scenario: Restart during a Category Break with a minimized game
+- **WHEN** a Games Category Break runs, the game was a Foreground Window today, the service restarts during the break, and the game stays minimized behind a Study program
+- **THEN** the system suspends the game again within 70 seconds after the service start
+
+#### Scenario: Restart while Games is exhausted
+- **WHEN** Games is exhausted, the game was a Foreground Window today, and the service restarts while the game runs minimized
+- **THEN** the system suspends the game again within 70 seconds after the service start
+
+#### Scenario: Tray helper after a restart
+- **WHEN** a Games Category Break runs and the service restarts while a Games tray helper runs that was never a Foreground Window today
+- **THEN** the helper keeps running
+
+#### Scenario: Restart on the next day
+- **WHEN** a game was a Foreground Window yesterday only and the service starts today
+- **THEN** the game is not a Foreground Window exe of today

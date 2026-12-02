@@ -63,6 +63,9 @@ public sealed class CategoryEnforcer : IDisposable
     // True after the stored Resume Locks are restored (D6). A failed read is tried again at each tick and logged once.
     private bool _resumeLocksRestored;
     private bool _resumeLockReadFailureLogged;
+    // The day whose stored Foreground Window exes are in _foregroundHistory (#133), and the day of the last logged failure.
+    private DateOnly? _foregroundRestoredDay;
+    private DateOnly? _foregroundFailureLoggedDay;
     // The message of a Resume Lock: at most one shown message in 10 seconds per session, and one lock per session at a
     // time. The messages run outside the gate, so two ticks can overlap (issue #115).
     private readonly LockMessageSlots _resumeLockMessages = new(TimeSpan.FromSeconds(10));
@@ -163,6 +166,8 @@ public sealed class CategoryEnforcer : IDisposable
                 _sentToday.Clear();
                 _sentDate = today;
             }
+
+            RestoreForegroundHistory(today);
 
             var config = CategoryConfigCache.Current;
 
@@ -295,6 +300,34 @@ public sealed class CategoryEnforcer : IDisposable
 
         foreach (var (sessionId, userId) in resumeLockSessions)
             LockForResumeLock(sessionId, userId);
+    }
+
+    /// <summary>
+    /// Gives the stored Foreground Window exes of today to the Foreground history, one time after the start of the
+    /// service and one time on each new day, and deletes the rows of the other days (#133). So a game that was in front
+    /// before a service restart is a suspend candidate again. A failed read or delete never stops the tick: it logs the
+    /// first failure of the day and tries again at the next tick. Call it with the lock (a test calls it alone).
+    /// </summary>
+    internal void RestoreForegroundHistory(DateOnly today)
+    {
+        if (_foregroundRestoredDay == today)
+            return;
+        try
+        {
+            var restored = 0;
+            foreach (var (userId, paths) in ForegroundHistoryRepository.GetDay(today))
+                restored += _foregroundHistory.Restore(userId, today, paths);
+            var deleted = ForegroundHistoryRepository.DeleteOtherDays(today);
+            _foregroundRestoredDay = today;
+            _logger.Information("Foreground history of {Day}: {Restored} stored exe paths restored, {Deleted} rows of other days deleted",
+                today, restored, deleted);
+        }
+        catch (Exception ex)
+        {
+            if (_foregroundFailureLoggedDay != today)
+                _logger.Error(ex, "Could not read the stored Foreground history of {Day}; the next tick tries again", today);
+            _foregroundFailureLoggedDay = today;
+        }
     }
 
     /// <summary>
