@@ -122,6 +122,36 @@ internal static class AppIdentityChecks
         Debug.Assert(uris.SequenceEqual(["ms-resource:AppStoreName", "ms-resource://Microsoft.WindowsCalculator/Resources/AppStoreName"]),
             "2.3: a bare resource key should also be tried in the full form: " + string.Join(", ", uris));
         Debug.Assert(AppNameLookup.ResourceUris("ms-resource://X/Resources/Y", "X").Count() == 1, "2.3: a full resource URI should be tried as it is only");
+
+        // 6.6: as SYSTEM only the resources.pri form resolves, so it comes after the forms with the full package name.
+        const string folder = @"C:\Program Files\WindowsApps\Microsoft.Paint_11.1_x64__8wekyb3d8bbwe\";
+        var sources = AppNameLookup.IndirectSources(folder, "ms-resource:AppName", "Microsoft.Paint", _ => true).ToList();
+        Debug.Assert(sources.SequenceEqual([
+                "@{Microsoft.Paint_11.1_x64__8wekyb3d8bbwe?ms-resource:AppName}",
+                "@{Microsoft.Paint_11.1_x64__8wekyb3d8bbwe?ms-resource://Microsoft.Paint/Resources/AppName}",
+                @"@{C:\Program Files\WindowsApps\Microsoft.Paint_11.1_x64__8wekyb3d8bbwe\resources.pri?ms-resource:AppName}",
+                @"@{C:\Program Files\WindowsApps\Microsoft.Paint_11.1_x64__8wekyb3d8bbwe\resources.pri?ms-resource://Microsoft.Paint/Resources/AppName}"]),
+            "6.6: the resources.pri sources should follow the full-name sources: " + string.Join(", ", sources));
+        Debug.Assert(AppNameLookup.IndirectSources(folder, "ms-resource:AppName", "Microsoft.Paint", _ => false).Count() == 2,
+            "6.6: without a resources.pri file only the full-name sources should be tried");
+
+        // 6.6: a real Store package of the VM resolves through its resources.pri (the form that works as SYSTEM).
+        CheckStorePackageThroughPri();
+    }
+
+    private static void CheckStorePackageThroughPri()
+    {
+        var apps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
+        string[] packages;
+        try { packages = Directory.GetDirectories(apps, "Microsoft.WindowsCalculator_*"); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { Console.WriteLine("  6.6: WindowsApps not readable, the resources.pri check is skipped"); return; }
+        var package = packages.FirstOrDefault(p => File.Exists(Path.Combine(p, "resources.pri")) && File.Exists(Path.Combine(p, "AppxManifest.xml")));
+        if (package is null) { Console.WriteLine("  6.6: no Calculator package with resources.pri, the check is skipped"); return; }
+        var pri = Path.Combine(package, "resources.pri");
+        var name = AppNameLookup.LoadIndirectString($"@{{{pri}?ms-resource://Microsoft.WindowsCalculator/Resources/AppStoreName}}");
+        Debug.Assert(!string.IsNullOrWhiteSpace(name) && !name.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase),
+            "6.6: the resources.pri form should resolve the Calculator name, got: " + (name ?? "null"));
+        Console.WriteLine($"  6.6: Calculator through resources.pri: {name}");
     }
 
     // Task 2.1: the old rows go one time into the new tables, after the repair of the inflated rows.

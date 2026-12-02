@@ -89,13 +89,31 @@ public static class AppNameLookup
         if (!displayName.StartsWith(ResourcePrefix, StringComparison.OrdinalIgnoreCase))
             return displayName;
 
-        var fullName = Path.GetFileName(packageFolder.TrimEnd('\\'));
-        foreach (var uri in ResourceUris(displayName, identityName))
+        foreach (var source in IndirectSources(packageFolder, displayName, identityName, File.Exists))
         {
-            if (LoadIndirectString($"@{{{fullName}?{uri}}}") is { } resolved && !resolved.StartsWith(ResourcePrefix, StringComparison.OrdinalIgnoreCase))
+            if (LoadIndirectString(source) is { } resolved && !resolved.StartsWith(ResourcePrefix, StringComparison.OrdinalIgnoreCase))
                 return resolved;
         }
         return StorePackage.NameOf(familyName);
+    }
+
+    /// <summary>
+    /// The sources for <c>SHLoadIndirectString</c>, in order: the full package name with each resource URI (the
+    /// language of the user, but it fails as SYSTEM with 0x80073B37), then the <c>resources.pri</c> file of the
+    /// package folder with each resource URI (it works as SYSTEM and gives the default language of the package).
+    /// </summary>
+    internal static IEnumerable<string> IndirectSources(string packageFolder, string displayName, string? identityName, Func<string, bool> fileExists)
+    {
+        var folder = packageFolder.TrimEnd('\\');
+        var fullName = Path.GetFileName(folder);
+        var uris = ResourceUris(displayName, identityName).ToList();
+        foreach (var uri in uris)
+            yield return $"@{{{fullName}?{uri}}}";
+        var pri = folder + "\\resources.pri";
+        if (!fileExists(pri))
+            yield break;
+        foreach (var uri in uris)
+            yield return $"@{{{pri}?{uri}}}";
     }
 
     /// <summary>
@@ -136,7 +154,7 @@ public static class AppNameLookup
         return (displayName?.Trim(), identityName?.Trim());
     }
 
-    private static string? LoadIndirectString(string source)
+    internal static string? LoadIndirectString(string source)
     {
         var buffer = new StringBuilder(MaxIndirectLength);
         var hr = SHLoadIndirectString(source, buffer, buffer.Capacity, IntPtr.Zero);
