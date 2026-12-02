@@ -22,7 +22,7 @@ All times are local time (CET, UTC+1). The server logs and the server database u
 | Restricted User | `Kid` (`VmTool restrict Kid 300`, Allowance Time 300 minutes, 00:00–23:59). |
 | Rules | Package Rule 36 `Microsoft.Paint_8wekyb3d8bbwe` changed from Creative to Games (8.10, 8.11). File rule 37 `Homework.exe` → Study. Folder rule 37 `C:\Games\` → Games (8.13). |
 | Break Rules | The session Break Rule of `Kid` was off. The Games Category Break Rule was on, N = 10, M = 5 (8.10, 8.13), and N = 12, M = 5 after the change in the server web admin (8.11). `telegram_notify_break` was on. |
-| Servers | Two throwaway Docker containers on the Mac (192.168.11.75), not the Policy Server in LXC 221: `pcs-cb-main` (image built from `main` at 7fff016, port 8443) for 8.11 and 8.12, and `pcs-cb-v010` (port 8444) for 8.13. The logs say "Parental Control Server v0.1.0" for both, because the server keeps its own version. |
+| Servers | Two throwaway Docker containers on the Mac, not the Policy Server in LXC 221: `pcs-cb-main` (image built from `main` at 7fff016, port 8443) for 8.11 and 8.12, and `pcs-cb-v010` (port 8444) for 8.13. The logs say "Parental Control Server v0.1.0" for both, because the server keeps its own version. |
 | Pairing | A small test program (`PairTool`, scratchpad only) calls `ServerPairing` of `ParentalControl.Core` with the Pairing Code and confirms the pin. It does the same steps as the Admin app. |
 | Shorter play phases | The run set `play_minutes` of `category_break_state` with `VmTool sql`, after the first counted minute (see "Findings"). |
 | Console | `Kid` signed in on the Proxmox console with a temporary password. For the Admin app in 8.13, `nick` signed in with a temporary password. The passwords were only in the scratchpad. The rollback restores them. |
@@ -61,7 +61,7 @@ All times are local time (CET, UTC+1). The server logs and the server database u
 
 The run used the throwaway container `pcs-cb-main` (built from `main` at 7fff016), not the Policy Server in LXC 221.
 
-1. Pairing at 15:38:09 with `https://192.168.11.75:8443`. Server log: "Device 6dIUsb-pqV4KLAzmt9H_IQ (WIN11-VM) paired from 192.168.65.1, revision 1". PC log 15:38:20: "Server Mode: the sync … starts".
+1. Pairing at 15:38:09 with `https://<Mac LAN address>:8443`. Server log: "Device 6dIUsb-pqV4KLAzmt9H_IQ (WIN11-VM) paired from 192.168.65.1, revision 1". PC log 15:38:20: "Server Mode: the sync … starts".
 2. `GET /api/admin/devices`: `"policyFeatures":["category_breaks"]`, `"categoryBreaksWarning":null`. The server took over the Games rule of the PC (on, 10/5).
 3. 15:39:54 the run set N = 12 in the card "Pausen pro Kategorie" of the server web admin and selected "Speichern" (screenshot below). Audit: "category_break_rule … user 1 Games: CategoryBreakRule { Enabled = True, UseMinutes = 12, BreakMinutes = 5 }".
 4. Revision 1 and revision 2 have `"policy_requires":"category_breaks"` in their settings. PC log 15:40:21.042: "Category Break Rule "Games" of user 1 changed outside this step from … UseMinutes = 10 … to … UseMinutes = 12 …". The server showed `appliedRevision` 2, `newestRevision` 2.
@@ -99,7 +99,7 @@ The run did not open the Admin app of the old PC and did not read `server_link.l
 1. This build (7fff016) on the rolled-back VM. 16:00:20 the Games rule went on in Local Mode (10/5).
 2. The image `ghcr.io/nick-beee/parental-control-server:0.1.0` (amd64, label revision 9dd1813) ran on the Mac in emulation (qemu). The admin setup worked. At each Pairing (16:00:46 and after a restart) the server process stopped with "Process terminated. UnhandledException … at DynamicClass.InvokeStub_JsonPropertyInfo`1..ctor … qemu: uncaught target signal 6 (Aborted)". The PC said "The server does not answer. This PC saved nothing."
 3. The run built the image again from the tag `server-v0.1.0` (commit 9dd1813) for arm64 and used it with the same volume. The Pairing worked at 16:02:57: "Device FfzaG6DrN_yji2ZmzXtZpQ (WIN11-VM) paired …, revision 1". The PC did not stop with "first revision … differs", although it had a Games rule.
-4. The device list of the old server has no `policyFeatures` field. The server log has no warning, no error and no refusal after the Pairing. PC log 16:03:10 "Server Mode: the sync with https://192.168.11.75:8444 starts".
+4. The device list of the old server has no `policyFeatures` field. The server log has no warning, no error and no refusal after the Pairing. PC log 16:03:10 "Server Mode: the sync with https://<Mac LAN address>:8444 starts".
 5. The PC kept the rule: `category_break_rules` `1|Games|1|10|5`. `server_link.server_features` was NULL.
 6. `TestGame.exe` (pid 10700) in front. 16:06:40.459 the 1-minute warning. 16:08:40.505 "Category Break "Games" of Kid starts: 5 min until 16:13". 16:08:51.024 "Suspended C:\Games\TestGame\TestGame.exe (pid 10700, "Games", "CategoryBreak") of Kid". 16:13:40.629 "ended (elapsed …)". 16:13:40.642 "Resumed … (pid 10700 …)". pid 10700 still ran after the end.
 7. `Kid` locked the session, and `nick` signed in as a second user. The Admin app, Settings, Policy Server showed "The server does not know category breaks. Update the server. This PC keeps its category breaks." (screenshot below).
