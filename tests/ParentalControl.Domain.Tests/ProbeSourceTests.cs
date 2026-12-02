@@ -114,7 +114,7 @@ public class ProbeSourceTests
             body.IndexOf("ProbeLockKind.NeverSuspended", StringComparison.Ordinal),
             body.IndexOf("ProbeLockKind.FullSet", StringComparison.Ordinal)));
         Assert.True(At("_monitor.Sample(") < At("ApplyBudgetDecision("));
-        foreach (var write in new[] { "ReportGap(", "CollectMinutes(", "_ledger.AddCategory(", "AppUsageRepository.AddSeconds(", "LiveActivities.Shared", "_logger.Information(\"Session Probe of session {SessionId}: {Kind}" })
+        foreach (var write in new[] { "ReportGap(", "CollectMinutes(", "_ledger.AddCategory(", "AppNameLookup.Get(", "AppUsageRepository.AddSeconds(", "LiveActivities.Shared", "_logger.Information(\"Session Probe of session {SessionId}: {Kind}" })
             Assert.True(lastLock < At(write), $"{write} comes before a probe lock");
         // The usage for the locks never reads the ledger without a fallback.
         Assert.DoesNotContain("_ledger.CategoryUsage(", body);

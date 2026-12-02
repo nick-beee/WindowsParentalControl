@@ -28,6 +28,18 @@ public class AdminApiParityTests
             ["run"] = Guid.NewGuid().ToString("N")[..8],
         };
 
+        // app-identity task 4.1: one App Activity row of today, so the dashboard cases compare the keys of an appUsage item.
+        var today = DeviceClock.ZoneOf(FakePc.Zone).Today(server.Time.GetUtcNow());
+        var usage = await pc.PostAsync(ParentalControl.Domain.PolicySync.DeviceRoutes.Usage, new ParentalControl.Domain.PolicySync.UsageUpload(FakePc.Zone,
+        [
+            new ParentalControl.Domain.PolicySync.UsageDay(FakePc.KidSid, today, 10, 0, new Dictionary<string, int> { ["Games"] = 10 },
+                [new ParentalControl.Domain.PolicySync.AppActivityHour("Game_x64.exe", 10, 10, "Parity Game",
+                    @"C:\Program Files (x86)\Steam\steamapps\common\Parity Game\Game_x64.exe")], [], []),
+        ]));
+        Assert.True(usage.IsSuccessStatusCode);
+        var dashboard = await AdminSide.GetJsonAsync(admin, basePath + "/dashboard?user=all&range=day");
+        Assert.Equal("Parity Game", Assert.Single(dashboard.GetProperty("appUsage").EnumerateArray()).GetProperty("appName").GetString());
+
         var errors = await AdminApiParity.RunAsync(AdminApiParity.HostServer, async (method, path, body) =>
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), basePath + path);

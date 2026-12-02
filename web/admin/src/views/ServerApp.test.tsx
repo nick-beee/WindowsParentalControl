@@ -433,6 +433,45 @@ describe('ServerApp (Policy Server host)', () => {
     expect(query.get('to')).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 
+  // app-identity task 4.2: the usage card shows the App Name first, the exe name next to it and the path as a tooltip.
+  it('shows the App Name with the exe name in the usage card, one row per App Name', async () => {
+    const steam = 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Beach Buggy Racing 2\\Game_x64.exe'
+    const day: UsageDayItem = {
+      sid: 'S-1-5-21-1-1001',
+      userId: 7,
+      username: 'Kid',
+      date: '2026-11-30',
+      minutesUsed: 95,
+      bonusMinutes: 0,
+      receivedAt: '2026-11-30T20:00:00+00:00',
+      summary: {
+        categoryUsage: { Games: 95 },
+        appActivity: [
+          { processName: 'Game_x64.exe', hour: 15, minutes: 40, appName: 'Beach Buggy Racing 2', exePath: null },
+          { processName: 'game_x64.exe', hour: 16, minutes: 36, appName: 'Beach Buggy Racing 2', exePath: steam },
+          { processName: 'Game_x64.exe', hour: 17, minutes: 10, appName: XSS, exePath: 'C:\\Games\\Other\\Game_x64.exe' },
+          // An older PC: no App Name and no path.
+          { processName: 'Game_x64.exe', hour: 18, minutes: 9 },
+        ],
+        blockedStarts: [],
+        graceRequests: [],
+      },
+    }
+    mockFetch(routes({ [`GET ${DEV}/usage`]: usage({ days: [day] }) }))
+    const { container } = render(<ServerApp version="" />)
+    const card = await screen.findByRole('region', { name: named(t.usageTitle) })
+    const beach = (await within(card).findByText('Beach Buggy Racing 2')).closest('li')!
+    expect(beach).toHaveTextContent('Beach Buggy Racing 2 Game_x64.exe 1 Std. 16 Min.')
+    expect(beach).toHaveAttribute('title', t.exePathTooltip(steam))
+    expect(within(card).getByText(XSS).closest('li')).toHaveTextContent(`${XSS} Game_x64.exe 10 Min.`)
+    const items = card.querySelectorAll('.usage-list li')
+    expect(items).toHaveLength(3)
+    const old = [...items].find((li) => li.querySelector('strong') === null)!
+    expect(old).toHaveTextContent('Game_x64.exe 9 Min.')
+    expect(old).toHaveAttribute('title', t.exePathTooltip(null))
+    expect(container.querySelector('img[src="x"]')).toBeNull()
+  })
+
   it('shows the hint of the server in the settings instead of the Telegram setup of the PC', async () => {
     const settings = {
       telegramConfigured: false,

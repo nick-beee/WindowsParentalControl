@@ -57,6 +57,11 @@ function Timeline({ hours, date, range }: { hours: number[]; date: string; range
   )
 }
 
+/** One row per user, exe name and App Name: two games with the same exe name have two rows. */
+function rowKey(a: AppUsage): string {
+  return `${a.userId}-${a.processName.toLowerCase()}-${a.appName ?? ''}`
+}
+
 interface Props {
   data: Dashboard | null
   query: DashboardQuery
@@ -78,22 +83,27 @@ export function ActivityPanel({ data, query, preset, onUser, onPreset, onDate, r
   const selectedUser = data?.selectedUser ?? query.user
   const [pending, setPending] = useState<string | null>(null)
 
+  /**
+   * Assigns a category with the rule that matches the app of the row most narrowly (app-identity, design D6): it changes
+   * the rule with the same match type and pattern, else it creates one. The App Name never takes part.
+   */
   async function assign(app: AppUsage, category: Category | null) {
     if (!category) return
-    const fileName = exeFileName(app.processName)
-    const existing = rules?.find((r) => r.matchType === 'file' && r.pattern.toLowerCase() === fileName.toLowerCase())
-    setPending(app.processName)
+    const { matchType } = app.ruleTarget
+    const pattern = matchType === 'file' ? exeFileName(app.ruleTarget.pattern) : app.ruleTarget.pattern
+    const existing = rules?.find((r) => r.matchType === matchType && r.pattern.toLowerCase() === pattern.toLowerCase())
+    setPending(rowKey(app))
     try {
       if (existing) {
         await api.updateAppRule(existing.id, {
-          matchType: 'file',
+          matchType,
           pattern: existing.pattern,
           category,
           weekdayMinutes: existing.weekdayMinutes,
           weekendMinutes: existing.weekendMinutes,
         })
       } else {
-        await api.addAppRule({ matchType: 'file', pattern: fileName, category })
+        await api.addAppRule({ matchType, pattern, category })
       }
       await reloadCategories()
       reloadDashboard()
@@ -150,7 +160,7 @@ export function ActivityPanel({ data, query, preset, onUser, onPreset, onDate, r
           <div className="stacked-empty" />
         ) : (
           apps.slice(0, PALETTE.length).map((a, i) => (
-            <div key={`${a.userId}-${a.processName}`} style={{ width: `${a.percentage}%`, background: PALETTE[i] }} title={`${a.processName}: ${a.minutes} Min. (${a.percentage}%)`} />
+            <div key={rowKey(a)} style={{ width: `${a.percentage}%`, background: PALETTE[i] }} title={`${t.appLabel(a.appName, a.processName)}: ${a.minutes} Min. (${a.percentage}%)`} />
           ))
         )}
       </div>
@@ -176,13 +186,14 @@ export function ActivityPanel({ data, query, preset, onUser, onPreset, onDate, r
               {apps.map((a, i) => {
                 const color = PALETTE[i % PALETTE.length]
                 return (
-                  <tr key={`${a.userId}-${a.processName}`}>
+                  <tr key={rowKey(a)}>
                     <td>
                       <strong>{a.username}</strong>
                     </td>
-                    <td>
+                    <td title={t.exePathTooltip(a.exePath)}>
                       <div className="row">
                         <span className="swatch" style={{ background: color }} />
+                        {a.appName && <strong>{a.appName}</strong>}
                         <code>{a.processName}</code>
                       </div>
                     </td>
@@ -200,9 +211,9 @@ export function ActivityPanel({ data, query, preset, onUser, onPreset, onDate, r
                     </td>
                     <td>
                       <CategorySelect
-                        value={a.fileRuleCategory}
+                        value={a.ruleCategory}
                         withEmpty
-                        label={t.assignCategory(a.processName)}
+                        label={t.assignCategory(t.appLabel(a.appName, a.processName))}
                         onChange={(c) => void (pending === null && assign(a, c))}
                       />
                     </td>

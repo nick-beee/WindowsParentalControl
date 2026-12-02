@@ -65,6 +65,19 @@ public static class ParentTelegramTexts
         return hours > 0 ? $"{hours} Std. {rest} Min." : $"{rest} Min.";
     }
 
+    /// <summary>
+    /// The line of the active program in the Telegram <c>/status</c> of the PC (app-identity, design D7): the App Name
+    /// and the exe name, or the exe name only when there is no App Name. Both are untrusted text and are escaped.
+    /// </summary>
+    public static string ActiveProgram(string? appName, string processName, TelegramMarkup? markup = null)
+    {
+        var m = Of(markup);
+        var exe = m.Code(m.Escape(Limit(processName)));
+        return string.IsNullOrWhiteSpace(appName)
+            ? $"🎮 Aktives Programm: {exe}"
+            : $"🎮 Aktives Programm: {m.Escape(Limit(appName))} ({exe})";
+    }
+
     private static string Item(TelegramMarkup m, string label, string value) => $"• {m.Bold(label + ":")} {value}";
 
     public static string SignIn(string username, string machineName, string timeText, int remainingMinutes, TimeOnly? start, TimeOnly? end,

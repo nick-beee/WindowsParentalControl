@@ -122,7 +122,8 @@ public class DeviceProtocolTests
     {
         var day = new UsageDay("S-1-5-21-1-2-3-1001", new DateOnly(2026, 11, 30), 95, 30,
             new Dictionary<string, int> { ["Games"] = 50, ["School"] = 20 },
-            [new AppActivityHour("RobloxPlayerBeta.exe", 16, 45)],
+            [new AppActivityHour("RobloxPlayerBeta.exe", 16, 45),
+             new AppActivityHour("Game_x64.exe", 17, 20, "Beach Buggy Racing 2", @"C:\Games\Steam\steamapps\common\Beach Buggy Racing 2\Game_x64.exe")],
             [new BlockedStartSummary("chrome.exe", @"C:\Program Files\Google\Chrome\Application\chrome.exe", 2, 0, Now, Now.AddMinutes(9))],
             [new GraceRequestSummary(12, "schedule_change", "APPROVED", 60, new DateOnly(2026, 12, 1), "09:00", "18:00", Now, Now.AddMinutes(3)),
              new GraceRequestSummary(13, "extension", "PENDING", 15, null, null, null, Now, null)]);
@@ -136,7 +137,7 @@ public class DeviceProtocolTests
         Assert.Equal(day.BlockedStarts, parsedDay.BlockedStarts);
         Assert.Equal(day.GraceRequests, parsedDay.GraceRequests);
         var json = Json(upload);
-        Assert.Contains("""{"sid":"S-1-5-21-1-2-3-1001","date":"2026-11-30","minutesUsed":95,"bonusMinutes":30,"categoryUsage":{"Games":50,"School":20},"appActivity":[{"processName":"RobloxPlayerBeta.exe","hour":16,"minutes":45}]""", json);
+        Assert.Contains("""{"sid":"S-1-5-21-1-2-3-1001","date":"2026-11-30","minutesUsed":95,"bonusMinutes":30,"categoryUsage":{"Games":50,"School":20},"appActivity":[{"processName":"RobloxPlayerBeta.exe","hour":16,"minutes":45,"appName":null,"exePath":null},{"processName":"Game_x64.exe","hour":17,"minutes":20,"appName":"Beach Buggy Racing 2","exePath":"C:\\Games\\Steam\\steamapps\\common\\Beach Buggy Racing 2\\Game_x64.exe"}]""", json);
         Assert.Contains(""""closedCount":2,"suspendedCount":0,"firstAt":"2026-11-30T18:00:00+01:00","lastAt":"2026-11-30T18:09:00+01:00"}"""", json);
         Assert.Contains("""{"id":13,"kind":"extension","status":"PENDING","requestedMinutes":15,"targetDate":null,"requestedStart":null,"requestedEnd":null,"createdAt":"2026-11-30T18:00:00+01:00","resolvedAt":null}""", json);
 
@@ -159,8 +160,51 @@ public class DeviceProtocolTests
         Assert.Null(PolicyJson.Deserialize<ServerCommandResult>(Encoding.UTF8.GetBytes("""{"result":"done"}""")).Detail);
     }
 
+    // app-identity task 1.3: the App Name and the exe path of an App Activity row (design D5).
+    [Fact]
+    public void App_activity_of_an_older_PC_parses_without_App_Name_and_path()
+    {
+        var parsed = PolicyJson.Deserialize<AppActivityHour>("""{"processName":"Game_x64.exe","hour":15,"minutes":30}"""u8);
+
+        Assert.Equal(new AppActivityHour("Game_x64.exe", 15, 30), parsed);
+        Assert.Null(parsed.AppName);
+        Assert.Null(parsed.ExePath);
+    }
+
+    [Fact]
+    public void A_full_app_activity_row_round_trips_and_has_no_window_title()
+    {
+        var row = new AppActivityHour("Game_x64.exe", 15, 30, "Beach Buggy Racing 2",
+            @"C:\Program Files (x86)\Steam\steamapps\common\Beach Buggy Racing 2\Game_x64.exe");
+
+        Assert.Equal(row, RoundTrip(row));
+        var names = JsonDocument.Parse(PolicyJson.Serialize(row)).RootElement.EnumerateObject().Select(p => p.Name);
+        Assert.Equal(["processName", "hour", "minutes", "appName", "exePath"], names);
+    }
+
     private sealed class NoLog : IServerCommandLog
     {
         public bool TryRecord(ServerCommand command) => true;
+    }
+
+    // Review of app-identity: the PC never sends an exe path or an App Name over the limits of the server, because one
+    // such value refuses the whole upload, and the PC sends the same batch again and again.
+    [Fact]
+    public void ForUpload_sends_a_long_path_as_null_and_cuts_a_long_App_Name()
+    {
+        Assert.Equal(1024, AppActivityHour.MaxExePathLength);
+        Assert.Equal(128, AppActivityHour.MaxAppNameLength);
+
+        var longest = @"C:\" + new string('a', AppActivityHour.MaxExePathLength - 3);
+        Assert.Equal(longest, AppActivityHour.ForUpload("x.exe", 3, 7, "X", longest).ExePath);
+        var tooLong = AppActivityHour.ForUpload("x.exe", 3, 7, new string('N', 300), longest + "a");
+        Assert.Null(tooLong.ExePath);
+        Assert.Equal(new string('N', AppActivityHour.MaxAppNameLength), tooLong.AppName);
+        Assert.Equal(("x.exe", 3, 7), (tooLong.ProcessName, tooLong.Hour, tooLong.Minutes));
+
+        var empty = AppActivityHour.ForUpload("x.exe", 3, 7, "", "");
+        Assert.Null(empty.AppName);
+        Assert.Null(empty.ExePath);
+        Assert.Equal(new AppActivityHour("x.exe", 3, 7, "Game", @"C:\Games\x.exe"), AppActivityHour.ForUpload("x.exe", 3, 7, "Game", @"C:\Games\x.exe"));
     }
 }

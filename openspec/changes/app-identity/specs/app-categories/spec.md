@@ -5,7 +5,7 @@
 ### Requirement: Parent edits categories and rules in the web admin
 The web admin SHALL let the parent set the weekday and weekend limit of each category except System (minutes from 0 to 1440, or no limit), and list, add, change and delete App Rules of each match type with their App Limits. Only a signed-in admin SHALL reach these functions. In Server Mode the web admin of the Policy Server SHALL do this, and the local web admin SHALL be off as server-mode "The local web admin is off in Server Mode" states.
 
-When the parent assigns a category to a row of the App Usage table, the web admin SHALL create or change the rule that matches the app of that row most narrowly: a Package Rule for the Package Family Name if the last exe path of the row is below the WindowsApps folder, a folder rule for the game folder if the path is below a game library folder (app-usage "The App Name comes from the exe path"), and else a file-name rule for the exe name. A row without an exe path SHALL get a file-name rule.
+When the parent assigns a category to a row of the App Usage table, the web admin SHALL change the file-name rule for the exe name of that row if one exists, because a file-name rule decides the category before each Package Rule and each folder rule. Else it SHALL create or change the rule that matches the app of that row most narrowly: a Package Rule for the Package Family Name if the last exe path of the row is below the WindowsApps folder, a folder rule for the game folder if the path is below a game library folder (app-usage "The App Name comes from the exe path"), and else a file-name rule for the exe name. A row without an exe path SHALL get a file-name rule. The row SHALL show the category of the rule that the assign changes, or no category if that rule does not exist.
 
 #### Scenario: Add a rule from the App Usage table
 - **WHEN** the parent selects an app in the App Usage table and assigns it to Video, and the row has no Store package and no game folder
@@ -13,13 +13,19 @@ When the parent assigns a category to a row of the App Usage table, the web admi
 - **AND** the next usage of that exe counts for Video
 
 #### Scenario: Add a rule for a game with a generic exe name
-- **WHEN** the parent assigns the row `Game_x64.exe` "Beach Buggy Racing 2" with the path `C:\Program Files (x86)\Steam\steamapps\common\Beach Buggy Racing 2\Game_x64.exe` to Games
+- **WHEN** the parent assigns the row `Game_x64.exe` "Beach Buggy Racing 2" with the path `C:\Program Files (x86)\Steam\steamapps\common\Beach Buggy Racing 2\Game_x64.exe` to Games, and no file-name rule for `Game_x64.exe` exists
 - **THEN** the system creates a folder rule for `C:\Program Files (x86)\Steam\steamapps\common\Beach Buggy Racing 2\` to Games
 - **AND** another game whose exe is also named `Game_x64.exe` keeps its category
 
 #### Scenario: Add a rule for a Store app from the App Usage table
-- **WHEN** the parent assigns a row whose path is below the WindowsApps folder in the package `Microsoft.MinecraftUWP_8wekyb3d8bbwe` to Games
+- **WHEN** the parent assigns a row whose path is below the WindowsApps folder in the package `Microsoft.MinecraftUWP_8wekyb3d8bbwe` to Games, and no file-name rule for the exe name of the row exists
 - **THEN** the system creates a Package Rule for `Microsoft.MinecraftUWP_8wekyb3d8bbwe` to Games
+
+#### Scenario: A file-name rule for the exe exists
+- **WHEN** the row `Minecraft.Windows.exe` "Minecraft" has a path below the WindowsApps folder in the package `Microsoft.MinecraftUWP_8wekyb3d8bbwe`, the default file-name rule maps `Minecraft.Windows.exe` to Games, and the parent assigns the row to Video
+- **THEN** the system changes the file-name rule `Minecraft.Windows.exe` to Video and creates no Package Rule
+- **AND** the row shows Video
+- **AND** the next use of `Minecraft.Windows.exe` counts for Video
 
 #### Scenario: Invalid limit
 - **WHEN** the parent enters a limit of 2000 minutes

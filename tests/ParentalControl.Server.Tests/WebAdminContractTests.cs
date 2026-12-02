@@ -74,7 +74,7 @@ public class WebAdminContractTests
         using var admin = await AdminSide.SignInAsync(server);
         using var pc = await AdminSide.PairAsync(server, admin);
         var day = new UsageDay(FakePc.KidSid, new DateOnly(2026, 12, 1), 30, 5, new Dictionary<string, int> { ["Games"] = 30 },
-            [new AppActivityHour("x.exe", 15, 30)],
+            [new AppActivityHour("x.exe", 15, 30, "X Game", @"C:\Games\X\x.exe")],
             [new BlockedStartSummary("y.exe", @"C:\y.exe", 1, 0, server.Time.GetUtcNow(), server.Time.GetUtcNow())],
             [new GraceRequestSummary(1, "extension", "PENDING", 15, null, null, null, server.Time.GetUtcNow(), null)]);
         Assert.Equal(HttpStatusCode.OK, (await pc.PostAsync(DeviceRoutes.Usage, new UsageUpload(FakePc.Zone, [day]))).StatusCode);
@@ -86,7 +86,8 @@ public class WebAdminContractTests
         var summary = item.GetProperty("summary");
         foreach (var key in new[] { "categoryUsage", "appActivity", "blockedStarts", "graceRequests" })
             Assert.True(summary.TryGetProperty(key, out _), "the summary has no " + key);
-        AssertKeys(summary.GetProperty("appActivity")[0], "processName", "hour", "minutes");
+        // app-identity, design D5: the App Name and the exe path, never a window title.
+        AssertKeys(summary.GetProperty("appActivity")[0], "processName", "hour", "minutes", "appName", "exePath");
         AssertKeys(summary.GetProperty("blockedStarts")[0], "fileName", "exePath", "closedCount", "suspendedCount", "firstAt", "lastAt");
         AssertKeys(summary.GetProperty("graceRequests")[0], "id", "kind", "status", "requestedMinutes", "targetDate", "requestedStart",
             "requestedEnd", "createdAt", "resolvedAt");

@@ -44,6 +44,8 @@ static class ServerPairingChecks
     private const string ReasonMarker = "SECRET-REASON-7Q";
     private const string DeclineMarker = "SECRET-DECLINE-7Q";
     private const string CaptureMarker = "SECRET-CAPTURE-7Q";
+    private const string WindowTitleMarker = "Beach Buggy Racing 2: Island Adventure SECRET-TITLE-7Q";
+    private const string BeachBuggyPath = @"C:\Program Files (x86)\Steam\steamapps\common\Beach Buggy Racing 2\Game_x64.exe";
 
     private static readonly Serilog.ILogger Logger = new Serilog.LoggerConfiguration().CreateLogger();
 
@@ -619,8 +621,10 @@ static class ServerPairingChecks
         UsageRepository.AddMinutes(kid.Id, day, 5);
         CategoryUsageRepository.AddMinutes(kid.Id, day.AddDays(-2), AppCategory.Games, 30);
         CategoryUsageRepository.AddMinutes(kid.Id, day.AddDays(-1), AppCategory.Video, 20);
-        Sql("INSERT INTO app_activity_hourly (user_id, date, hour, process_name, minutes) VALUES (@u, @d, 16, 'minecraft.exe', 25)",
+        Sql("INSERT INTO app_activity_named (user_id, date, hour, process_name, minutes) VALUES (@u, @d, 16, 'minecraft.exe', 25)",
             ("@u", kid.Id), ("@d", Date(day.AddDays(-2))));
+        // app-identity task 2.5: a row with an App Name, a path and a window title. The title must never upload.
+        AppUsageRepository.AddMinutes(kid.Id, day.AddDays(-1), "Game_x64.exe", "Beach Buggy Racing 2", BeachBuggyPath, WindowTitleMarker, 12, hour: 17);
         Sql("""
             INSERT INTO blocked_starts (user_id, date, file_name, exe_path, closed_count, suspended_count, first_at, last_at)
             VALUES (@u, @d, 'chrome.exe', 'C:\Program Files\Google\Chrome\chrome.exe', 2, 0, @first, @last)
@@ -655,6 +659,12 @@ static class ServerPairingChecks
                          && second.BlockedStarts.Single() is { FileName: "chrome.exe", ClosedCount: 2 } blocked
                          && blocked.FirstAt == new DateTimeOffset(2031, 5, 19, 8, 0, 0, TimeSpan.Zero),
                 "9.1: the second offline day should have its minutes and the Blocked Starts with the parsed time");
+            Debug.Assert(first.AppActivity.Single() is { AppName: null, ExePath: null },
+                "app-identity 2.5: a row without an App Name and a path should upload null values");
+            Debug.Assert(second.AppActivity.Single() is { ProcessName: "Game_x64.exe", Hour: 17, Minutes: 12, AppName: "Beach Buggy Racing 2" } named
+                         && named.ExePath == BeachBuggyPath, "app-identity 2.5: the upload should carry the App Name and the exe path");
+            Debug.Assert(!text.Contains(WindowTitleMarker) && !text.Contains("Island Adventure"),
+                "app-identity 2.5: no JSON property of the upload should contain the window title");
             Debug.Assert(second.GraceRequests.Single() is { Kind: "extension", Status: "DECLINED", RequestedMinutes: 30 } summary
                          && summary.Id == grace.Id && summary.ResolvedAt is not null, "9.1: the Grace Request should be in the summary");
             Debug.Assert(!text.Contains(ReasonMarker) && !text.Contains(DeclineMarker), "9.1: no free-text reason should upload");
@@ -712,7 +722,7 @@ static class ServerPairingChecks
     private static void DeleteRowsOf(int userId)
     {
         foreach (var table in new[] { "limits", "schedule_days", "schedule_exceptions", "break_rules", "break_state", "usage", "category_usage",
-                     "app_activity_hourly", "blocked_starts", "grace_requests", "screen_captures" })
+                     "app_activity_hourly", "app_activity_named", "app_usage_named", "blocked_starts", "grace_requests", "screen_captures" })
             Sql($"DELETE FROM {table} WHERE user_id = @u", ("@u", userId));
     }
 }

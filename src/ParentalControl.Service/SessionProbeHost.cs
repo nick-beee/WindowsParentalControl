@@ -112,6 +112,7 @@ public sealed class SessionProbeHost : BackgroundService
         _history = history;
         _startup = startup;
         _logger = logger;
+        AppNameLookup.UseLogger(logger);
         _monitor = new ProbeOutageMonitor(probeLocksEnforced: false);
         _lockGate = new ProbeLockGate(enforced: false);
 #if VM_TEST
@@ -790,11 +791,17 @@ public sealed class SessionProbeHost : BackgroundService
             _appRemainderMs[userId] = total % 1000;
             var name = WindowsPath.GetFileName(shown.ExePath);
             if (seconds > 0)
-                _health.TryWrite(() => AppUsageRepository.AddSeconds(userId, today, name, title, seconds), "app usage", _logger);
+            {
+                // The App Name (app-identity, design D4): cosmetic, cached, and never throws. The lookup stays outside
+                // TryWrite, so a failed exe read never counts toward a Storage Lockdown.
+                var path = WindowsPath.Canonicalize(shown.ExePath) ?? "";
+                var appName = AppNameLookup.Get(path);
+                _health.TryWrite(() => AppUsageRepository.AddSeconds(userId, today, name, appName, path, title, seconds), "app usage", _logger);
+            }
         }
         var liveExe = shown?.ExePath ?? fgRead?.ExePath;
         if (liveExe is not null)
-            LiveActivities.Shared[run.Username] = (WindowsPath.GetFileName(liveExe), title, DateTime.Now);
+            LiveActivities.Shared[run.Username] = (WindowsPath.GetFileName(liveExe), title, DateTime.Now, AppNameLookup.Get(liveExe));
 
         foreach (var extra in _extraLog.Due(selection.Counted, unbiased))
             _logger.Information("Session Probe of session {SessionId}: {Role} entry {Exe} adds {Category}, which the Foreground Window does not add",

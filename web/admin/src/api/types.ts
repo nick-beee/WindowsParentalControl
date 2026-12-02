@@ -49,14 +49,31 @@ export interface ManagedUser {
   customCount: number
 }
 
+/** The rule that matches the app of an App Usage row most narrowly (app-identity, design D6). */
+export interface RuleTarget {
+  matchType: RuleMatchType
+  pattern: string
+}
+
+/**
+ * A row of the App Usage: one exe name and App Name. The App Name, the exe path and the window title are untrusted
+ * text from the PC: render them as text only.
+ */
 export interface AppUsage {
-  fileRuleCategory: Category | null
   userId: number
   username: string
   processName: string
+  /** The App Name, or null if the row has none (then show the exe name only). */
+  appName: string | null
+  /** The last full exe path of the row, or null. */
+  exePath: string | null
+  /** The last window title on the PC; always null on the Policy Server. */
   windowTitle: string | null
   minutes: number
   percentage: number
+  ruleTarget: RuleTarget
+  /** The category of an existing rule with exactly the match type and pattern of `ruleTarget`, or null. */
+  ruleCategory: Category | null
 }
 
 export interface Dashboard {
@@ -412,6 +429,10 @@ export interface UsageAppHour {
   processName: string
   hour: number
   minutes: number
+  /** The App Name; null or missing for a row without one or from an older PC. */
+  appName?: string | null
+  /** The last exe path; null or missing for an older PC. Never a window title. */
+  exePath?: string | null
 }
 
 export interface UsageBlockedStart {

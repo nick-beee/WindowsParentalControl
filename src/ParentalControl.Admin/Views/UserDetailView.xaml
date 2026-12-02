@@ -328,7 +328,8 @@
                           MaxHeight="300"
                           Margin="0,0,0,24">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Process Name" Binding="{Binding ProcessName}" Width="180" FontWeight="SemiBold" />
+                        <DataGridTextColumn Header="App Name" Binding="{Binding AppName}" Width="200" FontWeight="SemiBold" />
+                        <DataGridTextColumn Header="Process Name" Binding="{Binding ProcessName}" Width="180" />
                         <DataGridTextColumn Header="Window Title" Binding="{Binding WindowTitle}" Width="*" />
                         <DataGridTextColumn Header="Active Minutes" Binding="{Binding Minutes}" Width="120" />
                     </DataGrid.Columns>

@@ -73,6 +73,10 @@ static class AdminApiParityChecks
                          && !page.Contains("__PC_", StringComparison.Ordinal),
                 "10.2: in Local Mode /admin should be the web admin with an empty meta tag pc-server-url: " + pageResponse.StatusCode);
 
+            // app-identity task 4.1: one App Usage row of today, so the dashboard cases compare the keys of an appUsage item.
+            AppUsageRepository.AddMinutes(kid.Id, ControlTime.Current.Today, "Game_x64.exe", "Parity Game",
+                @"C:\Program Files (x86)\Steam\steamapps\common\Parity Game\Game_x64.exe", "Parity Game - Level 1", 10, hour: 10);
+
             var variables = new Dictionary<string, string>
             {
                 ["userId"] = kid.Id.ToString(CultureInfo.InvariantCulture),
@@ -94,6 +98,22 @@ static class AdminApiParityChecks
                 Console.WriteLine("   parity: " + error);
             Debug.Assert(errors.Count == 0, "10.3: the PC routes should fit the shared cases:\n" + string.Join("\n", errors));
             Debug.Assert(AdminApiParity.LoadCases().Count >= 38, "10.3: the shared cases should be loaded");
+
+            // app-identity task 2.6: the dashboard row of design D6 on the PC.
+            using var dashRequest = new HttpRequestMessage(HttpMethod.Get, baseUrl + "/api/admin/dashboard?user=ParityKid&range=day");
+            dashRequest.Headers.Add("Cookie", cookie);
+            using var dashResponse = await http.SendAsync(dashRequest);
+            var dash = System.Text.Json.JsonDocument.Parse(await dashResponse.Content.ReadAsStringAsync()).RootElement;
+            var row = dash.GetProperty("appUsage").EnumerateArray().Single(r => r.GetProperty("appName").GetString() == "Parity Game");
+            Debug.Assert(row.GetProperty("processName").GetString() == "Game_x64.exe"
+                         && row.GetProperty("exePath").GetString() == @"C:\Program Files (x86)\Steam\steamapps\common\Parity Game\Game_x64.exe"
+                         && row.GetProperty("windowTitle").GetString() == "Parity Game - Level 1"
+                         && row.GetProperty("ruleTarget").GetProperty("matchType").GetString() == "folder"
+                         && row.GetProperty("ruleTarget").GetProperty("pattern").GetString() == @"C:\Program Files (x86)\Steam\steamapps\common\Parity Game\"
+                         // Only a rule with exactly this match type and pattern gives the category; the Steam library rule does not.
+                         && row.GetProperty("ruleCategory").ValueKind == System.Text.Json.JsonValueKind.Null
+                         && !row.TryGetProperty("fileRuleCategory", out _),
+                "2.6: the PC dashboard row should have the App Name, the path, the title and the folder rule target: " + row);
         }
         finally
         {

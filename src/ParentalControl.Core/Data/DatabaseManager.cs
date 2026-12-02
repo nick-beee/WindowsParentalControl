@@ -224,6 +224,34 @@ public static class DatabaseManager
                 FOREIGN KEY (user_id) REFERENCES users(id)
             );
 
+            -- App Usage per exe name and App Name (app-identity, design D3). The old tables app_usage and
+            -- app_activity_hourly stay for a downgrade; no code of this version writes them.
+            CREATE TABLE IF NOT EXISTS app_usage_named (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                date TEXT NOT NULL,
+                process_name TEXT NOT NULL COLLATE NOCASE,
+                app_name TEXT NOT NULL DEFAULT '',
+                exe_path TEXT NOT NULL DEFAULT '',
+                window_title TEXT NOT NULL DEFAULT '',
+                minutes INTEGER NOT NULL DEFAULT 0,
+                UNIQUE(user_id, date, process_name, app_name),
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS app_activity_named (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                date TEXT NOT NULL,
+                hour INTEGER NOT NULL,
+                process_name TEXT NOT NULL COLLATE NOCASE,
+                app_name TEXT NOT NULL DEFAULT '',
+                exe_path TEXT NOT NULL DEFAULT '',
+                minutes INTEGER NOT NULL DEFAULT 0,
+                UNIQUE(user_id, date, hour, process_name, app_name),
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            );
+
             CREATE TABLE IF NOT EXISTS events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 timestamp TEXT NOT NULL,
@@ -431,6 +459,8 @@ public static class DatabaseManager
             CREATE INDEX IF NOT EXISTS idx_grace_user_date ON grace_requests (user_id, date);
             CREATE INDEX IF NOT EXISTS idx_app_usage_user_date ON app_usage (user_id, date);
             CREATE INDEX IF NOT EXISTS idx_app_activity_hourly_date ON app_activity_hourly (user_id, date);
+            CREATE INDEX IF NOT EXISTS idx_app_usage_named_user_date ON app_usage_named (user_id, date);
+            CREATE INDEX IF NOT EXISTS idx_app_activity_named_user_date ON app_activity_named (user_id, date);
             CREATE INDEX IF NOT EXISTS idx_screen_captures_user_time ON screen_captures (user_id, timestamp);
             CREATE INDEX IF NOT EXISTS idx_schedule_exceptions_user_date ON schedule_exceptions (user_id, exception_date);
             CREATE INDEX IF NOT EXISTS idx_pending_telegram_created ON pending_telegram_queue (created_at);
@@ -524,6 +554,9 @@ public static class DatabaseManager
             repairTrans.Commit();
         }
 
+        // App Usage per App Name (app-identity, design D3): copy the old rows one time, after the repair above.
+        CopyAppUsageToNamedTablesIfNeeded(connection);
+
         // Language Preset and child texts: "de" for a new install; an update keeps the edited texts.
         SettingsRepository.SeedChildMessages(connection);
 
@@ -539,6 +572,63 @@ public static class DatabaseManager
 
         // Default Package Rules (store-package-rules, design D5): one time per install, also on an existing database.
         CategoryRepository.SeedPackageRulesIfNeeded(connection);
+    }
+
+    /// <summary>The <c>app_settings</c> key that marks the one-time copy of the old App Usage rows as done.</summary>
+    public const string AppUsageNamedCopiedKey = "app_usage_named_copied";
+
+    /// <summary>
+    /// Copies the rows of <c>app_usage</c> and <c>app_activity_hourly</c> one time into the new tables, without an App
+    /// Name and without a path (app-identity, design D3). The process name of the new tables ignores case, so two old
+    /// rows that differ only in case become one row with the sum of their minutes. One <c>BEGIN IMMEDIATE</c>
+    /// transaction: the mark goes in first with <c>INSERT OR IGNORE</c>, and the copy runs only if that insert added the
+    /// row. So if two processes start at the same time (the Admin app and the service at install), the second waits for
+    /// the lock, finds the mark and copies nothing. The copy and its mark are both done or both not done.
+    /// </summary>
+    /// <returns>True if this call did the copy.</returns>
+    internal static bool CopyAppUsageToNamedTablesIfNeeded(SqliteConnection connection)
+    {
+        // A fast path for each start after the copy: no write lock.
+        using (var check = connection.CreateCommand())
+        {
+            check.CommandText = "SELECT COUNT(*) FROM app_settings WHERE key = @key";
+            check.Parameters.AddWithValue("@key", AppUsageNamedCopiedKey);
+            if (Convert.ToInt32(check.ExecuteScalar()) > 0)
+                return false;
+        }
+
+        using var transaction = connection.BeginTransaction(deferred: false); // BEGIN IMMEDIATE
+        using (var mark = connection.CreateCommand())
+        {
+            mark.Transaction = transaction;
+            mark.CommandText = "INSERT OR IGNORE INTO app_settings (key, value) VALUES (@key, @now)";
+            mark.Parameters.AddWithValue("@key", AppUsageNamedCopiedKey);
+            mark.Parameters.AddWithValue("@now", DateTime.UtcNow.ToString("o"));
+            if (mark.ExecuteNonQuery() != 1)
+            {
+                // Another process did the copy between the check above and this transaction.
+                transaction.Rollback();
+                return false;
+            }
+        }
+
+        using var copy = connection.CreateCommand();
+        copy.Transaction = transaction;
+        // "WHERE true" lets SQLite parse the ON CONFLICT clause of an INSERT ... SELECT.
+        copy.CommandText = """
+            INSERT INTO app_usage_named (user_id, date, process_name, window_title, minutes)
+                SELECT user_id, date, process_name, window_title, minutes FROM app_usage WHERE true ORDER BY id
+                ON CONFLICT(user_id, date, process_name, app_name) DO UPDATE SET
+                    minutes = minutes + excluded.minutes,
+                    window_title = CASE WHEN excluded.window_title <> '' THEN excluded.window_title ELSE window_title END;
+            INSERT INTO app_activity_named (user_id, date, hour, process_name, minutes)
+                SELECT user_id, date, hour, process_name, minutes FROM app_activity_hourly WHERE true ORDER BY id
+                ON CONFLICT(user_id, date, hour, process_name, app_name) DO UPDATE SET
+                    minutes = minutes + excluded.minutes;
+            """;
+        copy.ExecuteNonQuery();
+        transaction.Commit();
+        return true;
     }
 
     /// <summary>

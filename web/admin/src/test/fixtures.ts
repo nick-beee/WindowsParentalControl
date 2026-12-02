@@ -37,13 +37,16 @@ export function dashboard(overrides: Partial<Dashboard> = {}): Dashboard {
     managedUsers: [{ id: 7, username: 'Kid', baseMinutes: 120, baseStart: '08:00', baseEnd: '20:00', customCount: 2 }],
     appUsage: [
       {
-        fileRuleCategory: null,
         userId: 7,
         username: 'Kid',
         processName: 'roblox',
+        appName: null,
+        exePath: null,
         windowTitle: 'Roblox',
         minutes: 30,
         percentage: 60,
+        ruleTarget: { matchType: 'file', pattern: 'roblox.exe' },
+        ruleCategory: null,
       },
     ],
     hourlyTimeline: Array.from({ length: 24 }, (_, h) => (h === 15 ? 30 : 0)),
