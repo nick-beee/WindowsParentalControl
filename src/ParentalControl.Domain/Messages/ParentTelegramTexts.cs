@@ -21,6 +21,9 @@ public static class ParentTelegramTexts
     /// <summary>Escapes a value for the Markdown mode of Telegram.</summary>
     public static string Escape(string? text) => TelegramMarkup.Markdown.Escape(text);
 
+    /// <summary>A value from outside as a Markdown code span (see <see cref="TelegramMarkup.CodeText"/>).</summary>
+    public static string CodeText(string? text) => TelegramMarkup.Markdown.CodeText(text);
+
     /// <summary>Escapes a value for the HTML mode of Telegram (<c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c>).</summary>
     public static string Html(string? text) => TelegramMarkup.Html.Escape(text);
 
@@ -72,7 +75,7 @@ public static class ParentTelegramTexts
     public static string ActiveProgram(string? appName, string processName, TelegramMarkup? markup = null)
     {
         var m = Of(markup);
-        var exe = m.Code(m.Escape(Limit(processName)));
+        var exe = m.CodeText(Limit(processName));
         return string.IsNullOrWhiteSpace(appName)
             ? $"🎮 Aktives Programm: {exe}"
             : $"🎮 Aktives Programm: {m.Escape(Limit(appName))} ({exe})";
@@ -89,8 +92,8 @@ public static class ParentTelegramTexts
             : "-";
         return "👤 " + m.Bold("Anmeldung") + "\n"
              + Rule + "\n"
-             + Item(m, "Benutzer", m.Code(m.Escape(username))) + "\n"
-             + Item(m, "Computer", m.Code(m.Escape(machineName))) + "\n"
+             + Item(m, "Benutzer", m.CodeText(username)) + "\n"
+             + Item(m, "Computer", m.CodeText(machineName)) + "\n"
              + Item(m, "Zeit", timeText) + "\n"
              + Item(m, "Bildschirmzeit übrig", Duration(remainingMinutes)) + "\n"
              + Item(m, "Computerzeit", window);
@@ -101,8 +104,8 @@ public static class ParentTelegramTexts
         var m = Of(markup);
         return "🚪 " + m.Bold("Abmeldung") + "\n"
             + Rule + "\n"
-            + Item(m, "Benutzer", m.Code(m.Escape(username))) + "\n"
-            + Item(m, "Computer", m.Code(m.Escape(machineName))) + "\n"
+            + Item(m, "Benutzer", m.CodeText(username)) + "\n"
+            + Item(m, "Computer", m.CodeText(machineName)) + "\n"
             + Item(m, "Zeit", timeText) + "\n"
             + Item(m, "Bildschirmzeit heute", Duration(minutesUsedToday));
     }
@@ -112,8 +115,8 @@ public static class ParentTelegramTexts
         var m = Of(markup);
         return "🚨 " + m.Bold("SICHERHEITSWARNUNG: Anmeldung als Administrator") + "\n"
             + Rule + "\n"
-            + $"• {m.Bold("Benutzer:")} {m.Code(m.Escape(username))} (Administrator, ohne Limits)\n"
-            + Item(m, "Computer", m.Code(m.Escape(machineName))) + "\n"
+            + $"• {m.Bold("Benutzer:")} {m.CodeText(username)} (Administrator, ohne Limits)\n"
+            + Item(m, "Computer", m.CodeText(machineName)) + "\n"
             + Item(m, "Zeit", timeText) + "\n\n"
             + "⚠️ " + m.Bold("Warst du das?") + "\n"
             + "Wenn nicht, tippe sofort auf " + m.Bold("Nicht ich – PC sperren!") + ". Dann sperrt der Dienst den PC.";
@@ -128,9 +131,9 @@ public static class ParentTelegramTexts
         var m = Of(markup);
         var action = closed ? "Das Programm ist gesperrt und wurde geschlossen." : "Das Programm ist gesperrt und wurde pausiert.";
         return "⛔ " + m.Bold("Gesperrtes Programm") + "\n"
-            + Item(m, "Benutzer", m.Code(m.Escape(Limit(username, 64)))) + "\n"
-            + Item(m, "Programm", m.Code(m.Escape(Limit(fileName)))) + "\n"
-            + Item(m, "Pfad", m.Code(m.Escape(Limit(exePath, 260)))) + "\n"
+            + Item(m, "Benutzer", m.CodeText(Limit(username, 64))) + "\n"
+            + Item(m, "Programm", m.CodeText(Limit(fileName))) + "\n"
+            + Item(m, "Pfad", m.CodeText(Limit(exePath, 260))) + "\n"
             + action;
     }
 
@@ -173,7 +176,7 @@ public static class ParentTelegramTexts
     {
         var m = Of(markup);
         return "🎮 " + m.Bold("Anfrage: mehr Bildschirmzeit") + "\n"
-             + $"{m.Bold("Benutzer:")} {m.Code(m.Escape(Limit(username, 64)))}\n"
+             + $"{m.Bold("Benutzer:")} {m.CodeText(Limit(username, 64))}\n"
              + $"{m.Bold("Gewünscht:")} {minutes.ToString(CultureInfo.InvariantCulture)} Minuten\n"
              + $"{m.Bold("Grund:")} {m.Italic(m.Escape(Limit(reason, MaxReasonLength)))}\n"
              + $"{m.Bold("Gesendet:")} {createdLocal.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}";
@@ -186,7 +189,7 @@ public static class ParentTelegramTexts
         var m = Of(markup);
         var dayName = SessionTexts.DayName(SessionTexts.For(LanguagePreset.De), targetDate.DayOfWeek);
         return "📅 " + m.Bold("Anfrage: Zeitplan ändern") + "\n"
-             + $"{m.Bold("Benutzer:")} {m.Code(m.Escape(Limit(username, 64)))}\n"
+             + $"{m.Bold("Benutzer:")} {m.CodeText(Limit(username, 64))}\n"
              + $"{m.Bold("Datum:")} {m.Code(targetDate.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture))} ({dayName})\n"
              + $"{m.Bold("Bildschirmzeit und Computerzeit:")} {minutes.ToString(CultureInfo.InvariantCulture)} Min. ({m.Escape(start)} – {m.Escape(end)} Uhr)\n"
              + $"{m.Bold("Grund:")} {m.Italic(m.Escape(Limit(reason, MaxReasonLength)))}\n"
@@ -202,7 +205,7 @@ public static class ParentTelegramTexts
         var answer = isYes ? "Ja / Okay" : (isTimeout ? "Keine Antwort (Zeit abgelaufen)" : "Nein");
         var text = "💬 *Antwort auf deine Nachricht*\n"
                  + Rule + "\n"
-                 + $"• *Benutzer:* `{Escape(username)}`\n"
+                 + $"• *Benutzer:* {CodeText(username)}\n"
                  + $"• *Nachricht:* _{Escape(message)}_\n"
                  + $"• *Antwort:* {icon} *{answer}*\n";
         if (!isYes && !isTimeout && !string.IsNullOrWhiteSpace(reason))

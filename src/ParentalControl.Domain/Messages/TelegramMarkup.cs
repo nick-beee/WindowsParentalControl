@@ -9,7 +9,9 @@ namespace ParentalControl.Domain.Messages;
 /// <remarks>
 /// A template puts each value from a user, an exe or a device through <see cref="Escape"/>. <see cref="Bold"/>,
 /// <see cref="Italic"/> and <see cref="Code"/> take a text that is escaped already or that is a constant of the
-/// template. A constant of a template never contains <c>&lt;</c>, <c>&gt;</c> or <c>&amp;</c>.
+/// template. A constant of a template never contains <c>&lt;</c>, <c>&gt;</c> or <c>&amp;</c>. A value from outside
+/// in a code span goes through <see cref="CodeText"/>, not through <see cref="Escape"/> and <see cref="Code"/>:
+/// legacy Markdown does not remove a <c>\</c> escape inside a code span, so <c>Game\_x64.exe</c> shows the backslash.
 /// </remarks>
 public abstract class TelegramMarkup
 {
@@ -34,6 +36,9 @@ public abstract class TelegramMarkup
 
     public abstract string Code(string inner);
 
+    /// <summary>A value from outside as a code span: it shows as text, without a visible escape, and makes no markup.</summary>
+    public abstract string CodeText(string? text);
+
     private sealed class MarkdownMarkup : TelegramMarkup
     {
         public override string? ParseMode => "Markdown";
@@ -46,6 +51,10 @@ public abstract class TelegramMarkup
         public override string Italic(string inner) => "_" + inner + "_";
 
         public override string Code(string inner) => "`" + inner + "`";
+
+        // Inside a code span legacy Markdown shows each character as it is and has no escape. Only a backtick ends
+        // the span, so it becomes an apostrophe.
+        public override string CodeText(string? text) => Code((text ?? "").Replace('`', '\''));
     }
 
     private sealed class HtmlMarkup : TelegramMarkup
@@ -61,6 +70,8 @@ public abstract class TelegramMarkup
         public override string Italic(string inner) => "<i>" + inner + "</i>";
 
         public override string Code(string inner) => "<code>" + inner + "</code>";
+
+        public override string CodeText(string? text) => Code(Escape(text));
     }
 
     private sealed class PlainMarkup : TelegramMarkup
@@ -74,5 +85,7 @@ public abstract class TelegramMarkup
         public override string Italic(string inner) => inner;
 
         public override string Code(string inner) => inner;
+
+        public override string CodeText(string? text) => text ?? "";
     }
 }

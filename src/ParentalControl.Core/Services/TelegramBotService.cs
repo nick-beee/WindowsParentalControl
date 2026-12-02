@@ -285,7 +285,7 @@ public sealed class TelegramBotService
                 await EditMessageTextAsync(botToken, configuredChatId, messageId,
                     $"✅ *Anmeldung als Administrator bestätigt*\n"
                     + $"Bestätigt um: `{DateTime.Now:HH:mm:ss}`\n"
-                    + $"Die Sitzung auf dem PC `{EscapeMarkdown(Environment.MachineName)}` ist in Ordnung.");
+                    + $"Die Sitzung auf dem PC {ParentTelegramTexts.CodeText(Environment.MachineName)} ist in Ordnung.");
             }
             else if (subAction == "lock")
             {
@@ -305,7 +305,7 @@ public sealed class TelegramBotService
 
                 await EditMessageTextAsync(botToken, configuredChatId, messageId,
                     $"🔒 *Zugriff abgelehnt: PC gesperrt*\n"
-                    + $"Der Dienst hat den PC `{EscapeMarkdown(Environment.MachineName)}` um `{DateTime.Now:HH:mm:ss}` gesperrt.");
+                    + $"Der Dienst hat den PC {ParentTelegramTexts.CodeText(Environment.MachineName)} um `{DateTime.Now:HH:mm:ss}` gesperrt.");
             }
             return;
         }
@@ -930,10 +930,10 @@ public sealed class TelegramBotService
         var (success, errMsg) = await OnPromptDispatchRequested(targetUser, body, urgency, -1, customOptions);
         if (success)
         {
-            var optStr = !string.IsNullOrEmpty(customOptions) ? $"\n• *Antworten:* `{EscapeMarkdown(customOptions)}`" : "";
+            var optStr = !string.IsNullOrEmpty(customOptions) ? $"\n• *Antworten:* {ParentTelegramTexts.CodeText(customOptions)}" : "";
             var urgStr = urgency == "URGENT" ? "🚨 Dringend" : "Normal";
             await SendTextMessageAsync(chatId,
-                $"💬 *Nachricht an `{EscapeMarkdown(targetUser)}` gesendet*\n"
+                $"💬 *Nachricht an {ParentTelegramTexts.CodeText(targetUser)} gesendet*\n"
                 + $"━━━━━━━━━━━━━━━━━━━━\n"
                 + $"• *Nachricht:* _{EscapeMarkdown(body)}_\n"
                 + $"• *Priorität:* {urgStr}{optStr}\n"
@@ -942,7 +942,7 @@ public sealed class TelegramBotService
         }
         else
         {
-            await SendTextMessageAsync(chatId, $"❌ Die Nachricht an `{EscapeMarkdown(targetUser)}` ist nicht gesendet: {errMsg}");
+            await SendTextMessageAsync(chatId, $"❌ Die Nachricht an {ParentTelegramTexts.CodeText(targetUser)} ist nicht gesendet: {errMsg}");
         }
     }
 

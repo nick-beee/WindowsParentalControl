@@ -134,7 +134,7 @@ public class ParentAlertTextsTests
     {
         var text = ParentTelegramTexts.GraceRequestScheduleChange("Kid_1", new DateOnly(2026, 12, 2), 120, "08:00", "21:00", "a_b",
             new DateTime(2026, 12, 1, 15, 0, 0));
-        Assert.StartsWith("📅 *Anfrage: Zeitplan ändern*\n*Benutzer:* `Kid\\_1`\n*Datum:* `02.12.2026` (Mittwoch)", text);
+        Assert.StartsWith("📅 *Anfrage: Zeitplan ändern*\n*Benutzer:* `Kid_1`\n*Datum:* `02.12.2026` (Mittwoch)", text);
         Assert.Contains("*Grund:* _a\\_b_", text);
     }
 }
