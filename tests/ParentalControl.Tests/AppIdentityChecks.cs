@@ -145,7 +145,8 @@ internal static class AppIdentityChecks
         string[] packages;
         try { packages = Directory.GetDirectories(apps, "Microsoft.WindowsCalculator_*"); }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { Console.WriteLine("  6.6: WindowsApps not readable, the resources.pri check is skipped"); return; }
-        var package = packages.FirstOrDefault(p => File.Exists(Path.Combine(p, "resources.pri")) && File.Exists(Path.Combine(p, "AppxManifest.xml")));
+        // A main package has an empty resource id ("__" in the name); a resource or bundle folder has its own resources.pri.
+        var package = packages.FirstOrDefault(p => Path.GetFileName(p).Contains("__", StringComparison.Ordinal) && File.Exists(Path.Combine(p, "resources.pri")) && File.Exists(Path.Combine(p, "AppxManifest.xml")));
         if (package is null) { Console.WriteLine("  6.6: no Calculator package with resources.pri, the check is skipped"); return; }
         var pri = Path.Combine(package, "resources.pri");
         var name = AppNameLookup.LoadIndirectString($"@{{{pri}?ms-resource://Microsoft.WindowsCalculator/Resources/AppStoreName}}");
