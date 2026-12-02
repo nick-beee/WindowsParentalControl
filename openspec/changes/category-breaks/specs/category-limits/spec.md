@@ -178,7 +178,7 @@ A Resume Lock SHALL end at the first of these: the next day of the Control Time 
 ## ADDED Requirements
 
 ### Requirement: Foreground Window exes survive a service restart
-The system SHALL store each exe that becomes a Foreground Window exe of a Restricted User on a day. After a service start on the same day, the stored exes SHALL be Foreground Window exes of that user and day, as before the restart. The system SHALL keep only the stored exes of the current day. A failed write SHALL NOT stop a probe lock, a suspension or a Category Break.
+The system SHALL store each exe that becomes a Foreground Window exe of a Restricted User on a day. After a service start on the same day, the stored exes SHALL be Foreground Window exes of that user and day, as before the restart. The system SHALL delete the stored exes of the days before the current day. A failed write SHALL NOT stop a probe lock, a suspension or a Category Break.
 
 #### Scenario: Restart during a Category Break with a minimized game
 - **WHEN** a Games Category Break runs, the game was a Foreground Window today, the service restarts during the break, and the game stays minimized behind a Study program

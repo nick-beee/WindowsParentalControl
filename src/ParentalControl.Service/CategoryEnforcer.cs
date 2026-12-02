@@ -304,7 +304,7 @@ public sealed class CategoryEnforcer : IDisposable
 
     /// <summary>
     /// Gives the stored Foreground Window exes of today to the Foreground history, one time after the start of the
-    /// service and one time on each new day, and deletes the rows of the other days (#133). So a game that was in front
+    /// service and one time on each new day, and deletes the rows of the older days (#133). So a game that was in front
     /// before a service restart is a suspend candidate again. A failed read or delete never stops the tick: it logs the
     /// first failure of the day and tries again at the next tick. Call it with the lock (a test calls it alone).
     /// </summary>
@@ -317,9 +317,9 @@ public sealed class CategoryEnforcer : IDisposable
             var restored = 0;
             foreach (var (userId, paths) in ForegroundHistoryRepository.GetDay(today))
                 restored += _foregroundHistory.Restore(userId, today, paths);
-            var deleted = ForegroundHistoryRepository.DeleteOtherDays(today);
+            var deleted = ForegroundHistoryRepository.DeleteOlderDays(today);
             _foregroundRestoredDay = today;
-            _logger.Information("Foreground history of {Day}: {Restored} stored exe paths restored, {Deleted} rows of other days deleted",
+            _logger.Information("Foreground history of {Day}: {Restored} stored exe paths restored, {Deleted} rows of older days deleted",
                 today, restored, deleted);
         }
         catch (Exception ex)

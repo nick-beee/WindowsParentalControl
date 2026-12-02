@@ -45,12 +45,13 @@ public static class ForegroundHistoryRepository
         return byUser;
     }
 
-    /// <summary>Deletes the rows of each other day than <paramref name="date"/>.</summary>
-    public static int DeleteOtherDays(DateOnly date)
+    /// <summary>Deletes the rows of each day before <paramref name="date"/>. A later day stays: the probe can store it
+    /// before the first enforcer tick of that day, or a change of the Control Time Zone can move the day back.</summary>
+    public static int DeleteOlderDays(DateOnly date)
     {
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "DELETE FROM foreground_history WHERE date <> @date";
+        cmd.CommandText = "DELETE FROM foreground_history WHERE date < @date";
         cmd.Parameters.AddWithValue("@date", DateToDb(date));
         return cmd.ExecuteNonQuery();
     }
