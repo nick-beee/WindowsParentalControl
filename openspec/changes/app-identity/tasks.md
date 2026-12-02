@@ -36,7 +36,7 @@
 
 Run only one VM at a time. Before each run, check that the snapshot `test-base-net10` (VM 102) or `w11-base` (VM 103) exists, and roll back to it after a run that leaves the VM in a bad state. Use `Kid` as the Restricted User. Do not install this change on the child's PC.
 
-- [ ] 6.1 Run `scripts/vm-test.sh` on VM 102. Expected: `ALL ASSERTIONS PASSED` and green Domain tests.
+- [x] 6.1 Run `scripts/vm-test.sh` on VM 102. Expected: `ALL ASSERTIONS PASSED` and green Domain tests.
 - [x] 6.2 VM 102: install the build over v1.6.0 with App Usage rows of the day. Copy `TestGame.exe` to `C:\Program Files (x86)\Steam\steamapps\common\Test Game\Game_x64.exe` and to `C:\Games\Other\Game_x64.exe`. `Kid` plays each for 3 minutes in front. Expected: the old rows of the day are still in the web admin; there are two rows `Game_x64.exe`, one with "Test Game" and one with the ProductName of `TestGame.exe` (or the exe name if it has none); the Steam row counts for Games; the path shows as a tooltip; the service log has no storage error and the time of the counted minutes is the same as the Category Usage.
 - [x] 6.3 VM 102: in the web admin, assign the "Test Game" row to Video. Expected: a folder rule `C:\Program Files (x86)\Steam\steamapps\common\Test Game\` → Video; the next minute of the Steam copy counts for Video; the copy in `C:\Games\Other` keeps its category.
 - [x] 6.4 VM 102: open the Admin app on the user `Kid`. Expected: the App Usage table has the column "App Name" with "Test Game".
