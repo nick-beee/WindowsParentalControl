@@ -223,7 +223,24 @@ public sealed record BlockedStartSummary(
     [property: JsonPropertyName("closedCount")] int ClosedCount,
     [property: JsonPropertyName("suspendedCount")] int SuspendedCount,
     [property: JsonPropertyName("firstAt")] DateTimeOffset FirstAt,
-    [property: JsonPropertyName("lastAt")] DateTimeOffset LastAt);
+    [property: JsonPropertyName("lastAt")] DateTimeOffset LastAt)
+{
+    /// <summary>The longest file name that the Policy Server takes (the longest file name of Windows).</summary>
+    public const int MaxFileNameLength = 260;
+
+    /// <summary>
+    /// The row as the PC sends it (#128): a path over <see cref="AppActivityHour.MaxExePathLength"/> keeps its end
+    /// (the folder of the program and the file name) after a "…", and a file name over <see cref="MaxFileNameLength"/>
+    /// is cut. So one long value never makes the server refuse the batch again and again. The counts stay.
+    /// </summary>
+    public static BlockedStartSummary ForUpload(string fileName, string exePath, int closedCount, int suspendedCount,
+        DateTimeOffset firstAt, DateTimeOffset lastAt) =>
+        new(fileName.Length > MaxFileNameLength ? fileName[..MaxFileNameLength] : fileName,
+            exePath.Length > AppActivityHour.MaxExePathLength
+                ? "…" + exePath[^(AppActivityHour.MaxExePathLength - 1)..]
+                : exePath,
+            closedCount, suspendedCount, firstAt, lastAt);
+}
 
 /// <summary>
 /// A row of <c>grace_requests</c> of the day. <see cref="Kind"/> is <c>request_type</c> ("extension" or

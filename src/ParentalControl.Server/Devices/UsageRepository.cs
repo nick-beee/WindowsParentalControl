@@ -34,7 +34,7 @@ public static class UsageUploadCheck
     public const int MaxBlockedStarts = 1000;
     public const int MaxGraceRequests = 1000;
     /// <summary>A process or file name: the longest file name of Windows.</summary>
-    public const int MaxNameLength = 260;
+    public const int MaxNameLength = BlockedStartSummary.MaxFileNameLength;
     /// <summary>An exe path: the same limit as the PC (<see cref="AppActivityHour.MaxExePathLength"/>).</summary>
     public const int MaxPathLength = AppActivityHour.MaxExePathLength;
     /// <summary>An App Name (app-identity, design D5): the PC cuts it to 128 characters.</summary>
