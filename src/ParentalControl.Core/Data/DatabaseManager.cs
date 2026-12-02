@@ -401,6 +401,15 @@ public static class DatabaseManager
                 PRIMARY KEY (user_id, date, file_name)
             );
 
+            -- The Foreground Window exes of each Restricted User and day, the suspend candidates (#133). Only rows of the
+            -- current day are kept.
+            CREATE TABLE IF NOT EXISTS foreground_history (
+                user_id INTEGER NOT NULL,
+                date TEXT NOT NULL,
+                exe_path TEXT NOT NULL COLLATE NOCASE,
+                PRIMARY KEY (user_id, date, exe_path)
+            );
+
             CREATE TABLE IF NOT EXISTS resume_locks (
                 user_id INTEGER PRIMARY KEY,
                 day TEXT NOT NULL,
