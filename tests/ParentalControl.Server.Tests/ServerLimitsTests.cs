@@ -105,6 +105,12 @@ public class ServerLimitsTests
         Assert.Null(Devices.UsageUploadCheck.Error(new UsageUpload(FakePc.Zone, [capped])));
         Assert.Equal(HttpStatusCode.OK, (await pc.PostAsync(DeviceRoutes.Usage, new UsageUpload(FakePc.Zone, [capped]))).StatusCode);
 
+        // #128: a Blocked Start that the PC makes with ForUpload from a path of 2000 characters passes the check.
+        var at = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.FromHours(1));
+        var blocked = longest with { BlockedStarts = [BlockedStartSummary.ForUpload("msedge.exe", @"C:\" + new string('a', 2000) + @"\msedge.exe", 1, 0, at, at)] };
+        Assert.Null(Devices.UsageUploadCheck.Error(new UsageUpload(FakePc.Zone, [blocked])));
+        Assert.Equal(HttpStatusCode.OK, (await pc.PostAsync(DeviceRoutes.Usage, new UsageUpload(FakePc.Zone, [blocked]))).StatusCode);
+
         // An older PC sends neither appName nor exePath.
         var older = """
             {"controlTimeZone":"W. Europe Standard Time","days":[{"sid":"S","date":"2026-12-02","minutesUsed":5,"bonusMinutes":0,

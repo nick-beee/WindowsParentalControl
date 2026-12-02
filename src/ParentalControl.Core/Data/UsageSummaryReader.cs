@@ -107,7 +107,7 @@ public static class UsageSummaryReader
         {
             var first = ParseStoredTime(reader.GetString(4)) ?? StartOf(day);
             var last = ParseStoredTime(reader.GetString(5)) ?? first;
-            list.Add(new BlockedStartSummary(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetInt32(3), first, last));
+            list.Add(BlockedStartSummary.ForUpload(reader.GetString(0), reader.GetString(1), reader.GetInt32(2), reader.GetInt32(3), first, last));
         }
         return list;
     }

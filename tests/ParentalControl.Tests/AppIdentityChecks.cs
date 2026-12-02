@@ -327,6 +327,21 @@ internal static class AppIdentityChecks
         Debug.Assert(summary.AppActivity.All(a => a.ExePath is null or { Length: <= AppActivityHour.MaxExePathLength }
                                                   && a.AppName is null or { Length: <= AppActivityHour.MaxAppNameLength }),
             "review: no row of the summary should be over the limits of the server");
+
+        // #128: a Blocked Start with a path over 1024 characters goes up with the end of its path.
+        BlockedStartRepository.Record(kid.Id, day, "long.exe", longPath, closed: true, counted: true, DateTime.UtcNow);
+        var blocked = UsageSummaryReader.Read([day]).Single(d => d.Sid == sid).BlockedStarts.Single(b => b.FileName == "long.exe");
+        Debug.Assert(blocked.ExePath.Length == AppActivityHour.MaxExePathLength && blocked.ExePath.StartsWith('…')
+                     && blocked.ExePath.EndsWith(@"\long.exe", StringComparison.Ordinal) && blocked.ClosedCount == 1,
+            $"#128: a long Blocked Start path should go up cut to its end, got {blocked.ExePath.Length} characters");
+        using (var connection = DatabaseManager.CreateConnection())
+        using (var delete = connection.CreateCommand())
+        {
+            // UserRepository.DeleteBySid keeps the Blocked Starts of the user (#131), so the check deletes its row.
+            delete.CommandText = "DELETE FROM blocked_starts WHERE user_id = @u";
+            delete.Parameters.AddWithValue("@u", kid.Id);
+            delete.ExecuteNonQuery();
+        }
         UserRepository.DeleteBySid(sid);
     }
 

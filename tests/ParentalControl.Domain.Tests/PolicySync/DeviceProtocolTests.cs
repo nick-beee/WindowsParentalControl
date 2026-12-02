@@ -207,4 +207,22 @@ public class DeviceProtocolTests
         Assert.Null(empty.ExePath);
         Assert.Equal(new AppActivityHour("x.exe", 3, 7, "Game", @"C:\Games\x.exe"), AppActivityHour.ForUpload("x.exe", 3, 7, "Game", @"C:\Games\x.exe"));
     }
+    // #128: a Blocked Start with a path over the limit keeps the end of the path, and the server takes the batch.
+    [Fact]
+    public void BlockedStart_ForUpload_keeps_the_end_of_a_long_path()
+    {
+        var at = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.FromHours(1));
+        var path = @"C:\" + new string('d', 1990) + @"\msedge.exe";
+        Assert.Equal(2004, path.Length);
+        var row = BlockedStartSummary.ForUpload("msedge.exe", path, 2, 1, at, at.AddMinutes(5));
+        Assert.Equal(AppActivityHour.MaxExePathLength, row.ExePath.Length);
+        Assert.StartsWith("…", row.ExePath);
+        Assert.EndsWith(@"\msedge.exe", row.ExePath);
+        Assert.Equal(("msedge.exe", 2, 1, at, at.AddMinutes(5)), (row.FileName, row.ClosedCount, row.SuspendedCount, row.FirstAt, row.LastAt));
+
+        var longest = @"C:\" + new string('d', AppActivityHour.MaxExePathLength - 3);
+        Assert.Equal(longest, BlockedStartSummary.ForUpload("x.exe", longest, 1, 0, at, at).ExePath);
+        Assert.Equal(BlockedStartSummary.MaxFileNameLength,
+            BlockedStartSummary.ForUpload(new string('f', 300), @"C:\x.exe", 1, 0, at, at).FileName.Length);
+    }
 }
