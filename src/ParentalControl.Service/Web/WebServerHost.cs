@@ -840,13 +840,14 @@ public sealed class WebServerHost : BackgroundService
             var usageRecords = AppUsageRepository.GetUsageForRange(targetUserId, fromDate, targetDate);
             var totalMinutes = usageRecords.Sum(r => r.Minutes);
 
-            // app-identity, design D6: the App Name first, the rule that matches the app of the row most narrowly, and
-            // the category of an existing rule with exactly that match type and pattern. The App Name never matches a rule.
+            // app-identity, design D6: the App Name first, the rule target of the row (the file-name rule that decides the
+            // category of the exe, else the rule that matches the app most narrowly), and the category of that rule if it
+            // exists. The App Name never matches a rule.
             var categoryRules = CategoryConfigCache.Current.Rules;
             var appFolders = CategoryRepository.LocalAppFolders();
             var appUsageList = usageRecords.Select(r =>
             {
-                var target = AppRuleTarget.For(r.ProcessName, NullIfEmpty(r.ExePath), appFolders);
+                var target = AppRuleTarget.For(r.ProcessName, NullIfEmpty(r.ExePath), appFolders, categoryRules);
                 return new
                 {
                     userId = r.UserId,

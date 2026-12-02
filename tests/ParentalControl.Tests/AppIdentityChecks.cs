@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using ParentalControl.Core.Data;
+using ParentalControl.Domain.PolicySync;
 using ParentalControl.Service;
 
 /// <summary>
@@ -19,6 +20,8 @@ internal static class AppIdentityChecks
         CheckRetentionAndUserDelete();
         CheckLookup();
         CheckUpgrade();
+        CheckCopyRace();
+        CheckUploadCap();
         Console.WriteLine("✅ App Name and App Usage per App Name (app-identity) Passed.");
     }
 
@@ -178,6 +181,122 @@ internal static class AppIdentityChecks
             CategoryConfigCache.Invalidate();
             try { Directory.Delete(oldDir, recursive: true); } catch (Exception) { }
         }
+    }
+
+    // Review of app-identity: the one-time copy and its mark are in one BEGIN IMMEDIATE transaction. Two processes that
+    // start at the same time (the Admin app and the service at install) copy one time, and neither throws.
+    private static void CheckCopyRace()
+    {
+        const string envName = "PARENTAL_CONTROL_DATA_DIR";
+        var mainDir = Environment.GetEnvironmentVariable(envName);
+        var raceDir = Path.Combine(Path.GetTempPath(), "ParentalControlCopyRace_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(raceDir);
+        try
+        {
+            Environment.SetEnvironmentVariable(envName, raceDir);
+            DatabaseManager.Initialize();
+            var kid = UserRepository.Upsert("S-1-5-21-424242-1-1-1004", "RaceKid", true);
+            var day = "2031-03-06";
+            var date = DateOnly.Parse(day);
+            void OldState() => Sql("""
+                DELETE FROM app_settings WHERE key = 'app_usage_named_copied';
+                DELETE FROM app_usage_named; DELETE FROM app_activity_named;
+                DELETE FROM app_usage; DELETE FROM app_activity_hourly;
+                INSERT INTO app_usage (user_id, date, process_name, window_title, minutes) VALUES
+                    (@u, @d, 'Minecraft.exe', 'Minecraft', 30), (@u, @d, 'minecraft.exe', '', 12);
+                INSERT INTO app_activity_hourly (user_id, date, hour, process_name, minutes) VALUES
+                    (@u, @d, 14, 'Minecraft.exe', 30), (@u, @d, 14, 'minecraft.exe', 12);
+                """, ("@u", kid.Id), ("@d", day));
+
+            // 1. Another process holds the write lock and adds the mark after both calls passed the check without a
+            //    lock. Both calls wait for the lock, find the mark, and copy nothing.
+            OldState();
+            using (var other = DatabaseManager.CreateConnection())
+            {
+                using var holder = other.BeginTransaction(deferred: false);
+                using (var mark = other.CreateCommand())
+                {
+                    mark.Transaction = holder;
+                    mark.CommandText = "INSERT INTO app_settings (key, value) VALUES (@key, 'other process')";
+                    mark.Parameters.AddWithValue("@key", DatabaseManager.AppUsageNamedCopiedKey);
+                    mark.ExecuteNonQuery();
+                }
+                var waiting = CopyInParallel(2);
+                Thread.Sleep(500); // the two calls pass the check and wait for the lock (busy_timeout 5000 ms)
+                holder.Commit();
+                var results = Results(waiting);
+                Debug.Assert(results.All(r => r == false), "review: a call that finds the mark of another process should copy nothing");
+            }
+            Debug.Assert(Count("app_usage_named", kid.Id, day) == 0, "review: the copy should not run after another process set the mark");
+
+            // 2. Two calls at the same time without a mark: exactly one copies, each minute is copied one time.
+            OldState();
+            var copied = Results(CopyInParallel(2));
+            Debug.Assert(copied.Count(r => r) == 1, $"review: exactly one of two parallel calls should copy, got {copied.Count(r => r)}");
+            Debug.Assert(AppUsageRepository.GetForUserAndDate(kid.Id, date).Single().Minutes == 42,
+                "review: two parallel calls should copy each minute one time (42)");
+            Debug.Assert(AppUsageRepository.GetHourlyDistribution(kid.Id, date, date)[14] == 42, "review: the hourly rows should be copied one time (42)");
+
+            // 3. Initialize two times more: no throw, nothing copied again.
+            DatabaseManager.Initialize();
+            DatabaseManager.Initialize();
+            Debug.Assert(AppUsageRepository.GetForUserAndDate(kid.Id, date).Single().Minutes == 42, "review: a later start should copy nothing again");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(envName, mainDir);
+            SqliteConnection.ClearAllPools();
+            CategoryConfigCache.Invalidate();
+            try { Directory.Delete(raceDir, recursive: true); } catch (Exception) { }
+        }
+
+        static Task<bool>[] CopyInParallel(int count)
+        {
+            var barrier = new Barrier(count);
+            return Enumerable.Range(0, count).Select(_ => Task.Factory.StartNew(() =>
+            {
+                using var connection = DatabaseManager.CreateConnection();
+                barrier.SignalAndWait();
+                return DatabaseManager.CopyAppUsageToNamedTablesIfNeeded(connection);
+            }, TaskCreationOptions.LongRunning)).ToArray();
+        }
+
+        static bool[] Results(Task<bool>[] tasks)
+        {
+            try
+            {
+                Task.WaitAll(tasks, TimeSpan.FromSeconds(30));
+            }
+            catch (AggregateException e)
+            {
+                Debug.Assert(false, "review: a parallel copy should not throw: " + e.InnerException?.Message);
+            }
+            Debug.Assert(tasks.All(t => t.IsCompletedSuccessfully), "review: each parallel copy should end without an error");
+            return tasks.Select(t => t.Result).ToArray();
+        }
+    }
+
+    // Review of app-identity: the PC never sends a path over the server limit, so the server never refuses the whole batch.
+    private static void CheckUploadCap()
+    {
+        var sid = "S-1-5-21-424242-1-1-1005";
+        var kid = UserRepository.Upsert(sid, "CapKid", true);
+        var day = new DateOnly(2031, 3, 7);
+        var longPath = @"C:\Games\" + new string('a', AppActivityHour.MaxExePathLength) + @"\long.exe";
+        var longName = new string('N', AppActivityHour.MaxAppNameLength + 40);
+        AppUsageRepository.AddMinutes(kid.Id, day, "long.exe", longName, longPath, "", 5, hour: 10);
+        AppUsageRepository.AddMinutes(kid.Id, day, "short.exe", "Short Game", @"C:\Games\Short\short.exe", "", 4, hour: 11);
+
+        var summary = UsageSummaryReader.Read([day]).Single(d => d.Sid == sid);
+        var longRow = summary.AppActivity.Single(a => a.ProcessName == "long.exe");
+        Debug.Assert(longRow.ExePath is null && longRow.Minutes == 5, "review: a path over 1024 characters should go up as null, with its minutes");
+        Debug.Assert(longRow.AppName is { Length: AppActivityHour.MaxAppNameLength }, $"review: the App Name should go up with at most 128 characters, got {longRow.AppName?.Length}");
+        var shortRow = summary.AppActivity.Single(a => a.ProcessName == "short.exe");
+        Debug.Assert(shortRow.ExePath == @"C:\Games\Short\short.exe" && shortRow.AppName == "Short Game", "review: a short path and App Name should go up unchanged");
+        Debug.Assert(summary.AppActivity.All(a => a.ExePath is null or { Length: <= AppActivityHour.MaxExePathLength }
+                                                  && a.AppName is null or { Length: <= AppActivityHour.MaxAppNameLength }),
+            "review: no row of the summary should be over the limits of the server");
+        UserRepository.DeleteBySid(sid);
     }
 
     private static string Date(DateOnly day) => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);

@@ -100,6 +100,11 @@ public class ServerLimitsTests
         Assert.Equal(1024, longest.AppActivity[0].ExePath!.Length);
         Assert.Equal(HttpStatusCode.OK, (await pc.PostAsync(DeviceRoutes.Usage, new UsageUpload(FakePc.Zone, [longest]))).StatusCode);
 
+        // Review of app-identity: a row that the PC makes with ForUpload from a too long path and App Name passes the check.
+        var capped = longest with { AppActivity = [AppActivityHour.ForUpload("Game_x64.exe", 11, 5, new string('b', 500), @"C:\" + new string('a', 2000))] };
+        Assert.Null(Devices.UsageUploadCheck.Error(new UsageUpload(FakePc.Zone, [capped])));
+        Assert.Equal(HttpStatusCode.OK, (await pc.PostAsync(DeviceRoutes.Usage, new UsageUpload(FakePc.Zone, [capped]))).StatusCode);
+
         // An older PC sends neither appName nor exePath.
         var older = """
             {"controlTimeZone":"W. Europe Standard Time","days":[{"sid":"S","date":"2026-12-02","minutesUsed":5,"bonusMinutes":0,

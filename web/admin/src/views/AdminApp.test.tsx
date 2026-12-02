@@ -205,6 +205,37 @@ describe('AdminApp', () => {
     expect(last(calls, 'POST /api/admin/app-rules')).toBeUndefined()
   })
 
+  it('changes the file rule that decides the category of a Store row', async () => {
+    // The host sends the deciding file rule as the target (app-identity, design D6): no new Package Rule.
+    const data = dashboard()
+    data.appUsage = [{
+      userId: 7,
+      username: 'Kid',
+      processName: 'Minecraft.Windows.exe',
+      appName: 'Minecraft',
+      exePath: 'C:\\Program Files\\WindowsApps\\Microsoft.MinecraftUWP_1.21.4401.0_x64__8wekyb3d8bbwe\\Minecraft.Windows.exe',
+      windowTitle: null,
+      minutes: 30,
+      percentage: 100,
+      ruleTarget: { matchType: 'file', pattern: 'Minecraft.Windows.exe' },
+      ruleCategory: 'Games',
+    }]
+    const fileRule = { id: 21, matchType: 'file' as const, pattern: 'Minecraft.Windows.exe', category: 'Games' as const, weekdayMinutes: null, weekendMinutes: null, isDefault: true, blocked: false, defaultBrowser: false }
+    const calls = mockFetch(routes({
+      'GET /api/admin/dashboard': data,
+      'GET /api/admin/app-rules': { rules: [...rules, fileRule] },
+      'PUT /api/admin/app-rules/21': { success: true },
+    }))
+    render(<AdminApp version="" />)
+    const select = await screen.findByLabelText(t.assignCategory(t.appLabel('Minecraft', 'Minecraft.Windows.exe')))
+    expect(select).toHaveValue('Games')
+    await userEvent.selectOptions(select, 'Video')
+    expect(last(calls, 'PUT /api/admin/app-rules/21')?.body).toEqual({
+      matchType: 'file', pattern: 'Minecraft.Windows.exe', category: 'Video', weekdayMinutes: null, weekendMinutes: null,
+    })
+    expect(last(calls, 'POST /api/admin/app-rules')).toBeUndefined()
+  })
+
   it('reloads the dashboard with the user and date filters', async () => {
     const calls = mockFetch(routes())
     render(<AdminApp version="" />)
