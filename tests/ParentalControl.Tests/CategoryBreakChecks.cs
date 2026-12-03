@@ -26,6 +26,7 @@ internal static class CategoryBreakChecks
     {
         CheckUpgrade();
         CheckEnforcer();
+        CheckMessagesAndStart();
         Console.WriteLine("✅ Category Breaks (category-breaks) Passed.");
     }
 
@@ -206,6 +207,77 @@ internal static class CategoryBreakChecks
         finally
         {
             tracker.RemoveSession(SessionId);
+            UserRepository.DeleteBySid(sid);
+        }
+    }
+
+    /// <summary>
+    /// Change category-break-messages, tasks 2.1 to 2.3: no message during the break to a locked session and none while
+    /// the fallback lock of the break runs; the start step counts a suspension from before the start only with its record.
+    /// </summary>
+    private static void CheckMessagesAndStart()
+    {
+        const int session = 9902;
+        var sid = "S-1-5-21-999999999-999999999-999999999-9996";
+        var user = UserRepository.Upsert(sid, "CbMsgChild", true);
+        BreakRepository.SetRule(user.Id, new BreakRule(false, 45, 10));
+        var tracker = new SessionTracker(Logger);
+        tracker.TrackForTest(ActiveSession.Create(session, sid, "CbMsgChild"));
+        var sender = new FakeSender();
+        var enforcer = new CategoryBreakEnforcer(tracker, new BreakEnforcer(Logger), Logger, sender);
+        const int pid = 4343;
+        var processStart = new DateTime(2026, 12, 3, 13, 0, 0, DateTimeKind.Utc);
+        try
+        {
+            CategoryBreakState RunningSince(DateTime start, bool suspendedAny) =>
+                new(0, start, start, start.AddMinutes(5), suspendedAny, true, true);
+
+            // 2.1: a running Study break; the session is locked.
+            enforcer.ChangeRule(user, AppCategory.Study, new CategoryBreakRule(true, 10, 5));
+            CategoryBreakRepository.SaveState(user.Id, AppCategory.Study, RunningSince(DateTime.UtcNow.AddMinutes(-2), false));
+            enforcer.Tick();
+            Debug.Assert(enforcer.IsRunning(user.Id, AppCategory.Study), "2.1: the stored Study break should run");
+            tracker.TrackForTest(ActiveSession.Create(session, sid, "CbMsgChild", isLocked: true));
+            enforcer.SendRunningMessage(session, user.Id, AppCategory.Study);
+            Debug.Assert(sender.Sent.Count == 0, "2.1: no message during the break should go to a locked session");
+            enforcer.SendRunningMessage(9999, user.Id, AppCategory.Study);
+            Debug.Assert(sender.Sent.Count == 0, "2.1: no message during the break should go to an untracked session");
+            tracker.TrackForTest(ActiveSession.Create(session, sid, "CbMsgChild"));
+            enforcer.SendRunningMessage(session, user.Id, AppCategory.Study);
+            Debug.Assert(sender.Sent.Count == 1 && sender.Sent[0].SessionId == session,
+                "2.1: after the unlock the slot should be free, so one current message goes out");
+
+            // 2.2: the fallback lock of a Video break stops its message until a new break starts.
+            enforcer.ChangeRule(user, AppCategory.Video, new CategoryBreakRule(true, 10, 5));
+            CategoryBreakRepository.SaveState(user.Id, AppCategory.Video, RunningSince(DateTime.UtcNow.AddMinutes(-2), false));
+            enforcer.Tick();
+            enforcer.MarkFallbackLock(user.Id, AppCategory.Video);
+            enforcer.SendRunningMessage(session, user.Id, AppCategory.Video);
+            Debug.Assert(sender.Sent.Count == 1, "2.2: no message during the break while its fallback lock runs");
+            CategoryBreakRepository.SaveState(user.Id, AppCategory.Video, RunningSince(DateTime.UtcNow.AddMinutes(-1), false));
+            enforcer.Tick();
+            enforcer.SendRunningMessage(session, user.Id, AppCategory.Video);
+            Debug.Assert(sender.Sent.Count == 2, "2.2: a new break of the category should send its message again");
+
+            // 2.3: the start step of a new process. Study: SuspendedAny without a record. Video: with a record.
+            CategoryBreakRepository.SaveState(user.Id, AppCategory.Study, RunningSince(DateTime.UtcNow.AddMinutes(-2), true));
+            CategoryBreakRepository.SaveState(user.Id, AppCategory.Video, RunningSince(DateTime.UtcNow.AddMinutes(-2), true));
+            SuspensionRepository.Insert(new SuspensionRecord(pid, processStart, session, user.Id, AppCategory.Video,
+                @"C:\Videos\player.exe", SuspensionReason.CategoryBreak));
+            var restarted = new CategoryBreakEnforcer(tracker, new BreakEnforcer(Logger), Logger, sender);
+            restarted.GetStatus(user.Id);
+            Debug.Assert(!CategoryBreakRepository.GetState(user.Id, AppCategory.Study).SuspendedAny,
+                "2.3: a suspension from before the start without a record should not count for the end message");
+            Debug.Assert(CategoryBreakRepository.GetState(user.Id, AppCategory.Video).SuspendedAny,
+                "2.3: a suspension whose record stayed should count for the end message");
+            restarted.MarkSuspended(user.Id, AppCategory.Study);
+            Debug.Assert(CategoryBreakRepository.GetState(user.Id, AppCategory.Study).SuspendedAny,
+                "2.3: a suspension after the start should count for the end message");
+        }
+        finally
+        {
+            SuspensionRepository.Delete(pid, processStart);
+            tracker.RemoveSession(session);
             UserRepository.DeleteBySid(sid);
         }
     }

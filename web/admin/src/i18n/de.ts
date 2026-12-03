@@ -281,6 +281,8 @@ export const de = {
   categoryBreakUseLabel: (category: string, user: string) => `Spielzeit N in Minuten für ${category} von ${user}`,
   categoryBreakMinutesLabel: (category: string, user: string) => `Pause M in Minuten für ${category} von ${user}`,
   categoryBreakSave: (category: string, user: string) => `Pause für ${category} von ${user} speichern`,
+  // The visible text differs from the end button of the session Break (issue #136).
+  categoryBreakEnd: (category: string) => `Pause für ${category} beenden`,
   categoryBreakEndLabel: (category: string, user: string) => `Pause für ${category} von ${user} beenden`,
   categoryBreakRunning: (time: string) => `Pause bis ${time} Uhr`,
   categoryBreakPlay: (used: number, total: number) => `${used} / ${total} Min. genutzt`,

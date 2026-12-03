@@ -41,6 +41,10 @@ public static class SessionTexts
         ("resume_lock_body",
             "Du hast pausierte Programme immer wieder fortgesetzt. Darum bleibt der Computer heute gesperrt. Deine Eltern können die Sperre beenden.",
             "You resumed paused programs again and again. So the computer stays locked today. Your parent can end the lock."),
+        // A Resume Lock that a Category Break ends (change category-break-messages, design D4).
+        ("resume_lock_break_body",
+            "Du hast pausierte Programme immer wieder fortgesetzt. Darum bleibt der Computer bis zum Ende der Pause für {name} um {break_end} Uhr gesperrt.",
+            "You resumed paused programs again and again. So the computer stays locked until the break for {name} ends at {break_end}."),
         ("session_ended", "Deine Eltern beenden jetzt deine Sitzung.", "Administrator has terminated this session."),
         ("bonus_title", "Parental Control — Mehr Zeit!", "Parental Control — Extra Time Approved!"),
         ("bonus_body",

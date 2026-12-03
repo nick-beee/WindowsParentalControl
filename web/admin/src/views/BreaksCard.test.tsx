@@ -278,6 +278,19 @@ describe('Category Breaks in the card "Pausen"', () => {
     expect(await screen.findByText(t.categoryBreakEnded(games, 'Kid'))).toBeInTheDocument()
   })
 
+  it('names the end button of a Category Break apart from the one of the session Break (#136)', async () => {
+    mockFetch({
+      'GET /api/admin/breaks': [item({ continuousUseMinutes: 0, breakEndsAt: END })],
+      'GET /api/admin/category-breaks': [categoryUser([categoryItem({ breakEndsAt: END })])],
+    })
+    renderCard()
+    const sessionEnd = await screen.findByRole('button', { name: t.breakEndLabel('Kid') })
+    const categoryEnd = await screen.findByRole('button', { name: t.categoryBreakEndLabel(games, 'Kid') })
+    expect(sessionEnd).toHaveTextContent(t.breakEnd)
+    expect(categoryEnd).toHaveTextContent('Pause für Spiele beenden')
+    expect(categoryEnd.textContent).not.toBe(sessionEnd.textContent)
+  })
+
   it('says so if the Category Break already ended (409)', async () => {
     mockFetch({
       'GET /api/admin/breaks': [item()],

@@ -152,7 +152,7 @@ function CategoryBreakRow({ user, item, reload }: RowProps) {
             disabled={busy}
             onClick={() => void end()}
           >
-            ▶️ {t.breakEnd}
+            ▶️ {t.categoryBreakEnd(category)}
           </button>
         )}
       </td>
