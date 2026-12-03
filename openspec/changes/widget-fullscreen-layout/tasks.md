@@ -15,8 +15,9 @@
 ## 3. Verification
 
 - [x] 3.1 On the Mac: `dotnet build -p:EnableWindowsTargeting=true` passes, `dotnet test tests/ParentalControl.Domain.Tests` passes, and `openspec validate --all --strict` passes.
-- [ ] 3.2 Run `scripts/vm-test.sh` on a test VM. Expect: `ALL ASSERTIONS PASSED`.
-- [ ] 3.3 On VM 103 (Windows 11, snapshot `w11-base`, VM 102 stopped, `Kid` restricted, `Kid` signed in on the Proxmox console, not RDP):
+- [x] 3.2 Run `scripts/vm-test.sh` on a test VM. Expect: `ALL ASSERTIONS PASSED`.
+  - Done: `WINVM=winvm11 scripts/vm-test.sh` on VM 103, 2026-12-03: `ALL ASSERTIONS PASSED`, Domain tests 2331 of 2331.
+- [x] 3.3 On VM 103 (Windows 11, snapshot `w11-base`, VM 102 stopped, `Kid` restricted, `Kid` signed in on the Proxmox console, not RDP):
   1. Install the build of this branch with `deploy.ps1`. Expect: the widget shows the big layout.
   2. As `Kid`, start `TestGame fullscreen=on sound=off` and bring it to the front. Expect: within 2 seconds the widget is the pill in the corner; the agent log of `Kid` has one "enters the Fullscreen Layout" line with the class and the process `TestGame`.
   3. As `Kid`, bring another window to the front for about 5 seconds and then bring the game back. Expect: the widget stays the pill (screenshots during the change); the agent log has one "hold" line with the class and the process of the other window and no "leaves" line.
@@ -25,6 +26,7 @@
   6. Restore the game and close it. Expect: the pill and then the big widget; a "leaves" line with "closed".
   7. Expect in all steps: no lock, no suspension and no closed program (service log).
   Record the run in `docs/test-runs/`.
+    - **Result 3.3 (VM 103, 2026-12-03, branch at 72816df): PASS.** Each step passed. The Start menu (`Windows.UI.Core.CoreWindow`, `SearchHost`), a virtual desktop ("cloaked") and an agent start during the game passed too. The preview was not checked on the VM. Record: `docs/test-runs/2026-12-03-widget-fullscreen-layout-vm103.md`.
 
 ## Workflow follow-up
 
