@@ -119,11 +119,19 @@ public static class ParentTelegramTexts
             + Item(m, "Computer", m.CodeText(machineName)) + "\n"
             + Item(m, "Zeit", timeText) + "\n\n"
             + "⚠️ " + m.Bold("Warst du das?") + "\n"
-            + "Wenn nicht, tippe sofort auf " + m.Bold("Nicht ich – PC sperren!") + ". Dann sperrt der Dienst den PC.";
+            + "Wenn nicht, tippe sofort auf " + m.Bold(AdminSignInLockLabel) + ". Dann sperrt der Dienst den PC.";
     }
 
     public const string AdminSignInSelfButton = "✅ Das war ich";
-    public const string AdminSignInLockButton = "🔒 Nicht ich – PC sperren!";
+
+    /// <summary>
+    /// The name of the lock button of the administrator sign-in alert, as the alert text names it (issue #144). The PC bot
+    /// in Local Mode and the bot of the Policy Server use the same name. A callback never matches on the label.
+    /// </summary>
+    public const string AdminSignInLockLabel = "Nicht ich — PC sperren";
+
+    /// <summary>The lock button of the administrator sign-in alert, in Local Mode and in Server Mode.</summary>
+    public const string AdminSignInLockButton = "🔒 " + AdminSignInLockLabel;
 
     /// <summary>The notice of a start of a Blocked Program (setting <c>notify_blocked_telegram</c>).</summary>
     public static string BlockedStart(string username, string fileName, string exePath, bool closed, TelegramMarkup? markup = null)
