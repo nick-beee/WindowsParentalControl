@@ -88,8 +88,9 @@ The Session Agent SHALL write one Information line to its log when the Fullscree
 The preview of the settings SHALL show the Fullscreen Layout of the new settings for 8 seconds. At its end the widget SHALL take the Fullscreen Layout if a Fullscreen Window is still in front or held, and the user layout if not. A preview SHALL NOT replace the saved user layout with a corner position.
 
 #### Scenario: Preview during a game
-- **WHEN** the child opens the settings from the tray during a fullscreen game and clicks the preview
-- **THEN** after 8 seconds the widget is in the Fullscreen Layout again, and after the game it returns to its position from before the game
+- **WHEN** the child opens the settings during a fullscreen game and clicks the preview
+- **THEN** after 8 seconds the widget takes the Fullscreen Layout if the game is still the Fullscreen Window, and the user layout if a Fullscreen Hold ended in the meantime
+- **AND** when the game ends, the widget returns to its position from before the game, not to a corner
 
 #### Scenario: Preview without a game
 - **WHEN** the child clicks the preview while no fullscreen window is in front
