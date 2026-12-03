@@ -125,7 +125,7 @@ When the Category Usage of a category reaches the limit of the day of an exe (it
 - **THEN** the system suspends the game within 70 seconds after the Session Probe sees it in front
 
 ### Requirement: Keep a suspended process suspended
-If a recorded process runs again (for example, the child resumes it with a tool), the system SHALL suspend it again within 70 seconds while its exe still has no time left or while it is still a Blocked Program. The 70 seconds include the 10 seconds of the Pending Suspension. During a Session End Hold of its session, or a Session End Guard that covers it, the system SHALL wait until the hold or the guard ends, and SHALL then suspend it again within 20 seconds.
+If a recorded process runs again, the system SHALL suspend it again within 70 seconds while its exe still has no time left, while it is still a Blocked Program, or while its App Category is still in a Category Break of its user. The 70 seconds include the 10 seconds of the Pending Suspension. During a Session End Hold of its session, or a Session End Guard that covers it, the system SHALL wait until the hold or the guard ends, and SHALL then suspend it again within 20 seconds.
 
 #### Scenario: Child resumes a suspended game
 - **WHEN** Games is exhausted and the child resumes the suspended game with a tool
@@ -144,6 +144,10 @@ If a recorded process runs again (for example, the child resumes it with a tool)
 #### Scenario: Child resumes a suspended blocked browser
 - **WHEN** `chrome.exe` is blocked, a Chrome process is suspended because of the block, Unknown has time left, and the child resumes Chrome with a tool
 - **THEN** the system suspends Chrome again within 70 seconds
+
+#### Scenario: Child resumes a game during a Category Break
+- **WHEN** a Games Category Break runs, Games has time left, and the child resumes the suspended game with a tool
+- **THEN** the system suspends the game again within 70 seconds
 
 ### Requirement: Fallback when a process cannot be suspended
 If the system cannot suspend a process that it must suspend (for example, anti-cheat software blocks it), it SHALL lock the session with the Enforced Workstation Lock and SHALL notify the parent through the Alert Channel. It SHALL NOT close or kill the process. A Lock Deferral delays this lock (capability session-lock).
@@ -236,7 +240,7 @@ A process that the system suspended because its exe is a Blocked Program SHALL s
 - **THEN** the system closes Chrome at its start
 
 ### Requirement: Suspensions survive a service restart
-The system SHALL record each process it suspends, with the reason (a limit or a block). After a service start, it SHALL resume each recorded process that still exists and that has no reason to stay suspended: for a limit, its exe has time left; for a block, its exe is no longer a Blocked Program and has time left. It SHALL forget records of processes that no longer exist. It SHALL NOT resume a process that it did not suspend.
+The system SHALL record each process it suspends, with the reason (a limit, a block or a Category Break). After a service start, it SHALL resume each recorded process that still exists and that has no reason to stay suspended: for a limit, its exe has time left; for a block, its exe is no longer a Blocked Program and has time left. It SHALL forget records of processes that no longer exist. It SHALL NOT resume a process that it did not suspend.
 
 #### Scenario: Crash while games are suspended
 - **WHEN** the service crashes while a game is suspended and starts again on the same day with Games still exhausted
@@ -249,6 +253,23 @@ The system SHALL record each process it suspends, with the reason (a limit or a 
 #### Scenario: Crash while a blocked browser is suspended
 - **WHEN** the service crashes while a blocked Firefox is suspended and starts again with the block still on and Unknown with time left
 - **THEN** Firefox stays suspended and the record stays
+
+### Requirement: Suspensions of a Category Break
+A process whose App Category is in a Category Break of its user SHALL NOT resume, and its Pending Suspension SHALL NOT end, because its exe has time left again. The system SHALL resume it at the end of the Category Break if its exe then has time left and is not a Blocked Program. After a service start, the system SHALL resume a process recorded with the reason Category Break only when the stored Category Break of its App Category ended, and its exe has time left and is not a Blocked Program.
+
+#### Scenario: Bonus Minutes during a Category Break
+- **WHEN** Games is exhausted, a Games Category Break also runs, and the parent approves 15 Bonus Minutes
+- **THEN** the game stays suspended until the Category Break ends
+- **AND** the system resumes the game within 60 seconds after the end of the Category Break
+
+#### Scenario: Restart during a Category Break
+- **WHEN** a Games Category Break runs until 15:10, the system suspended a game because of it, and the service ends without a stop (a crash) at 15:04 and starts again with Games time left
+- **THEN** the game stays suspended and the record stays
+- **AND** the system resumes the game within 60 seconds after 15:10
+
+#### Scenario: Bonus Minutes during the Pending Suspension of a Category Break
+- **WHEN** a Games Category Break starts, a game is a Pending Suspension, and the parent approves 15 Bonus Minutes before the 10 seconds end
+- **THEN** the system suspends the game at the end of the 10 seconds
 
 ### Requirement: Session limits stay unchanged
 The Allowance Time of the session, the Schedule Window and the Enforced Workstation Lock SHALL work as before. Category Limits SHALL NOT lock the session, except in the fallback when a process cannot be suspended and in a Resume Lock (requirement "Lock the session after repeated resumes").
@@ -286,7 +307,7 @@ When Windows starts to end the session of a Restricted User (sign-out, restart o
 - **THEN** the Suspended Apps stay suspended
 
 ### Requirement: Session End Hold
-After the system resumes the Suspended Apps of a session because the session ends, it SHALL NOT suspend a process in that session for the Session End Hold (default 60 seconds). The hold SHALL end when the session ends or when its time is over. When the hold ends and the session still exists, the system SHALL suspend again, within 20 seconds, each process of the session whose exe still has no time left or is still a Blocked Program.
+After the system resumes the Suspended Apps of a session because the session ends, it SHALL NOT suspend a process in that session for the Session End Hold (default 60 seconds). The hold SHALL end when the session ends or when its time is over. When the hold ends and the session still exists, the system SHALL suspend again, within 20 seconds, each process of the session whose exe still has no time left, is still a Blocked Program, or is still in a Category Break of the user.
 
 #### Scenario: Tick during the sign-out
 - **WHEN** the system resumed a game for a sign-out and its 60-second tick runs 5 seconds later, before Windows closed the game
@@ -653,7 +674,7 @@ The Agent Window Budget SHALL exempt only the time that the Session Agent that t
 - **THEN** the 3 minutes count against the Allowance Time of the child
 
 ### Requirement: Count a Child Resume
-A Child Resume SHALL be a check that finds evidence of a run of a recorded process that the system suspended or saw suspended, while its exe still has no time left or is still a Blocked Program. The check sees the process running again, or suspended again after a run. A process that the system resumed itself, or that ran during a Session End Hold or under a Session End Guard, SHALL NOT count until the system suspends it again or sees it suspended outside a hold and a guard.
+A Child Resume SHALL be a check that finds evidence of a run of a recorded process that the system suspended or saw suspended, while its exe has no time left, is a Blocked Program, or is in a Category Break of the user. The check sees the process running again, or suspended again after a run. A process that the system resumed itself, or that ran in a Session End Hold or under a Session End Guard, SHALL NOT count until the system suspends it again or sees it suspended outside a hold and a guard.
 
 #### Scenario: Cancelled sign-outs do not count
 - **WHEN** a game is suspended and the child starts a sign-out and cancels it three times in 10 minutes, so that the system or the Session Agent resumes the game each time for the end of the session
@@ -662,6 +683,10 @@ A Child Resume SHALL be a check that finds evidence of a run of a recorded proce
 #### Scenario: Resume after Bonus Minutes
 - **WHEN** the parent approves Bonus Minutes and the system resumes the game because Games has time left again
 - **THEN** the system counts no Child Resume
+
+#### Scenario: Resume during a Category Break
+- **WHEN** a Games Category Break runs, Games has time left, the system suspended the game because of the Category Break, and the child resumes it with a tool and plays
+- **THEN** the next check counts a Child Resume
 
 ### Requirement: Require evidence of a run for a Child Resume
 The system SHALL count a Child Resume only with evidence that the process ran: its user-mode CPU time grew by at least 50 ms since the system last saw it suspended. A process that the thread check sees running without this evidence, or whose CPU time the system cannot read, SHALL NOT count, and the system SHALL still suspend it again.
@@ -685,7 +710,7 @@ The system SHALL count a Child Resume only with evidence that the process ran: i
 - **THEN** the system does not count a Child Resume for the old record
 
 ### Requirement: Count a run between two checks
-When a check sees a recorded process suspended again, outside a Session End Hold and a Session End Guard, while its exe still has no time left or is still a Blocked Program, the system SHALL compare its user-mode CPU time with the CPU time of the last time that it saw the process suspended. A growth of at least 50 ms SHALL count a Child Resume. After the check, the CPU time of this check SHALL be the new baseline, except when the 30-second gap stopped the count.
+When a check sees a recorded process suspended again, outside a Session End Hold and a Session End Guard, while its exe has no time left, is a Blocked Program, or is in a Category Break of the user, the system SHALL compare its user-mode CPU time with the CPU time of the last time that it saw the process suspended. A growth of at least 50 ms SHALL count a Child Resume. After the check, the CPU time of this check SHALL be the new baseline, except when the 30-second gap stopped the count.
 
 #### Scenario: A script suspends the game before each check
 - **WHEN** Games is exhausted, the system suspended the game, and a script of the child resumes the game a few seconds after each check and suspends it a few seconds before the next check
@@ -745,7 +770,7 @@ The system SHALL send the child a session message before each lock of a Resume L
 - **THEN** Notepad still runs with its unsaved text after the next unlock
 
 ### Requirement: End of a Resume Lock
-A Resume Lock SHALL end at the first of these: the next day of the Control Time Zone; new Bonus Minutes of the user; no exe of the counted Child Resumes still has no time left or is still a Blocked Program. When it ends, the count of Child Resumes of the user SHALL start again at 0. A restart of the service or of Windows SHALL NOT end it: the system SHALL store it and SHALL apply it again after the restart. The count itself is not stored.
+A Resume Lock SHALL end at the first of these: the next day of the Control Time Zone; new Bonus Minutes of the user; no exe of the counted Child Resumes still has no time left, is still a Blocked Program, or is still in a Category Break of the user. When it ends, the count of Child Resumes of the user SHALL start again at 0. A restart of the service or of Windows SHALL NOT end it: the system SHALL store it and SHALL apply it again after the restart. The count itself is not stored.
 
 #### Scenario: Bonus Minutes end the Resume Lock
 - **WHEN** a Resume Lock of the child runs and the parent approves 15 Bonus Minutes
@@ -763,3 +788,26 @@ A Resume Lock SHALL end at the first of these: the next day of the Control Time 
 - **WHEN** a Resume Lock of the child runs, Windows restarts on the same day, and the child signs in again
 - **THEN** the Resume Lock still runs, and the system locks the session within 70 seconds after the sign-in
 - **AND** the system writes no new event and sends the parent no new alert
+
+#### Scenario: The Category Break ends
+- **WHEN** a Resume Lock started because the child resumed a game again and again during a Games Category Break, and the Category Break ends while Games has time left
+- **THEN** the Resume Lock ends
+
+### Requirement: Foreground Window exes survive a service restart
+The system SHALL store each exe that becomes a Foreground Window exe of a Restricted User on a day. After a service start on the same day, the stored exes SHALL be Foreground Window exes of that user and day, as before the restart. The system SHALL delete the stored exes of the days before the current day. A failed write SHALL NOT stop a probe lock, a suspension or a Category Break.
+
+#### Scenario: Restart during a Category Break with a minimized game
+- **WHEN** a Games Category Break runs, the game was a Foreground Window today, the service restarts during the break, and the game stays minimized behind a Study program
+- **THEN** the system suspends the game again within 70 seconds after the service start
+
+#### Scenario: Restart while Games is exhausted
+- **WHEN** Games is exhausted, the game was a Foreground Window today, and the service restarts while the game runs minimized
+- **THEN** the system suspends the game again within 70 seconds after the service start
+
+#### Scenario: Tray helper after a restart
+- **WHEN** a Games Category Break runs and the service restarts while a Games tray helper runs that was never a Foreground Window today
+- **THEN** the helper keeps running
+
+#### Scenario: Restart on the next day
+- **WHEN** a game was a Foreground Window yesterday only and the service starts today
+- **THEN** the game is not a Foreground Window exe of today

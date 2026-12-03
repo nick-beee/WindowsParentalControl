@@ -1,7 +1,7 @@
 # 16. The Telegram Bot Runs on the Policy Server in Server Mode
 
 ## Status
-Accepted (change `server-telegram`). The orchestrator decided the details under the user's delegation and approved the proposal (PR #111, 2026-12-01). The code is in PR #113 (Domain), #114 (server), #117 (PC and Admin app) and #118 (web admin card and docs). The manual checks with a test bot passed on VM 103 on 2026-12-03 (record `docs/test-runs/2026-12-03-server-telegram-vm103.md`). The design and the deviations of the build ("Notes from the build") are in `openspec/changes/server-telegram/design.md`.
+Accepted (change `server-telegram`). The orchestrator decided the details under the user's delegation and approved the proposal (PR #111, 2026-12-01). The code is in PR #113 (Domain), #114 (server), #117 (PC and Admin app) and #118 (web admin card and docs). The manual checks with a test bot passed on VM 103 on 2026-12-03 (record `docs/test-runs/2026-12-03-server-telegram-vm103.md`). The design and the deviations of the build ("Notes from the build") are in `openspec/changes/archive/2026-12-03-server-telegram/design.md`.
 
 ## Context
 ADR 0015 kept the Telegram bot on the PC: in Server Mode each PC polls its own bot, and a Telegram approval of a schedule change goes to the server as a Device Policy Edit. With more than one PC the parent gets messages from more than one bot. Only one process may poll a bot token: a second `getUpdates` gets the error 409, and updates get lost. The server is the place of the policy and is reachable from the phone, so it is the place of the bot. The child can pull the network cable of the PC and can run programs that send data to the service.
