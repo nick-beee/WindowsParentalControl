@@ -335,9 +335,9 @@ Only the Parent Chat can use the bot. A button tap from another chat gets "Nicht
 
 What the bot does:
 
-- **Notices**: the sign-in and sign-out notices, the administrator sign-in alert, the Break start, the blocked programs and the alerts of the service (for example a full disk). The notification settings of the policy decide which notices a PC sends. A PC that is offline sends its notices later, with the time of the event; a notice that waited 7 days goes away. The server sends at most 60 notices of one PC in one hour.
-- **Requests of the child**: a card with the buttons of the PC bot (for example **+30**, **+15** and **Ablehnen**, or **Nur für diesen Tag erlauben** and **Für jede Woche erlauben**). An approval of minutes is a Bonus Grant; an approval of a schedule change goes into the policy of the PC. The PC gets the answer within seconds, or when it connects again, and shows the child the message in its Language Preset. A decline sends the reason (a preset or your own text) to the child. The child can send a request only while the PC is connected to the server.
-- **Buttons that act on a PC**: **Pause von … beenden** ends only the Break of that notice. **Nicht ich — PC sperren** at an administrator sign-in locks the PC at once. The card then shows the result of the PC, or "Der PC war nicht erreichbar. Es ist nichts passiert." if the PC was offline for 2 minutes.
+- **Notices**: the sign-in and sign-out notices, the administrator sign-in alert, the Break start, the Category Break start, the blocked programs and the alerts of the service (for example a full disk). The notification settings of the policy decide which notices a PC sends. A PC that is offline sends its notices later, with the time of the event; a notice that waited 7 days goes away. The server sends at most 60 notices of one PC in one hour.
+- **Requests of the child**: a card with the buttons of the PC bot. A request for minutes has buttons such as **✅ +30 Min. erlauben** and **❌ Ablehnen**. A schedule change has **✅ Nur für diesen Tag erlauben**, **🌟 Für jede Woche erlauben** and **❌ Ablehnen**. **❌ Ablehnen** opens the reasons, for example **📚 Erst Hausaufgaben**, **✍️ Eigenen Grund schreiben** and **❌ Ohne Grund ablehnen**. An approval of minutes is a Bonus Grant; an approval of a schedule change goes into the policy of the PC. After the tap the card shows the answer and its time, for example "✅ Erlaubt: +30 Min. (beantwortet um 12:27:38)". If the server had no contact with the PC in the last 2 minutes, the card adds "Der PC ist gerade offline. Die Änderung gilt, sobald er sich meldet.". The PC gets the answer within seconds, or when it connects again, and shows the child the message in its Language Preset. A decline sends the reason (a preset or your own text) to the child. The child can send a request only while the PC is connected to the server.
+- **Buttons that act on a PC**: **▶️ Pause von … beenden** at a Break notice ends only the Break of that notice, and **▶️ Pause beenden** at a Category Break notice ends only that Category Break. The button of an older Break answers "ℹ️ Diese Pause ist schon vorbei.". **🔒 Nicht ich — PC sperren** at an administrator sign-in locks the PC at once. The card then shows the result of the PC, for example "🔒 Der PC ist gesperrt (um 12:09:35).", or "Der PC war nicht erreichbar. Es ist nichts passiert." if the PC was offline for 2 minutes.
 - **Commands**: `/status` (from the data of the server: online or the last contact, the revisions, today's minutes and the open requests) and `/break` (the running Breaks). With more than one PC the bot asks for the PC first. `/help` lists the commands.
 
 Nothing that Telegram or the server does changes a limit by itself: without Telegram, the requests stay open and the limits of the PC stay as they are.
@@ -347,9 +347,9 @@ Nothing that Telegram or the server does changes a limit by itself: without Tele
 A PC that had its own bot before the Pairing can give its token to the server:
 
 1. On the PC, start **Parental Control Admin** as an administrator. In the Telegram section, select **Move bot to server**.
-2. The server takes the offer only if it has no bot yet. If it has one, the Admin app says so, and the PC does not use its local bot while it is connected.
-3. In the web admin of the server, the card **Telegram-Bot** shows "Ein PC bietet seinen Bot an". Select **Übernehmen**. An offer that you do not confirm goes away after 24 hours.
-4. Bind the Parent Chat (step 4 above). The PC deletes its local token after the server took the offer.
+2. The server takes the offer only if it has no bot yet. Then the Admin app says "The server took the bot token. Confirm it in the web admin of the server ("Übernehmen"), then bind the Parent Chat there. This PC has no local bot token now." The PC deletes its local token at this step, before you confirm the offer. If the server has a bot, the Admin app says so, and the PC does not use its local bot while it is connected.
+3. In the web admin of the server, the card **Telegram-Bot** shows "Ein PC bietet seinen Bot an" with the name of the PC and of the bot. Select **Übernehmen** only if you selected **Move bot to server** on that PC. An offer that you do not confirm goes away after 24 hours.
+4. Bind the Parent Chat (step 4 above).
 
 In Server Mode, the local web admin of the PC is off. `http://localhost:5050/admin` shows only "Dieser PC wird vom Server <Adresse> verwaltet." and the link **Zur Web-Verwaltung des Servers**. Each admin route and the local login answer 403. The request page of the child and the Session Agent work as before. In the Admin app, the editors of the policy are read-only.
 
@@ -362,7 +362,7 @@ In Server Mode, the local web admin of the PC is off. `http://localhost:5050/adm
 
 The Admin app sends a signed removal to the server, deletes the Device Key and deletes the server link. The PC keeps the last applied policy and continues in Local Mode with the same limits. The local web admin works again with the TOTP secret of the PC.
 
-After the unpair the PC uses its local Telegram bot again, but only if it has a local bot token. If you moved the bot to the server, the PC has no token. Do not give the PC the token of the server: then both programs poll the same bot, and Telegram answers both with the error 409.
+After the unpair the PC uses its local Telegram bot again, but only if it has a local bot token. If you moved the bot to the server, the PC has no token. Do not give the PC the token of the server: then both programs poll the same bot, and Telegram answers both with the error 409. The confirmation of **Disconnect from server** shows this warning too. The server card shows the 409 error within seconds (section 15).
 
 ### Remove the PC on the server
 

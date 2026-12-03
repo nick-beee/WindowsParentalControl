@@ -44,8 +44,8 @@ The policy lives only in `data.db` on the child's PC. The parent changes it at t
 ### Known limits from the build
 - After a restore of an older backup of `/data`, a PC with a higher applied revision refuses the new revisions until the numbers pass it. The parent pairs it again.
 - The server checks a revision against the default protected folders of a PC (`C:\Windows`, `C:\Program Files\ParentalControl`, the WebView2 runtime). A PC with other folders can still refuse a revision with a block on one of its own protected folders. The device list then shows `revisionBehind`.
-- A Bonus Grant of the server does not show the child message `msg_bonus_granted`. Since ADR 0016 (change `server-telegram`) an approval in the Parent Chat shows it through a Request Decision; a grant from the server web admin still does not.
+- A Bonus Grant of the server does not show the child message `msg_bonus_granted`. Since ADR 0016 (change `server-telegram`) an approval in the Parent Chat shows it through a Request Decision. The run on VM 103 on 2026-12-03 showed it, also after an approval for an offline PC (record `docs/test-runs/2026-12-03-server-telegram-vm103.md`, 9.7). A grant from the server web admin still does not show it.
 - Behind a TLS proxy, "PC hinzufügen" shows the fingerprint of the certificate of the server itself, but the PC sees the certificate of the proxy. Windows usually trusts that one, so the Admin app asks for no TLS fingerprint then.
 - The server uses UTC for the dates of a device until the device sends a known Control Time Zone, and the device list shows a warning.
-- The policy carries the request limit, the warning intervals and the Language Preset, but in Server Mode no editor changes them: the Admin app is read-only, and the server web admin has no field for them (#100).
+- The policy carries the request limit, the warning intervals and the Language Preset. The settings of the server web admin change them since PR #106 (#100, closed). The Admin app is read-only for them in Server Mode.
 - `tailscale serve` in front of the server is not verified on an LXC. The integration run used direct HTTPS on the LAN.
