@@ -305,7 +305,7 @@ In the card **Benutzer des PCs**, for each user:
 
 - **Sperren**: lock the session. Set the countdown (5 to 60 seconds, 15 by default) and an optional message to the child. No program closes.
 - **Abmelden**: sign out the user. The suspended programs resume first, then the session ends. Work that is not saved can be lost.
-- **Pause beenden**: end a running Break.
+- **Pause beenden**: end a running Break. A running Category Break has its own button **Pause für … beenden** (for example **Pause für Spiele beenden**) in the card **Pausen**.
 - **+15 Min.** and **+30 Min.**: Bonus Minutes as a Bonus Grant. The grant is a new revision: it reaches a connected PC within seconds, and an offline PC when it connects again.
 
 The card **Befehle** shows each Server Command with its state: **wartet**, **zugestellt**, **erledigt**, **fehlgeschlagen** or **abgelaufen**, and the result of the PC (for example **nicht angemeldet** or **keine Pause**). A Server Command expires 2 minutes after you send it. If the PC is not connected within 2 minutes, the command never runs. Thus a lock never comes hours later.

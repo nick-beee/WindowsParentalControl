@@ -164,7 +164,7 @@ public class CategoryBreakPlannerTests
     {
         // Spec scenario "Service restart while the child plays": 20 minutes of down time, the session stays unlocked.
         var boot = At(-120);
-        var state = CategoryBreakPlanner.ServiceStart(Games, WithPlay(30, 0), At(20), hasUnlockedSession: true, boot).State;
+        var state = CategoryBreakPlanner.ServiceStart(Games, WithPlay(30, 0), At(20), hasUnlockedSession: true, boot, hasSuspensionRecord: false).State;
         Assert.Equal(At(20), state.LastPlayUtc);
         state = CategoryBreakPlanner.Tick(Games, state, At(20.5), Free).State;
         Assert.Equal(30, state.PlayMinutes);
@@ -175,7 +175,7 @@ public class CategoryBreakPlannerTests
     {
         // Spec scenario "PC off for an hour": the PC started after the last play, the child signed in before the service.
         var boot = At(60);
-        var state = CategoryBreakPlanner.ServiceStart(Games, WithPlay(30, 0), At(62), hasUnlockedSession: true, boot).State;
+        var state = CategoryBreakPlanner.ServiceStart(Games, WithPlay(30, 0), At(62), hasUnlockedSession: true, boot, hasSuspensionRecord: false).State;
         Assert.Equal(At(0), state.LastPlayUtc);
         Assert.Equal(0, CategoryBreakPlanner.Tick(Games, state, At(62), Free).State.PlayMinutes);
     }
@@ -183,7 +183,7 @@ public class CategoryBreakPlannerTests
     [Fact]
     public void Service_start_without_an_unlocked_session_counts_the_time_toward_a_rest()
     {
-        var state = CategoryBreakPlanner.ServiceStart(Games, WithPlay(30, 0), At(20), hasUnlockedSession: false, At(-120)).State;
+        var state = CategoryBreakPlanner.ServiceStart(Games, WithPlay(30, 0), At(20), hasUnlockedSession: false, At(-120), hasSuspensionRecord: false).State;
         Assert.Equal(At(0), state.LastPlayUtc);
         Assert.Equal(0, CategoryBreakPlanner.Tick(Games, state, At(20), Free).State.PlayMinutes);
     }
@@ -192,7 +192,7 @@ public class CategoryBreakPlannerTests
     public void Restart_before_a_Category_Break_keeps_the_value()
     {
         // Spec scenario "Restart before a Category Break".
-        var state = CategoryBreakPlanner.ServiceStart(Games, WithPlay(30, 0), At(0.5), hasUnlockedSession: true, At(-120)).State;
+        var state = CategoryBreakPlanner.ServiceStart(Games, WithPlay(30, 0), At(0.5), hasUnlockedSession: true, At(-120), hasSuspensionRecord: false).State;
         Assert.Equal(30, state.PlayMinutes);
     }
 
@@ -200,10 +200,64 @@ public class CategoryBreakPlannerTests
     public void Restart_during_a_Category_Break_keeps_it_until_its_end()
     {
         // Spec scenario "Restart during a Category Break": a break until minute 15, a restart at minute 4.
-        var result = CategoryBreakPlanner.ServiceStart(Games, Running(0), At(4), hasUnlockedSession: true, At(3));
+        var result = CategoryBreakPlanner.ServiceStart(Games, Running(0), At(4), hasUnlockedSession: true, At(3), hasSuspensionRecord: false);
         Assert.True(result.State.IsBreakRunning(At(4)));
         Assert.Equal(At(15), result.State.BreakEndsUtc);
         Assert.Empty(result.Actions);
+    }
+
+    // Change category-break-messages, task 1.3 (design D5): spec category-breaks "Message at the end of a Category Break".
+
+    [Fact]
+    public void Restart_without_a_record_sends_no_end_message()
+    {
+        // Spec scenario "Restart and the game closed": the stop resumed the game and deleted its record.
+        var started = CategoryBreakPlanner.ServiceStart(Games, Running(0, suspendedAny: true), At(4), hasUnlockedSession: true, At(-120),
+            hasSuspensionRecord: false).State;
+        Assert.False(started.SuspendedAny);
+        var end = Assert.IsType<EndCategoryBreak>(Assert.Single(CategoryBreakPlanner.Tick(Games, started, At(15), Free).Actions));
+        Assert.False(end.SuspendedAny);
+    }
+
+    [Fact]
+    public void Restart_and_a_new_suspension_sends_the_end_message()
+    {
+        // Spec scenario "Restart and the game suspended again".
+        var started = CategoryBreakPlanner.ServiceStart(Games, Running(0, suspendedAny: true), At(4), hasUnlockedSession: true, At(-120),
+            hasSuspensionRecord: false).State;
+        var suspended = CategoryBreakPlanner.MarkSuspended(started, At(5));
+        var end = Assert.IsType<EndCategoryBreak>(Assert.Single(CategoryBreakPlanner.Tick(Games, suspended, At(15), Free).Actions));
+        Assert.True(end.SuspendedAny);
+    }
+
+    [Fact]
+    public void Record_after_a_crash_keeps_the_end_message()
+    {
+        // Spec scenario "Service ended without its stop": the game stayed suspended with its record.
+        var started = CategoryBreakPlanner.ServiceStart(Games, Running(0, suspendedAny: true), At(4), hasUnlockedSession: true, At(-120),
+            hasSuspensionRecord: true).State;
+        Assert.True(started.SuspendedAny);
+        var end = Assert.IsType<EndCategoryBreak>(Assert.Single(CategoryBreakPlanner.Tick(Games, started, At(15), Free).Actions));
+        Assert.True(end.SuspendedAny);
+    }
+
+    [Fact]
+    public void Record_alone_does_not_make_an_end_message()
+    {
+        // A record of a break that suspended nothing (it cannot happen, but the flag must not come from the record alone).
+        Assert.False(CategoryBreakPlanner.ServiceStart(Games, Running(0), At(4), hasUnlockedSession: true, At(-120),
+            hasSuspensionRecord: true).State.SuspendedAny);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void Break_that_ended_while_the_service_was_down_follows_the_same_rule(bool hasRecord, bool message)
+    {
+        var result = CategoryBreakPlanner.ServiceStart(Games, Running(0, suspendedAny: true), At(30), hasUnlockedSession: true, At(-120),
+            hasSuspensionRecord: hasRecord);
+        var end = Assert.IsType<EndCategoryBreak>(Assert.Single(result.Actions));
+        Assert.Equal(message, end.SuspendedAny);
     }
 
     // --- Warnings and start ---

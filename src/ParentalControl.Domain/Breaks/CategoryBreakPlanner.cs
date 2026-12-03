@@ -81,9 +81,15 @@ public static class CategoryBreakPlanner
     /// the down time counts neither as play nor as a Category Rest: the last play becomes now. Else the time since the last
     /// play counts toward a Category Rest. A running Category Break continues until its stored end.
     /// </summary>
+    /// <param name="hasSuspensionRecord">
+    /// A suspension record of the reason "category break" of this user and category is still there. The stop of the
+    /// service resumes each process and deletes its record, so a suspension from before the start counts for the end
+    /// message only if its record stayed, for example after a crash (change <c>category-break-messages</c>, design D5).
+    /// </param>
     public static CategoryBreakResult ServiceStart(CategoryBreakRule? rule, CategoryBreakState state, DateTime nowUtc,
-        bool hasUnlockedSession, DateTime bootUtc)
+        bool hasUnlockedSession, DateTime bootUtc, bool hasSuspensionRecord)
     {
+        state = state with { SuspendedAny = state.SuspendedAny && hasSuspensionRecord };
         var (settled, actions) = Settle(rule, state, nowUtc);
         if (settled.IsBreakRunning(nowUtc))
             return new CategoryBreakResult(settled, actions);

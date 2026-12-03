@@ -69,6 +69,10 @@ public sealed class CategoryEnforcer : IDisposable
     // The message of a Resume Lock: at most one shown message in 10 seconds per session, and one lock per session at a
     // time. The messages run outside the gate, so two ticks can overlap (issue #115).
     private readonly LockMessageSlots _resumeLockMessages = new(TimeSpan.FromSeconds(10));
+
+    // The Category Break that ends the Resume Lock of each locked user, or null for the rest of the day (change
+    // category-break-messages, design D4). Each tick sets it; the message reads it outside the gate.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, ResumeLockBreakEnd?> _resumeLockBreakEnds = new();
     private const int ResumeLockMessageSeconds = 5;
     private readonly Timer _followUp;
     // A copy of the Pending Suspensions for the status route, which reads it without the lock.
@@ -421,6 +425,13 @@ public sealed class CategoryEnforcer : IDisposable
         foreach (var userId in check.Extended)
             StoreResumeLock(userId);
 
+        // The texts of each running lock: the end of a Category Break if it is the only reason, else the rest of the day.
+        var lockedUsers = _resumes.LockedUsers;
+        foreach (var userId in _resumeLockBreakEnds.Keys.Except(lockedUsers))
+            _resumeLockBreakEnds.TryRemove(userId, out _);
+        foreach (var userId in lockedUsers)
+            _resumeLockBreakEnds[userId] = ResumeLockBreakEndOf(userId, verdict);
+
         foreach (var start in check.Started)
         {
             StoreResumeLock(start.UserId);
@@ -433,8 +444,8 @@ public sealed class CategoryEnforcer : IDisposable
                 _health.TryWrite(() => EventRepository.LogEvent(sid, EventType.SECURITY_ALERT,
                     $"Paused programs resumed again and again ({exes}): session locked (Resume Lock)"), "security alert event", _logger);
             if (_sentToday.Add($"resumelock:{start.UserId}"))
-                SendParentAlert($"Parental Control: {username} auf {Environment.MachineName} hat pausierte Programme immer wieder fortgesetzt ({exes}). " +
-                                "Die Sitzung bleibt für den Rest des Tages gesperrt. Bonusminuten beenden die Sperre.");
+                SendParentAlert(ResumeLockTexts.ParentAlert(username, Environment.MachineName, exes,
+                    _resumeLockBreakEnds.GetValueOrDefault(start.UserId), ControlTime.Zone));
         }
 
         foreach (var (sessionId, userId) in restrictedSessions)
@@ -443,6 +454,25 @@ public sealed class CategoryEnforcer : IDisposable
                 && _sessionTracker.ActiveSessions.TryGetValue(sessionId, out var session) && !session.IsLocked)
                 lockSessions.Add((sessionId, userId));
         }
+    }
+
+    /// <summary>
+    /// The Category Break that ends the Resume Lock of the user, or null if the lock stays for the rest of the day
+    /// (change category-break-messages, design D4). It uses the same reasons as the end check of the lock: no time left,
+    /// a Blocked Program that is not protected, or a Category Break. Call it with the lock.
+    /// </summary>
+    private ResumeLockBreakEnd? ResumeLockBreakEndOf(int userId, Func<int, string, ExeVerdict> verdict)
+    {
+        var breaks = CategoryBreaks.RunningBreaks(userId);
+        return ResumeLockTexts.BreakEnd(_resumes.LockedExes(userId).Select(path =>
+        {
+            var v = verdict(userId, path);
+            if (v.Category == AppCategory.System)
+                return new ResumeLockExeReason(false, null, null);
+            var blocked = v.IsBlocked && !_blockEnforcer.ProtectedPrograms.IsProtected(path);
+            var running = v.IsInBreak ? breaks.Where(b => b.Category == v.Category).Select(b => (DateTime?)b.EndsUtc).FirstOrDefault() : null;
+            return new ResumeLockExeReason(v.IsExhausted || blocked, running is null ? null : v.Category, running);
+        }));
     }
 
     /// <summary>
@@ -497,13 +527,14 @@ public sealed class CategoryEnforcer : IDisposable
     /// </summary>
     private DateTime? SendResumeLockMessage(int sessionId, int userId)
     {
-        var texts = SessionTexts.For(SettingsRepository.GetLanguagePreset());
+        var (title, body) = ResumeLockTexts.ChildMessage(SettingsRepository.GetLanguagePreset(),
+            _resumeLockBreakEnds.GetValueOrDefault(userId), ControlTime.Zone);
         var timeout = TimeSpan.FromSeconds(ResumeLockMessageSeconds);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         for (var attempt = 1; ; attempt++)
         {
             var startedUtc = DateTime.UtcNow;
-            var result = NotificationManager.Send(sessionId, texts["resume_lock_title"], texts["resume_lock_body"],
+            var result = NotificationManager.Send(sessionId, title, body,
                 isWarning: true, timeoutSeconds: ResumeLockMessageSeconds, wait: true);
             if (LockMessageRetry.WasShown(result))
             {
@@ -857,6 +888,11 @@ public sealed class CategoryEnforcer : IDisposable
                 return;
             _sessionTracker.OnSessionLock(sessionId, $"{lockReason} - workstation locked");
         }
+
+        // No message during the break while its fallback lock runs: the next lock would keep it for a later unlock
+        // (change category-break-messages, design D2).
+        if (action.Reason == SuspensionReason.CategoryBreak)
+            CategoryBreaks.MarkFallbackLock(action.UserId, action.Category);
 
         if (_sentToday.Add($"alert:{action.UserId}:{action.ExePath}"))
         {

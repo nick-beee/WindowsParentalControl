@@ -49,6 +49,10 @@ public sealed class CategoryBreakEnforcer
 
     private readonly ConcurrentDictionary<(int UserId, AppCategory Category), DateTime> _lastRunningMessage = new();
 
+    // The start of the Category Break whose fallback lock ran for the user and category (change category-break-messages,
+    // design D2). While that break runs, no message during the break goes out for it. In memory only.
+    private readonly ConcurrentDictionary<(int UserId, AppCategory Category), DateTime> _fallbackLocked = new();
+
     // The Category Play Time at the first tick in which the Category Limit was reached. The limit comes first until the
     // play grew after it (design, "Notes from the build").
     private readonly Dictionary<(int UserId, AppCategory Category), int> _playAtLimit = new();
@@ -177,16 +181,55 @@ public sealed class CategoryBreakEnforcer
         }
     }
 
-    /// <summary>Sends the message during a Category Break to a session, before the suspension of a new process.</summary>
+    /// <summary>
+    /// Sends the message during a Category Break to a session, before the suspension of a new process. A locked or
+    /// untracked session gets no message, and the message does not go out later; the slot of 60 seconds stays free, so
+    /// the first Pending Suspension after the unlock can send a current message. While the fallback lock of the break
+    /// runs, no message goes out (change category-break-messages, design D1, D2).
+    /// </summary>
     public void SendRunningMessage(int sessionId, int userId, AppCategory category)
     {
         var now = DateTime.UtcNow;
-        if (!_running.TryGetValue((userId, category), out var b) || now >= b.EndsUtc || !TryTakeRunningMessage(userId, category, now))
+        var key = (userId, category);
+        if (!_running.TryGetValue(key, out var b) || now >= b.EndsUtc)
+            return;
+        if (!_tracker.ActiveSessions.TryGetValue(sessionId, out var session) || session.IsLocked)
+        {
+            _logger.Information("No Category Break message for {Category} of user {UserId}: session {SessionId} is locked or not tracked",
+                category, userId, sessionId);
+            return;
+        }
+        if (_fallbackLocked.TryGetValue(key, out var lockedBreak) && lockedBreak == b.StartUtc)
+        {
+            _logger.Information("No Category Break message for {Category} of user {UserId}: the fallback lock of this break runs",
+                category, userId);
+            return;
+        }
+        if (!TryTakeRunningMessage(userId, category, now))
             return;
         var message = CategoryBreakTexts.Running(SettingsRepository.GetLanguagePreset(), category, now, b.EndsUtc, ControlTime.Zone);
         _messages.Send(sessionId, message.Title, message.Body);
         _logger.Information("Category Break message for {Category} of user {UserId} on session {SessionId} (until {End:o})",
             category, userId, sessionId, b.EndsUtc);
+    }
+
+    /// <summary>
+    /// The fallback lock of a Category Break locked the session of the user, because a process of the category could not
+    /// be suspended (change category-break-messages, design D2). Until the end of this break, no message during the
+    /// break goes out for it: the next lock would keep the message, and Windows would show it after a later unlock.
+    /// </summary>
+    public void MarkFallbackLock(int userId, AppCategory category)
+    {
+        if (!CategoryBreakRule.IsAllowedCategory(category)) return;
+        LoadRunning();
+        var key = (userId, category);
+        if (!_running.TryGetValue(key, out var b) || DateTime.UtcNow >= b.EndsUtc)
+            return;
+        if (_fallbackLocked.TryGetValue(key, out var marked) && marked == b.StartUtc)
+            return;
+        _fallbackLocked[key] = b.StartUtc;
+        _logger.Information("Fallback lock of the Category Break {Category} of user {UserId}: no message during the break until {End:o}",
+            category, userId, b.EndsUtc);
     }
 
     // --- Count (called by SessionProbeHost) ---
@@ -207,6 +250,8 @@ public sealed class CategoryBreakEnforcer
     public void MarkSuspended(int userId, AppCategory category)
     {
         if (!CategoryBreakRule.IsAllowedCategory(category)) return;
+        // The start step first: it sets the flag from the suspension records, and it must not reset this suspension later.
+        EnsureStarted();
         var result = Apply(userId, category, (_, state, now) => new CategoryBreakResult(CategoryBreakPlanner.MarkSuspended(state, now), []));
         RunActions(userId, category, result.Actions);
     }
@@ -355,16 +400,21 @@ public sealed class CategoryBreakEnforcer
         {
             if (_started) return;
             var bootUtc = DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
+            // The stop of the service deletes each record; a record that is still there is a process that stayed
+            // suspended (for example after a crash). Only such a suspension counts for the end message (design D5).
+            var recorded = SuspensionRepository.GetAll().Where(r => r.Reason == SuspensionReason.CategoryBreak)
+                .Select(r => (r.UserId, r.Category)).ToHashSet();
             foreach (var user in UserRepository.GetAll().Where(u => u.IsRestricted))
             {
                 var hasUnlocked = UnlockedSessions(user).Count > 0;
                 foreach (var category in CategoryBreakRepository.GetStates(user.Id).Keys.Where(CategoryBreakRule.IsAllowedCategory))
                 {
+                    var hasRecord = recorded.Contains((user.Id, category));
                     var result = Apply(user.Id, category,
-                        (rule, state, now) => CategoryBreakPlanner.ServiceStart(rule, state, now, hasUnlocked, bootUtc));
+                        (rule, state, now) => CategoryBreakPlanner.ServiceStart(rule, state, now, hasUnlocked, bootUtc, hasRecord));
                     RunActions(user.Id, category, result.Actions);
-                    _logger.Information("Category Break state {Category} of {Username} at the service start: {State} (unlocked session: {Unlocked}, boot {Boot:o})",
-                        category, user.Username, ReadState(user.Id, category), hasUnlocked, bootUtc);
+                    _logger.Information("Category Break state {Category} of {Username} at the service start: {State} (unlocked session: {Unlocked}, boot {Boot:o}, suspension record: {Record})",
+                        category, user.Username, ReadState(user.Id, category), hasUnlocked, bootUtc, hasRecord);
                 }
             }
             // Set only after the whole step: a failed read leaves it for the next call, so no step sees an old last play.
