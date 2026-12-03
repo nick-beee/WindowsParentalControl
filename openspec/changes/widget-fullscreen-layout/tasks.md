@@ -26,7 +26,7 @@
   6. Restore the game and close it. Expect: the pill and then the big widget; a "leaves" line with "closed".
   7. Expect in all steps: no lock, no suspension and no closed program (service log).
   Record the run in `docs/test-runs/`.
-    - **Result 3.3 (VM 103, 2026-12-03, branch at 72816df): PASS.** Each step passed. The Start menu (`Windows.UI.Core.CoreWindow`, `SearchHost`), a virtual desktop ("cloaked") and an agent start during the game passed too. The preview was not checked on the VM. Record: `docs/test-runs/2026-12-03-widget-fullscreen-layout-vm103.md`.
+    - **Result 3.3 (VM 103, 2026-12-03, branch at 72816df): PASS.** Each step passed. The Start menu (`Windows.UI.Core.CoreWindow`, `SearchHost`), a virtual desktop ("cloaked") and an agent start during the game passed too. A second run checked the preview during the game: it ended in the Fullscreen Layout, and after the game the widget returned to its position from before the game. Record: `docs/test-runs/2026-12-03-widget-fullscreen-layout-vm103.md`.
 
 ## Workflow follow-up
 

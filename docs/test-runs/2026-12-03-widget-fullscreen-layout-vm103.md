@@ -2,7 +2,7 @@
 
 This run checks task 3.3 of the change `widget-fullscreen-layout` (issue #141) on Windows 11 (VM 103). The run used the branch `fix/widget-fullscreen-layout` at 72816df. The task list is `openspec/changes/widget-fullscreen-layout/tasks.md`.
 
-Result: PASS. All steps of 3.3 pass. The run also checked the Start menu, a virtual desktop and an agent start during the game. The run did not check the preview of the settings on the VM (see "Not checked").
+Result: PASS. All steps of 3.3 pass. The run also checked the Start menu, a virtual desktop, an agent start during the game and, in a second run, the preview of the settings during the game ("Preview run").
 
 The run found no violation of the hard rule. The service log has no lock, no suspension and no close. The operator closed the test game with `WM_CLOSE` in step 6.
 
@@ -19,7 +19,7 @@ All times are local time (CET, UTC+1).
 | Test programs | `C:\Games\TestGame\TestGame.exe fullscreen=on sound=off` (the game: a window without a border over the monitor) and `TestGame.exe sound=off` (a normal window, the "popup"). Both started as `Kid` through a scheduled task. |
 | Foreground | A scratchpad script as `Kid` (`SetForegroundWindow` after an Alt tap, `ShowWindow`, `PostMessage WM_CLOSE`), started through a scheduled task. The Start menu and the virtual desktop came from `qm sendkey`. |
 | Agent log | `C:\Users\Kid\AppData\Local\ParentalControl\logs\` (the newest file). |
-| After the run | VM 103 stopped and rolled back to `w11-base` at 09:58. The rollback restored the password of `Kid`. |
+| After the run | VM 103 stopped and rolled back to `w11-base` at 09:58 and again after the preview run at 10:07. The rollback restored the password of `Kid`. |
 
 ## Windows test suite
 
@@ -53,6 +53,23 @@ All times are local time (CET, UTC+1).
 
 ![Other virtual desktop: the big widget](img/2026-12-03-widget-fullscreen-layout-vm103-cloaked.png)
 
+## Preview run
+
+A second run after a rollback (10:00–10:07), with the branch at 4521e63 (only a spec text changed after 72816df). Before the first sign-in of `Kid`, the run wrote `"CornerDock": "TopLeft"` to `widget.json` of `Kid`, so that the big widget in the corner stays on the screen (see "Findings").
+
+| Step | Time | Result |
+|---|---|---|
+| Game in front | 10:05:38 | PASS. "enters" and the pill at the top left. |
+| Expand the pill, open the settings with the gear, click "Position testen (8 Sekunden)" | 10:06:08 | PASS. The click made the dialog the foreground window: "Widget starts a Fullscreen Hold of at most 20 s: foreground class HwndWrapper[ParentalControl.Agent;…], process ParentalControl.Agent". The preview showed the pill. |
+| End of the preview | 10:06:17 | PASS. The hold still ran, so the widget took the Fullscreen Layout (the pill), not the big widget (screenshot at 10:06:20). |
+| Dialog open for 20 s | 10:06:28.627 | PASS. "Widget leaves the Fullscreen Layout (hold timeout)". |
+| Cancel the dialog, game in front again | 10:06:40.680 | PASS. "enters" and the pill. |
+| Game minimized | 10:06:50.689 | PASS. "leaves (minimized)". The big widget is at the top right, its position from before the game, not in the top left corner of the preview. |
+
+![End of the preview during the game: the pill](img/2026-12-03-widget-fullscreen-layout-vm103-preview-end.png)
+
+![After the game: the big widget at its position from before the game](img/2026-12-03-widget-fullscreen-layout-vm103-preview-after-game.png)
+
 ## Findings
 
 - On Windows 11, each scheduled task that starts `powershell -WindowStyle Hidden` shows a Windows Terminal window for a moment (`CASCADIA_HOSTING_WINDOW_CLASS`, process `WindowsTerminal`), and that window takes the foreground. The log line at 09:53:20.721 shows it. Before this change, such a window made the widget big for some seconds. A program on the child's PC that starts a console window can be the trigger of #141. The "hold" lines of the agent log will show the trigger after the next release.
@@ -60,5 +77,4 @@ All times are local time (CET, UTC+1).
 
 ## Not checked
 
-- The preview of the settings during the Fullscreen Layout (requirement "The preview returns to the current layout"). The tray icon is behind the game, and the settings button of the expanded widget was outside the screen (see "Findings"). The code review covers the preview. The xUnit tests cover the decisions that it uses.
 - The child's PC. It gets the fix only with the next release.
