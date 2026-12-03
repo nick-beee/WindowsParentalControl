@@ -74,6 +74,23 @@ public class AgentSourceTests
         Assert.True(findings.Count == 0, string.Join(Environment.NewLine, findings));
     }
 
+    /// <summary>
+    /// widget-fullscreen-layout, design D6: the log lines of the Fullscreen Layout have the class and the process name of
+    /// the foreground window, never its title. A title can carry private data, so the agent never reads one.
+    /// </summary>
+    [Fact]
+    public void TheAgentReadsNoWindowTitle()
+    {
+        var findings = new List<string>();
+        foreach (var path in AgentFiles("*.cs"))
+        {
+            var text = File.ReadAllText(path);
+            foreach (Match match in Regex.Matches(text, @"\b(GetWindowText\w*|InternalGetWindowText|MainWindowTitle)\b"))
+                findings.Add($"{Relative(path)}:{LineOf(text, match.Index)}: {match.Value}");
+        }
+        Assert.True(findings.Count == 0, string.Join(Environment.NewLine, findings));
+    }
+
     private static IEnumerable<string> AgentFiles(string pattern) =>
         Directory.EnumerateFiles(Path.Combine(RepoRoot(), AgentDir), pattern, SearchOption.AllDirectories)
             .Where(p => !Regex.IsMatch(p, @"[\\/](obj|bin)[\\/]"))

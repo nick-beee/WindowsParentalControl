@@ -7,6 +7,14 @@ var name = Path.GetFileName(Environment.ProcessPath);
 var form = new Form { Text = $"{name} (pid {Environment.ProcessId})", Width = 420, Height = 200 };
 var label = new Label { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 28), TextAlign = ContentAlignment.MiddleCenter };
 form.Controls.Add(label);
+// The fullscreen=on argument gives a window without a border over its whole monitor, as the borderless fullscreen of a
+// game (widget-fullscreen-layout, design D8).
+if (args.Contains("fullscreen=on"))
+{
+    form.FormBorderStyle = FormBorderStyle.None;
+    form.StartPosition = FormStartPosition.Manual;
+    form.Bounds = Screen.PrimaryScreen!.Bounds;
+}
 var start = DateTime.Now;
 // The cpu=on argument uses about 20 ms of CPU time in each tick (about 80 ms per second), also while the window is
 // minimized. A resumed copy then shows a clear CPU growth (lock-after-repeated-resume, design D10).

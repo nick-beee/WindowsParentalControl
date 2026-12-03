@@ -8,6 +8,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using ParentalControl.Domain.Messages;
 using ParentalControl.Domain.Sessions;
+using ParentalControl.Domain.Widget;
 using MediaColor = System.Windows.Media.Color;
 using WinFormsScreen = System.Windows.Forms.Screen;
 
@@ -27,6 +28,7 @@ public partial class WidgetWindow : Window
     private bool _isCollapsed;
     public bool IsCollapsed => _isCollapsed;
 
+    private readonly FullscreenLayoutTracker _fullscreen = new();
     private WidgetSettings _settings;
     private TextSet _texts = AgentTexts.For(LanguagePreset.Default);
     private bool _isFullscreenActive;
@@ -67,6 +69,10 @@ public partial class WidgetWindow : Window
         _fullscreenCheckTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _fullscreenCheckTimer.Tick += (s, e) => CheckFullscreen();
         _fullscreenCheckTimer.Start();
+
+        // One check at the start: an agent start during a game shows the Fullscreen Layout at once
+        // (widget-fullscreen-layout, design D7).
+        CheckFullscreen();
 
         // Toast auto-dismiss timer (8 seconds)
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
@@ -288,27 +294,74 @@ public partial class WidgetWindow : Window
         CollapsedPanel.Opacity = _isFullscreenActive || _isPreviewActive ? _settings.FullscreenOpacity : 1.0;
     }
 
+    /// <summary>
+    /// One check of the Fullscreen Layout (widget-fullscreen-layout). The tracker decides; this method reads the windows,
+    /// applies the step and writes one log line for each change. A check without a change writes no line.
+    /// </summary>
     private void CheckFullscreen()
     {
-        if (_isPreviewActive) return;
+        var foreground = FullscreenDetector.ReadForeground();
+        TrackedWindowView? tracked = _fullscreen.IsActive ? FullscreenDetector.ReadTracked(_fullscreen.TrackedHandle) : null;
+        var decision = _fullscreen.Update(foreground, tracked, Environment.TickCount64);
+        if (decision.Step == FullscreenStep.None) return;
 
-        bool isFs = FullscreenDetector.IsForegroundFullscreen(out var mRect, out _);
+        LogFullscreenStep(decision, foreground);
+        switch (decision.Step)
+        {
+            case FullscreenStep.Enter:
+                _isFullscreenActive = true;
+                // During a preview, the preview saved the user layout and its end applies the Fullscreen Layout.
+                if (!_isPreviewActive)
+                {
+                    SaveUserLayout();
+                    ApplyFullscreenLayout(_settings);
+                }
+                break;
+            case FullscreenStep.Leave:
+                _isFullscreenActive = false;
+                if (!_isPreviewActive) RestoreUserLayout();
+                break;
+        }
+    }
 
-        if (isFs && !_isFullscreenActive)
+    /// <summary>
+    /// Writes one Information line for a change of the Fullscreen Layout (design D6). The line has the class and the
+    /// process name of the foreground window, never its title: a title can carry private data.
+    /// </summary>
+    private static void LogFullscreenStep(FullscreenDecision decision, ForegroundView foreground)
+    {
+        var windowClass = foreground.Handle == 0 ? "?" : FullscreenLayoutTracker.CleanForLog(foreground.ClassName);
+        var process = FullscreenDetector.ProcessNameForLog(foreground.ProcessId);
+        switch (decision.Step)
         {
-            // Entered Fullscreen
-            _isFullscreenActive = true;
-            _savedUserLeft = Left;
-            _savedUserTop = Top;
-            _savedUserCollapsed = _isCollapsed;
-            ApplyFullscreenLayout(_settings);
+            case FullscreenStep.Enter:
+                AgentLog.Logger.Information(
+                    "Widget enters the Fullscreen Layout: foreground class {WindowClass}, process {ProcessName}",
+                    windowClass, process);
+                break;
+            case FullscreenStep.Retarget:
+                AgentLog.Logger.Information(
+                    "Widget keeps the Fullscreen Layout for a new Fullscreen Window: foreground class {WindowClass}, process {ProcessName}",
+                    windowClass, process);
+                break;
+            case FullscreenStep.HoldStart:
+                AgentLog.Logger.Information(
+                    "Widget starts a Fullscreen Hold of at most {HoldSeconds} s: foreground class {WindowClass}, process {ProcessName}",
+                    (int)FullscreenLayoutTracker.HoldLimit.TotalSeconds, windowClass, process);
+                break;
+            case FullscreenStep.Leave:
+                AgentLog.Logger.Information(
+                    "Widget leaves the Fullscreen Layout ({Reason}): foreground class {WindowClass}, process {ProcessName}",
+                    FullscreenLayoutTracker.ReasonText(decision.Reason), windowClass, process);
+                break;
         }
-        else if (!isFs && _isFullscreenActive)
-        {
-            // Exited Fullscreen
-            _isFullscreenActive = false;
-            RestoreUserLayout();
-        }
+    }
+
+    private void SaveUserLayout()
+    {
+        _savedUserLeft = Left;
+        _savedUserTop = Top;
+        _savedUserCollapsed = _isCollapsed;
     }
 
     private void ApplyFullscreenLayout(WidgetSettings settings)
@@ -378,12 +431,11 @@ public partial class WidgetWindow : Window
 
     public void TriggerPreview(WidgetSettings previewSettings)
     {
+        // Save the user layout only if the widget shows it now. During the Fullscreen Layout or another preview, the
+        // widget is in a corner, and the saved user layout is already correct (design D7).
+        if (!_isFullscreenActive && !_isPreviewActive) SaveUserLayout();
         _isPreviewActive = true;
         _previewTimer?.Stop();
-
-        _savedUserLeft = Left;
-        _savedUserTop = Top;
-        _savedUserCollapsed = _isCollapsed;
 
         ApplyFullscreenLayout(previewSettings);
 
@@ -393,7 +445,9 @@ public partial class WidgetWindow : Window
             _previewTimer.Stop();
             _previewTimer = null;
             _isPreviewActive = false;
-            RestoreUserLayout();
+            // The checks ran during the preview. Return to the layout that they decided.
+            if (_isFullscreenActive) ApplyFullscreenLayout(_settings);
+            else RestoreUserLayout();
         };
         _previewTimer.Start();
     }
