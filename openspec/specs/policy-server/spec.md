@@ -95,13 +95,6 @@ The web admin SHALL let the parent send `lock` (countdown 5 to 60 seconds, optio
 - **WHEN** the PC has an open connection and the parent grants 30 minutes
 - **THEN** the server makes a new revision with the Bonus Grant and answers the open connection at once
 
-### Requirement: Device Policy Edits
-The server SHALL accept from a paired device only these Device Policy Edits: a schedule exception and a permanent day schedule for a user of that device, from an approved request. It SHALL apply an accepted edit to the policy and make a new revision. It SHALL refuse each other kind of edit.
-
-#### Scenario: Edit of another kind
-- **WHEN** a device sends an edit that removes a Category Limit
-- **THEN** the server refuses it and the policy does not change
-
 ### Requirement: Dates in the time zone of the PC
 The server SHALL compute the day of a Bonus Grant, of a schedule exception and of a usage summary in the Control Time Zone of the PC that the PC sent last, not in the time zone of the server. Without a value from the PC, it SHALL use UTC and the web admin SHALL show a warning.
 
