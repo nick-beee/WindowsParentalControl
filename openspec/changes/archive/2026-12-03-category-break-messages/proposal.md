@@ -31,7 +31,7 @@ None.
 
 ## Out of scope
 
-- A message that the service sent to an unlocked session before a lock. Windows keeps it on the desktop of the session and shows it after the unlock, also if the break ended. There is no call that takes back a session message (`WTSSendMessageW`). In the fallback case this is the start message, 10 seconds before the lock. A follow-up issue covers it (for example, the Session Agent shows the messages of a Category Break and closes them at a lock).
+- A message that the service sent to an unlocked session before a lock. Windows keeps it on the desktop of the session and shows it after the unlock, also if the break ended. There is no call that takes back a session message (`WTSSendMessageW`). In the fallback case this is the start message, 10 seconds before the lock. Issue #152 covers it (for example, the Session Agent shows the messages of a Category Break and closes them at a lock).
 - The other session messages of the service. The session Break, the limits and the Resume Lock already send only to unlocked sessions and wait for the message before the lock. The messages after a parent action (Bonus Minutes, a parent message, a declined request) go to the session also while it is locked; the child sees them after the unlock, and they stay true. No change.
 - The parent alert of the fallback lock, its daily limit and #147 (a second Resume Lock alert after a restart).
 - The Telegram texts of a Category Break.

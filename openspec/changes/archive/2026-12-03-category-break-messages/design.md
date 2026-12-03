@@ -37,7 +37,7 @@ The child still sees the fallback lock, the lock screen and, after the unlock, t
 
 ### D3. The message that went out before the first lock
 
-The start message goes out at the start of the break, while the session is unlocked. The fallback locks the session about 10 seconds later. Windows keeps that start message and shows it after the unlock. This change cannot take it back (no call for it). The start message names the end time of the break, so it is correct while the break runs; after the end it is old. A follow-up issue covers a fix through the Session Agent (it can close its own window at a lock). The VM check accepts this one message and no other.
+The start message goes out at the start of the break, while the session is unlocked. The fallback locks the session about 10 seconds later. Windows keeps that start message and shows it after the unlock. This change cannot take it back (no call for it). The start message names the end time of the break, so it is correct while the break runs; after the end it is old. Issue #152 covers a fix through the Session Agent (it can close its own window at a lock). The VM check accepts this one message and no other.
 
 ### D4. The Resume Lock text names the end of the Category Break
 
