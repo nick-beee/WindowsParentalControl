@@ -34,4 +34,4 @@
 
 - Open one PR against `main` of the fork with "Fixes #136". Merge it when CI is green.
 - File a follow-up issue for the start message that Windows keeps over a lock (design D3). Done: #152.
-- Archive the change after the merge.
+- Archive the change in the same PR, after the VM check. Done.

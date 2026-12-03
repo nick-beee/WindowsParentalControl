@@ -20,7 +20,7 @@ All times are local time (CET, UTC+1).
 | Restricted User | `Kid` (`VmTool restrict Kid 300`). |
 | Rules | Folder rule 37 `C:\Games\` → Games, through the admin API. The session Break Rule of `Kid` was off. Games Category Break Rule 10/10 for step 1, 10/5 for step 2. |
 | Test programs | `TestGame.exe` (`C:\Games\TestGame`, arguments `cpu=on sound=off`, pid 9228) and Notepad (pid 2732), started as `Kid` through a scheduled task with `/ru Kid /it`. |
-| Shorter play phase | Step 1: `play_minutes` of `category_break_state` set to 8 with `VmTool sql`. Step 2: the play counted from 0 (the update was lost to a write of the service). |
+| Shorter play phase | Step 1: `play_minutes` of `category_break_state` set to 8 with `VmTool sql`. Step 2: the play counted from 0. The update to 9 at about 15:34 came more than 5 minutes (M) after the last counted play (15:28:13, the service start), so the next tick found a Category Rest and set the value to 0, as the rule says. |
 | Console | `Kid` signed in on the Proxmox console at 15:12 with a temporary password (`net user`, kept only in the scratchpad and deleted after the run). The rollback restores the password. |
 | Telegram | No bot token. Each alert went to the log only ("No Telegram chat configured; alert not sent"). |
 | After the run | VM 102 stopped and rolled back to `test-base-net10` at 15:51. VM 103 stayed stopped. |
