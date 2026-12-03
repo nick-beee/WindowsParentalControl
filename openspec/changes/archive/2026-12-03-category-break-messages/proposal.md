@@ -27,7 +27,7 @@ None.
 ### Modified Capabilities
 
 - `category-breaks`: new requirement "Category Break messages go to unlocked sessions only"; the requirement "Message at the end of a Category Break" gets the rule for a service restart.
-- `category-limits`: the requirement "Messages, event and alert of a Resume Lock" gets the text for a Resume Lock that a Category Break ends.
+- `category-limits`: new requirement "The Resume Lock texts name the end of a Category Break" (beside "Messages, event and alert of a Resume Lock", which does not change). It was a MODIFIED delta first; the archive split it out, because `openspec validate --strict` refuses a requirement text over 500 characters.
 
 ## Out of scope
 

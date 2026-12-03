@@ -1,20 +1,9 @@
 # Spec Delta
 
-## MODIFIED Requirements
+## ADDED Requirements
 
-### Requirement: Messages, event and alert of a Resume Lock
-The system SHALL send the child a session message before each lock of a Resume Lock, at most one time in 10 seconds per session. At the start of each Resume Lock it SHALL write an event. It SHALL send the parent an alert through the Alert Channel that names the resumed exes, at most one alert per Restricted User per day. The Resume Lock SHALL NOT close, kill or suspend a program; the system SHALL still suspend the resumed processes again as "Keep a suspended process suspended" states.
-
-If each exe of the Resume Lock that still has a reason to stay suspended has only a Category Break as its reason (it has time left and is not a Blocked Program), the message and the alert SHALL say that the session stays locked until the end of that Category Break, with the name of its category and its end time in the Control Time Zone; with more than one Category Break, the latest end. Else they SHALL say that the session stays locked for the rest of the day. The alert SHALL say that Bonus Minutes end the lock. The system SHALL decide the text at each message and at the alert.
-
-#### Scenario: Second Resume Lock on the same day
-- **WHEN** a Resume Lock ended because of Bonus Minutes and the child starts a new Resume Lock on the same day
-- **THEN** the system writes an event
-- **AND** the parent gets no second alert today
-
-#### Scenario: Unsaved work stays
-- **WHEN** Notepad has unsaved text and a Resume Lock locks the session
-- **THEN** Notepad still runs with its unsaved text after the next unlock
+### Requirement: The Resume Lock texts name the end of a Category Break
+If a Category Break is the only reason of each exe of a Resume Lock that still has a reason (the exe has time left and is not a Blocked Program), the message and the alert SHALL say that the session stays locked until the end of that Category Break, with its category and its end time in the Control Time Zone (the latest end of more than one). Else they SHALL say "for the rest of the day". It SHALL decide the text again at each message. The alert SHALL say that Bonus Minutes end the lock.
 
 #### Scenario: Resume Lock during a Category Break
 - **WHEN** the preset is "de", a Games Category Break runs until 14:05 while Games has time left, and the child starts a Resume Lock by the resume of a suspended game again and again
