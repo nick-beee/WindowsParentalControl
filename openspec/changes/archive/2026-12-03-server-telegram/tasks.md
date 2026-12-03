@@ -92,3 +92,4 @@
 
 - Run `/opsx:verify`; for the Windows behaviour the proof is the VM run of groups 8 to 11.
 - Archive the change with `/opsx:archive` after `remove-indonesian-texts` is archived, so the two deltas do not conflict.
+- 2026-12-03: archived before `remove-indonesian-texts`. That change has deltas only for `child-messages` and `usage-breaks`. This change has deltas for `policy-server`, `server-mode` and `server-telegram`. So the two deltas do not conflict, and the order gate does not apply. Decided by the orchestrator under the user's delegation, 2026-12-03. The archive merged the deltas into the main specs. In `server-mode`, the requirement "Server Commands use the rules of the local actions" was longer than the limit of `openspec validate --strict` (500 characters). The rule for the start time of `end_break` is now the separate requirement "end_break ends only the Break of its start time", with its scenario. The behaviour did not change.
