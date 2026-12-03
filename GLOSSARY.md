@@ -250,3 +250,12 @@ The bot token of a PC that the elevated Admin app sends to the Policy Server ("M
 
 ## Policy Feature
 A name of a kind of policy item that a PC can enforce, for example `category_breaks` (change `category-breaks`, ADR 0017). A PC sends its Policy Features in the signed query of each poll, and the Policy Server refuses an item for a PC without its feature. A Policy Revision that contains such an item names the feature in the settings key `policy_requires`; a PC that does not know a named feature refuses the whole revision and keeps its last policy. The key is never stored on the PC or on the server.
+
+## Fullscreen Layout
+The layout of the Adaptive Widget while a Fullscreen Window is in front or held: in the corner of the settings, on the target monitor if the PC has more than one, collapsed to the pill on one monitor if the setting is on, and at the opacity of the settings. The widget leaves it and restores the user layout (its position and collapse state from before) when the Fullscreen Window closes, is minimized, is hidden, is cloaked or no longer covers its monitor, or when a Fullscreen Hold reaches its limit. It changes only the widget: it never locks, suspends or closes anything.
+
+## Fullscreen Window
+The window that made the Adaptive Widget take the Fullscreen Layout: a foreground window that covers its whole monitor and is not a window of the Windows shell. The widget remembers its handle and its process id. A handle that belongs to another process later counts as a closed Fullscreen Window. Another fullscreen foreground window becomes the new Fullscreen Window without a change of the layout.
+
+## Fullscreen Hold
+The time, at most 20 seconds, in which the Adaptive Widget keeps the Fullscreen Layout while another window is in front and the Fullscreen Window stays valid, for example during a notification. It ends when the Fullscreen Window is in front again. At 20 seconds the widget restores the user layout.
