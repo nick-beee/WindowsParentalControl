@@ -45,8 +45,28 @@ public class ParentTelegramTextsTests
     {
         var text = ParentTelegramTexts.AdminSignIn("Papa", "KIDPC", "`15:00:00`");
         Assert.StartsWith("🚨 *SICHERHEITSWARNUNG: Anmeldung als Administrator*", text);
-        Assert.Contains("*Nicht ich – PC sperren!*", text);
-        Assert.Equal("🔒 Nicht ich – PC sperren!", ParentTelegramTexts.AdminSignInLockButton);
+        Assert.EndsWith("Wenn nicht, tippe sofort auf *Nicht ich — PC sperren*. Dann sperrt der Dienst den PC.", text);
+        Assert.Equal("🔒 Nicht ich — PC sperren", ParentTelegramTexts.AdminSignInLockButton);
+    }
+
+    // Issue #144: one name of the lock button in both modes, and the alert names it without "!." in each markup.
+    public static TheoryData<string> Markups => new() { "Markdown", "Html", "Plain" };
+
+    [Theory]
+    [MemberData(nameof(Markups))]
+    public void AdminSignInUsesTheButtonNameInEachMarkup(string markupName)
+    {
+        var markup = markupName switch
+        {
+            "Markdown" => TelegramMarkup.Markdown,
+            "Html" => TelegramMarkup.Html,
+            _ => TelegramMarkup.Plain,
+        };
+        var text = ParentTelegramTexts.AdminSignIn("Papa", "KIDPC", "15:00:00", markup);
+        Assert.Equal("🔒 " + ParentTelegramTexts.AdminSignInLockLabel, ParentTelegramTexts.AdminSignInLockButton);
+        Assert.Contains("tippe sofort auf " + markup.Bold(ParentTelegramTexts.AdminSignInLockLabel) + ". Dann", text);
+        Assert.DoesNotContain("!.", text);
+        Assert.DoesNotContain("–", text.Split('\n')[^1]);
     }
 
     [Theory]

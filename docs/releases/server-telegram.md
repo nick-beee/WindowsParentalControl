@@ -23,6 +23,7 @@ This text is the draft for two releases that ship together: the server image `se
 - In Server Mode the PC sends nothing to Telegram. It sends its notices and the requests of the child to the server, applies the answers of the parent one time, and shows the child the message in its Language Preset.
 - The request page of the child in Server Mode needs a connection to the server in the last 2 minutes; without it the page shows the text for a missing internet connection.
 - The Telegram fields of the Admin app are read-only in Server Mode. **Move bot to server** gives the local bot to the server. The unpair warns about a shared token.
+- The administrator sign-in alert has one lock button in both modes: **🔒 Nicht ich — PC sperren**. The PC bot in Local Mode had "🔒 Nicht ich – PC sperren!". The text of the alert now names the button as it reads, without "!." (#144). The button of an older alert still works.
 
 ### Known limits and regressions
 

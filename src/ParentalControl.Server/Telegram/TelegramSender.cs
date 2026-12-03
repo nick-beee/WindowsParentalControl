@@ -22,7 +22,7 @@ public sealed class TelegramSender(ServerDatabase database, TelegramBot bot, Tim
     public static readonly TimeSpan ResultGrace = TimeSpan.FromSeconds(60);
 
     public const string SelfButton = "✅ Das bin ich";
-    public const string LockButton = "🔒 Nicht ich — PC sperren";
+    public const string LockButton = ParentTelegramTexts.AdminSignInLockButton;
 
     /// <summary>One round. The test calls it directly.</summary>
     public async Task SendPendingAsync(CancellationToken ct)

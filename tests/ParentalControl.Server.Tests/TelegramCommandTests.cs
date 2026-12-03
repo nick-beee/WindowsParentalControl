@@ -190,6 +190,8 @@ public class TelegramCommandTests
         var alert = await SendAlertAsync(server, pc, TelegramSide.Alert(ParentAlertKinds.AdminSignIn,
             new ParentAlertPayload(Username: "Papa", Sid: FakePc.ParentSid, SessionId: 3)));
         Assert.Equal(["✅ Das bin ich", "🔒 Nicht ich — PC sperren"], alert.Buttons.Select(b => b.Label));
+        // Issue #144: the text names the button as the button reads, without "!.".
+        Assert.Contains("tippe sofort auf <b>Nicht ich — PC sperren</b>. Dann sperrt der Dienst den PC.", alert.Text);
 
         await TelegramSide.TapAsync(server, alert, "Nicht ich");
 
