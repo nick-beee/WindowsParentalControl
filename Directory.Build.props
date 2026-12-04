@@ -3,11 +3,11 @@
     The version of each shipped exe and dll (issue #83). It is the app version: AppVersion.Current in
     src/ParentalControl.Core/AppVersion.cs and MyAppVersion in installer/ParentalControl.iss. Change all of them at once
     (CLAUDE.md, "Build and test"); AppVersionSourceTests in tests/ParentalControl.Domain.Tests fails if they differ.
-    Version gives AssemblyVersion and FileVersion 1.6.0.0 and the product version 1.6.0+<commit>.
+    Version gives AssemblyVersion and FileVersion 1.7.0.0 and the product version 1.7.0+<commit>.
     The Policy Server has its own version from the tag server-v* (ServerVersion, deploy/server/Dockerfile), so it keeps
     the SDK default here.
   -->
   <PropertyGroup Condition="'$(MSBuildProjectName)' != 'ParentalControl.Server'">
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
   </PropertyGroup>
 </Project>
