@@ -68,6 +68,9 @@ public partial class NoticeOverlayWindow : Window
 
         PlaceOnForegroundMonitor();
         if (!IsVisible) Show();
+        // Place it again with the real width after the layout of the new text.
+        UpdateLayout();
+        PlaceOnForegroundMonitor();
         KeepOnTop();
 
         var exclusive = IsExclusiveFullscreen();
@@ -89,7 +92,7 @@ public partial class NoticeOverlayWindow : Window
         {
             var dpi = VisualTreeHelper.GetDpi(this);
             Measure(new WpfSize(double.PositiveInfinity, double.PositiveInfinity));
-            var width = DesiredSize.Width;
+            var width = IsVisible && ActualWidth > 0 ? ActualWidth : DesiredSize.Width;
 
             var monitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST);
             var info = new FullscreenDetector.MONITORINFO { cbSize = Marshal.SizeOf<FullscreenDetector.MONITORINFO>() };

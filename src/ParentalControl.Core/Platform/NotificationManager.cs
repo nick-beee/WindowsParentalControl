@@ -32,7 +32,7 @@ public static class NotificationManager
     /// when the child closes the message or at its timeout. On Windows 10 (VM 102) the response was <c>IDOK</c> also at
     /// the timeout and for a message that closed at once, so only the time tells a shown message (issue #115).
     /// </summary>
-    internal static SessionMessageResult SendBox(int sessionId, string? title, string? message, bool isWarning, int timeoutSeconds, bool wait)
+    public static SessionMessageResult SendBox(int sessionId, string? title, string? message, bool isWarning, int timeoutSeconds, bool wait)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         try

@@ -78,7 +78,7 @@ These call sites pass `final: true`:
 
 - `NotificationManager.SendWarning` and `SendCurfewWarning` with 1 minute or less, hold time 60 seconds.
 - `BreakEnforcer.SendWarning` with 1 minute or less, hold time 60 seconds.
-- `ParentActions.LockWithCountdown`, hold time = the countdown (5 to 60 seconds).
+- `ParentActions.LockWithCountdown` with a countdown of 15 seconds or more, hold time = the countdown. A shorter countdown stays a message box (`NotificationManager.SendBox`): the poll can take 5 seconds, and the lock would clear the notice before the child sees it (D9).
 
 The hold time of a final warning comes from `timeoutSeconds`. The warnings of a Category Break and of a Category Limit stay `warning` (15 seconds): their sender (`CategoryBreakEnforcer.IMessageSender`, `CategoryEnforcer.SendToUser`) has no field for it, and a change there gives a larger diff for the rebase.
 
@@ -86,8 +86,9 @@ The hold time of a final warning comes from `timeoutSeconds`. The warnings of a 
 
 A class without WinAPI and without a clock of its own: each call gets the time. `ChildNoticeRouter` (Domain) holds the outbox under one lock, with the message box sender and the clocks as parameters, so that the route and the fallback have xUnit tests on the Mac; `ChildNotices` (Core) only connects it to `WTSSendMessageW` and the timer.
 
-- `Add(notice, nowUtc)`: ignores a number that it already took, and a notice older than 60 seconds. A notice with the same title as a waiting notice replaces it at its place. With more than 3 waiting notices, it drops the oldest waiting `info` notice, else the oldest waiting notice.
+- `Add(notice, nowUtc)`: ignores a number that it already took, and a notice older than 60 seconds. A notice with the same title and the same text as a waiting notice replaces it at its place. Only an exact copy: many messages have the same title ("Parental Control", the title of the Category Limit messages), so a rule on the title alone would drop different messages. With more than 3 waiting notices, it drops the oldest waiting `info` notice, else the oldest waiting notice.
 - `Tick(nowUtc)` returns the notice to show, or none. The shown notice ends at the end of its display time. If a notice waits, the shown notice ends after 5 seconds of display. The next waiting notice that is not older than 60 seconds then shows.
+- `Pause()` (a lock) hides the shown notice, drops each `warning` and `final` notice, keeps each `info` notice, and shows nothing. A `warning` or `final` notice that comes during the pause is taken but dropped. `Resume(nowUtc)` (the unlock) shows the kept notices again; their age of 60 seconds starts at the unlock.
 - `Clear()` drops the shown and the waiting notices.
 - `LastTaken` is the highest number that it took. The agent sends it as `noticeAck` in its next poll.
 
@@ -122,9 +123,13 @@ Rejected: an overlay inside the game (Steam or Discord kind). It needs code inje
 
 The lock follows within 5 seconds. The Resume Lock retry (issue #115) needs the result and the time of `WTSSendMessageW` to know if the message showed. A notice in the overlay gives no such result, and the poll of 5 seconds can delay it until the lock. A later change can move them, if the parent asks for it.
 
-### D10. The lock clears the overlay
+### D10. The lock pauses the overlay
 
-The agent clears the display queue and hides the overlay at `SystemEvents.SessionSwitch` with `SessionSwitchReason.SessionLock`, and when a status answer says `isLocked: true`. The outbox of the service does not change: the agent already confirmed the dropped notices, so they never come back as a message box. This fixes issue #152 for the messages without a wait: the start message of a Category Break no longer shows after the unlock.
+The agent pauses the display queue and hides the overlay at `SystemEvents.SessionSwitch` with `SessionSwitchReason.SessionLock`, and when a status answer says `isLocked: true`. It resumes the queue when both say that the session is unlocked.
+
+- A warning and a final warning are dropped at the lock, and also when they come during the lock. After the unlock they are wrong (the Break or the end came), so they must not show. This fixes issue #152 for the messages without a wait: the start message of a Category Break no longer shows after the unlock.
+- An information notice is kept and shows after the unlock. The parent often answers a request after the lock at the end of the Allowance Time, and the message box of Windows showed such an answer after the unlock too. A later message for a later end (change `bedtime-extension`) also comes during a lock.
+- The agent takes and confirms each notice also during a lock, so the outbox of the service does not send a message box for it.
 
 ### D11. Security
 

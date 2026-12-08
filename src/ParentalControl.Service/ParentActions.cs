@@ -15,6 +15,9 @@ namespace ParentalControl.Service;
 /// </summary>
 public sealed class ParentActions
 {
+    /// <summary>A countdown below this many seconds stays a message box (child-overlay-notices, design D9).</summary>
+    internal const int ShortCountdownSeconds = 15;
+
     private readonly SessionTracker _sessionTracker;
     private readonly SessionLocker _sessionLocker;
     private readonly CategoryEnforcer _categoryEnforcer;
@@ -52,8 +55,13 @@ public sealed class ParentActions
         // 1. The message with the countdown in the session (a Child Notice or WTSSendMessage through NotificationManager).
         var lockTexts = SessionTexts.For(SettingsRepository.GetLanguagePreset());
         var popupText = $"{message}\n\n{lockTexts.Format("lock_countdown", ("seconds", seconds))}";
-        // A final notice: the Notice Overlay keeps it for the countdown (child-overlay-notices, design D4).
-        NotificationManager.SendMessage(sessionId, lockTexts["lock_title"], popupText, isWarning: true, timeoutSeconds: seconds, final: true);
+        // A final notice: the Notice Overlay keeps it for the countdown (child-overlay-notices, design D4). A short
+        // countdown stays a message box: the poll of the agent can take 5 seconds, and the lock would then clear the
+        // notice before the child sees it (design D9).
+        if (seconds < ShortCountdownSeconds)
+            NotificationManager.SendBox(sessionId, lockTexts["lock_title"], popupText, isWarning: true, timeoutSeconds: seconds, wait: false);
+        else
+            NotificationManager.SendMessage(sessionId, lockTexts["lock_title"], popupText, isWarning: true, timeoutSeconds: seconds, final: true);
 
         // 2. The lock after the countdown, so the child has the time to save the work.
         var lockMessage = message;

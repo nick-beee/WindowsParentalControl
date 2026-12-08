@@ -58,11 +58,15 @@ The Session Agent SHALL show each Child Notice in the Notice Overlay: a topmost 
 - **THEN** the click goes to the game and the game stays the foreground window
 
 ### Requirement: The display time depends on the kind of the notice
-The Notice Overlay SHALL show an information notice for 10 seconds and a warning for 15 seconds. A final warning SHALL stay for its hold time, at most 90 seconds. A final warning is a warning 1 minute or less before a Break, the end of the Allowance Time or the Schedule Window end, with a hold time of 60 seconds, and the countdown of a remote lock, with the countdown as its hold time.
+The Notice Overlay SHALL show an information notice for 10 seconds and a warning for 15 seconds. A final warning SHALL stay for its hold time, at most 90 seconds. A final warning is a warning 1 minute or less before a Break, the end of the Allowance Time or the Schedule Window end (hold time 60 seconds), and a remote lock countdown of 15 seconds or more (hold time: the countdown).
 
 #### Scenario: Request answer
 - **WHEN** the parent approves 15 Bonus Minutes
 - **THEN** the overlay shows the message for 10 seconds and then hides
+
+#### Scenario: Short countdown
+- **WHEN** the parent locks the session with a countdown of 10 seconds
+- **THEN** the child gets the countdown as a message box of Windows, as before
 
 #### Scenario: Last minute
 - **WHEN** 1 minute of the Allowance Time remains
@@ -76,23 +80,27 @@ The Session Agent SHALL play a short system sound when the overlay shows a warni
 - **THEN** the overlay shows the answer without a sound
 
 ### Requirement: The overlay shows one notice at a time
-The Notice Overlay SHALL show one Child Notice at a time and keep at most 3 waiting notices, in the order of their creation. A waiting notice SHALL end the shown notice after it showed for 5 seconds. A new notice with the same title as a waiting notice SHALL replace it. For a 4th waiting notice, the overlay SHALL drop the oldest waiting information notice, else the oldest waiting notice.
+The Notice Overlay SHALL show one Child Notice at a time and keep at most 3 waiting notices, in the order of their creation. A waiting notice SHALL end the shown notice after it showed for 5 seconds. A new notice with the same title and the same text as a waiting notice SHALL replace it. For a 4th waiting notice, the overlay SHALL drop the oldest waiting information notice, else the oldest waiting notice.
 
 #### Scenario: Two messages in one poll
 - **WHEN** the agent gets a request answer and a warning in the same status answer
 - **THEN** the overlay shows the request answer for 5 seconds and then the warning
 
-#### Scenario: Same title
-- **WHEN** a Break warning waits and a newer Break warning with the same title comes
-- **THEN** only the newer Break warning shows
+#### Scenario: Same title, other text
+- **WHEN** two Category Limit warnings with the same title and different texts come in the same status answer
+- **THEN** the overlay shows both, one after the other
 
-### Requirement: The overlay drops old notices and clears at a lock
-The Session Agent SHALL NOT show a Child Notice that was created more than 60 seconds ago. At a lock of the session, it SHALL hide the overlay and drop each waiting notice. A Child Notice that the agent dropped SHALL NOT show after the unlock, also not as a message box.
+### Requirement: The overlay drops old notices and warnings at a lock
+The Session Agent SHALL NOT show a Child Notice that waited more than 60 seconds. At a lock of the session, it SHALL hide the overlay and drop each warning and final warning, also one that comes during the lock. It SHALL keep each information notice and show it after the unlock; its 60 seconds start at the unlock. A dropped notice SHALL NOT show later, also not as a message box.
 
 #### Scenario: Category Break message before a lock
 - **WHEN** a Category Break starts, the agent shows its message, and the fallback lock comes 10 seconds later
 - **THEN** the overlay hides at the lock
 - **AND** after the unlock, after the end of the Break, the child does not see the message again
+
+#### Scenario: Request answer during a lock
+- **WHEN** the session locked at the end of the Allowance Time and the parent then approves 15 Bonus Minutes
+- **THEN** the overlay shows the answer after the unlock
 
 ### Requirement: Exclusive fullscreen keeps the overlay and adds the sound
 When Windows reports a running exclusive Direct3D fullscreen application, the Session Agent SHALL still show the Child Notice in the Notice Overlay, SHALL play the sound for each notice also for an information notice, and SHALL NOT show a message box. It SHALL NOT inject code into the game or hook it.

@@ -62,15 +62,64 @@ public class NoticeDisplayQueueTests
     }
 
     [Fact]
-    public void The_same_title_replaces_a_waiting_notice()
+    public void Only_an_exact_copy_replaces_a_waiting_notice()
     {
         var queue = new NoticeDisplayQueue();
         queue.Add(Notice(1), T0);
         queue.Tick(T0);
-        queue.Add(Notice(2, NoticeKind.Warning, "Pause"), T0);
-        queue.Add(Notice(3, NoticeKind.Warning, "Pause"), T0);
+        // The same title with another text: two different messages (for example two Category Limit warnings).
+        queue.Add(new ChildNotice(2, 2, NoticeKind.Warning, "Parental Control", "Spiele: 5 Minuten", 30, T0), T0);
+        queue.Add(new ChildNotice(3, 2, NoticeKind.Warning, "Parental Control", "Videos: 5 Minuten", 30, T0), T0);
+        Assert.Equal([2L, 3], queue.Waiting.Select(n => n.Id));
 
-        Assert.Equal([3L], queue.Waiting.Select(n => n.Id));
+        queue.Add(new ChildNotice(4, 2, NoticeKind.Warning, "Parental Control", "Spiele: 5 Minuten", 30, T0), T0);
+        Assert.Equal([4L, 3], queue.Waiting.Select(n => n.Id));
+    }
+
+    [Fact]
+    public void A_lock_drops_the_warnings_and_keeps_the_information_notices()
+    {
+        var queue = new NoticeDisplayQueue();
+        queue.Add(Notice(1, NoticeKind.Info), T0);
+        queue.Add(Notice(2, NoticeKind.Warning), T0);
+        queue.Add(Notice(3, NoticeKind.Final, hold: 60), T0);
+        Assert.Equal(1, queue.Tick(T0)?.Id);
+
+        queue.Pause();
+        Assert.True(queue.IsPaused);
+        Assert.Null(queue.Shown);
+        Assert.Equal([1L], queue.Waiting.Select(n => n.Id));
+        Assert.Null(queue.Tick(T0.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void During_a_lock_a_request_answer_is_kept_and_a_warning_is_dropped()
+    {
+        var queue = new NoticeDisplayQueue();
+        queue.Pause();
+        Assert.True(queue.Add(Notice(5, NoticeKind.Info, title: "Bonus"), T0));
+        Assert.False(queue.Add(Notice(6, NoticeKind.Warning), T0));
+        Assert.Equal(6, queue.LastTaken);
+        Assert.Null(queue.Tick(T0.AddMinutes(10)));
+
+        // The age of the kept notice starts at the unlock, so a long lock does not drop it.
+        queue.Resume(T0.AddMinutes(30));
+        Assert.Equal(5, queue.Tick(T0.AddMinutes(30))?.Id);
+        Assert.Equal(5, queue.Tick(T0.AddMinutes(30).AddSeconds(9))?.Id);
+        Assert.Null(queue.Tick(T0.AddMinutes(30).AddSeconds(10)));
+    }
+
+    [Fact]
+    public void A_kept_notice_expires_60_seconds_after_the_unlock_if_it_cannot_show()
+    {
+        var queue = new NoticeDisplayQueue();
+        queue.Add(Notice(1, NoticeKind.Final, hold: 90), T0);
+        queue.Tick(T0);
+        queue.Pause();
+        Assert.Empty(queue.Waiting);
+        queue.Add(Notice(2, NoticeKind.Info), T0);
+        queue.Resume(T0.AddMinutes(5));
+        Assert.Null(queue.Tick(T0.AddMinutes(5).AddSeconds(61)));
     }
 
     [Fact]

@@ -86,7 +86,9 @@ internal sealed class AgentController : IDisposable
     private NoticeOverlayWindow? _noticeOverlay;
     private ChildNotice? _shownNotice;
     private long _lastTopmostMs;
+    // The lock from the session switch event and from the last status answer: either one pauses the queue.
     private bool _sessionLocked;
+    private bool _statusLocked;
 
     public AgentController(System.Windows.Application app, AgentChannelClient channel)
     {
@@ -409,26 +411,47 @@ internal sealed class AgentController : IDisposable
 
     /// <summary>
     /// Takes the Child Notices of a status answer into the display queue (child-overlay-notices, design D5). During a
-    /// lock the agent takes them, so that the service does not send them as a message box, but shows none (design D10).
+    /// lock the agent takes them too, so that the service sends no message box; the queue keeps only the information
+    /// notices for the time after the unlock (design D10).
     /// </summary>
     private void TakeNotices(List<AgentNoticeDto>? notices, bool isLocked)
     {
+        _statusLocked = isLocked;
+        ApplyNoticeLock();
         var now = DateTime.UtcNow;
         foreach (var dto in notices ?? [])
         {
             _notices.Add(new ChildNotice(dto.id, 0, NoticeTiming.FromWire(dto.kind), dto.title ?? "", dto.text ?? "",
                 dto.holdSeconds, DateTime.SpecifyKind(dto.createdUtc, DateTimeKind.Utc)), now);
         }
+        StartNoticeTimer();
+    }
 
-        if (isLocked || _sessionLocked)
+    private void StartNoticeTimer()
+    {
+        if (_notices.IsEmpty || _notices.IsPaused) return;
+        UpdateNoticeOverlay();
+        if (!_notices.IsEmpty && !_noticeTimer.IsEnabled) _noticeTimer.Start();
+    }
+
+    /// <summary>
+    /// A lock of the session hides the overlay, drops the warnings and keeps the information notices; the unlock shows
+    /// them (design D10, issue #152).
+    /// </summary>
+    private void ApplyNoticeLock()
+    {
+        if (_sessionLocked || _statusLocked)
         {
-            ClearNotices();
-            return;
+            if (_notices.IsPaused) return;
+            _notices.Pause();
+            _shownNotice = null;
+            _noticeTimer.Stop();
+            _noticeOverlay?.Hide();
         }
-        if (!_notices.IsEmpty)
+        else if (_notices.IsPaused)
         {
-            UpdateNoticeOverlay();
-            if (!_noticeTimer.IsEnabled) _noticeTimer.Start();
+            _notices.Resume(DateTime.UtcNow);
+            StartNoticeTimer();
         }
     }
 
@@ -471,15 +494,6 @@ internal sealed class AgentController : IDisposable
         }
     }
 
-    /// <summary>A lock of the session hides the overlay and drops the waiting notices (design D10, issue #152).</summary>
-    private void ClearNotices()
-    {
-        _notices.Clear();
-        _shownNotice = null;
-        _noticeTimer.Stop();
-        _noticeOverlay?.Hide();
-    }
-
     private void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
     {
         try
@@ -489,12 +503,16 @@ internal sealed class AgentController : IDisposable
                 _app.Dispatcher.BeginInvoke(() =>
                 {
                     _sessionLocked = true;
-                    ClearNotices();
+                    ApplyNoticeLock();
                 });
             }
             else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock)
             {
-                _app.Dispatcher.BeginInvoke(() => _sessionLocked = false);
+                _app.Dispatcher.BeginInvoke(() =>
+                {
+                    _sessionLocked = false;
+                    ApplyNoticeLock();
+                });
             }
         }
         catch (Exception ex)
