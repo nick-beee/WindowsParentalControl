@@ -1,5 +1,5 @@
 import { RefreshCw, SendHorizontal } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { serverApi } from '../api/server'
 import type { ServerCommand } from '../api/types'
 import { errorMessage } from '../components/notices'
@@ -58,6 +58,8 @@ export function CommandsCard({ deviceId, version }: { deviceId: string; version:
   const [loadError, setLoadError] = useState<string | null>(null)
   // Counts the finished loads (also a failed one), so the next reload starts after each load.
   const [loads, setLoads] = useState(0)
+  // The overview of the server shows one list for each PC: each needs its own id.
+  const titleId = useId()
 
   const load = useCallback(async () => {
     try {
@@ -85,9 +87,9 @@ export function CommandsCard({ deviceId, version }: { deviceId: string; version:
   }, [commands, loads, load])
 
   return (
-    <section className="card section" aria-labelledby="commands-title">
+    <section className="card section" aria-labelledby={titleId}>
       <div className="row-between">
-        <h2 id="commands-title"><SendHorizontal aria-hidden="true" />{t.commandsTitle}</h2>
+        <h2 id={titleId}><SendHorizontal aria-hidden="true" />{t.commandsTitle}</h2>
         <button type="button" className="btn btn-sm btn-secondary" onClick={() => void load()}>
           <RefreshCw aria-hidden="true" />{t.refresh}
         </button>
