@@ -15,6 +15,11 @@ Result:
 
 All times are local time (CET, UTC+1), except where a line names the Control Time Zone.
 
+Not covered live in this run:
+
+- Server Mode end to end (the server command, the Policy Revision, the PC ends the Break). The xUnit tests of the server (`TodayServerTests`) and the Windows checks (`TodayChecks`: a revision with `BreaksOffDate`) cover it.
+- Windows 11. The finding of the locked session (no session message) comes from Windows 10 only.
+
 ## Setup
 
 | Item | Value |
@@ -81,7 +86,7 @@ The Category Break Rule of Games was 10/5 (`PUT /api/admin/category-breaks/1/Gam
 
 `state.ps1` showed `TestGame pid=9108 threads=5 suspended=5` at 20:52:03 and `suspended=0` at 20:52:11. The clock of the game ran again (00:22:16, then 00:22:17).
 
-![The Category Break before the click](img/2026-12-08-bedtime-extension-vm102-category-break.png)
+![The running Category Break at 20:52, before the click](img/2026-12-08-bedtime-extension-vm102-category-break.png)
 
 ![The breaks-off message](img/2026-12-08-bedtime-extension-vm102-breaks-off-message.png)
 
@@ -153,7 +158,7 @@ Four tries of the breaks-off message after a Break:
 |---|---|---|
 | 21:03:49 | The message with a timeout of 20 s. | Not visible after the unlock at 21:04:14. |
 | 21:44:54 | 8985fe7: no timeout if a Break ran. | Not visible after the unlock at 21:45:47. So Windows does not show a session message in a locked session; the timeout was not the cause. |
-| 22:00:30 | 5a3ce79: the message waits and goes out at the unlock event. | Not visible after the unlock at 22:01:23 (an Open-Shell window opened at the same time). A message at the moment of the unlock does not show. |
+| 22:00:30 | 5a3ce79: the message waits and goes out at the unlock event. | Not visible after the unlock at 22:01:23 (an Open-Shell window opened at the same time). That build did not log the send, so the cause is not confirmed. b7af4f8 moves the send to the tick and logs it. |
 | 22:13:05 | b7af4f8: the message waits for the first tick with an unlocked session. | Shown at 22:14:50, 57 seconds after the unlock at 22:13:53. |
 
 ```
