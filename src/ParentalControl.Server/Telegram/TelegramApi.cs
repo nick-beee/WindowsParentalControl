@@ -131,6 +131,25 @@ public sealed class TelegramApi
     public Task<TelegramResult> AnswerCallbackQueryAsync(string token, string callbackId, string text, CancellationToken ct) =>
         CallAsync(token, "answerCallbackQuery", new JsonObject { ["callback_query_id"] = callbackId, ["text"] = text }, ct);
 
+    /// <summary>The command list for the scope of one chat (telegram-menu, design D2).</summary>
+    public Task<TelegramResult> SetMyCommandsAsync(string token, IEnumerable<Domain.ParentMenu.BotCommandItem> commands, long chatId,
+        CancellationToken ct) =>
+        CallAsync(token, "setMyCommands", new JsonObject
+        {
+            ["commands"] = new JsonArray(commands.Select(c => (JsonNode)new JsonObject { ["command"] = c.Command, ["description"] = c.Description }).ToArray()),
+            ["scope"] = ChatScope(chatId),
+        }, ct);
+
+    /// <summary>Removes the command list of the scope of one chat.</summary>
+    public Task<TelegramResult> DeleteMyCommandsAsync(string token, long chatId, CancellationToken ct) =>
+        CallAsync(token, "deleteMyCommands", new JsonObject { ["scope"] = ChatScope(chatId) }, ct);
+
+    /// <summary>Sets the menu button of one private chat to the command list.</summary>
+    public Task<TelegramResult> SetChatMenuButtonAsync(string token, long chatId, CancellationToken ct) =>
+        CallAsync(token, "setChatMenuButton", new JsonObject { ["chat_id"] = chatId, ["menu_button"] = new JsonObject { ["type"] = "commands" } }, ct);
+
+    private static JsonObject ChatScope(long chatId) => new() { ["type"] = "chat", ["chat_id"] = chatId };
+
     private async Task<TelegramResult> CallAsync(string token, string method, JsonObject body, CancellationToken ct)
     {
         if (!TelegramRedaction.IsTokenShape(token))

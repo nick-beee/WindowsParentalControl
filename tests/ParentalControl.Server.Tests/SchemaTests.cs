@@ -28,8 +28,8 @@ public class SchemaTests
         var (version, tables) = server.Database.Read(db => (
             db.ScalarLong("PRAGMA user_version;"),
             db.Query("SELECT name FROM sqlite_master WHERE type = 'table'", r => r.GetString(0))));
-        Assert.Equal(4, version);
-        Assert.Equal(4, ServerSchema.CurrentVersion);
+        Assert.Equal(5, version);
+        Assert.Equal(5, ServerSchema.CurrentVersion);
         foreach (var table in Tables)
             Assert.Contains(table, tables);
     }
@@ -50,7 +50,7 @@ public class SchemaTests
             db.ScalarLong("PRAGMA user_version;"),
             db.Scalar("SELECT name FROM devices WHERE device_id = 'dev-1'"),
             db.Scalar("SELECT value FROM settings WHERE key = 'language_preset'")));
-        Assert.Equal(4, version);
+        Assert.Equal(5, version);
         Assert.Equal("Kinder-PC", name);
         Assert.Equal("de", preset);
     }
@@ -178,7 +178,7 @@ public class SchemaTests
         Assert.Throws<SqliteException>(() => Execute(
             "INSERT INTO telegram_tickets (device_id, sid, kind, ref_id, created_at_utc, expires_at_utc) VALUES ('dev-1', 'S-1', 'today', 'S-1', 'x', 'y')"));
 
-        ServerSchema.Migrate(connection);
+        ServerSchema.Migrate(connection, targetVersion: 4);
 
         Assert.Equal(4, ServerSchema.ReadVersion(connection));
         Assert.Equal("r1", Scalar("SELECT ref_id FROM telegram_tickets WHERE ticket_id = 1"));
@@ -186,6 +186,46 @@ public class SchemaTests
         Execute("UPDATE policy_users SET breaks_off_date = '2026-12-08' WHERE sid = 'S-1'");
         Execute("INSERT INTO telegram_tickets (device_id, sid, kind, ref_id, created_at_utc, expires_at_utc) VALUES ('dev-1', 'S-1', 'today', 'S-1', 'x', 'y')");
         Assert.Equal(3L, Scalar("SELECT ticket_id FROM telegram_tickets WHERE kind = 'today'"));
+        Assert.Equal(1L, Scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'ix_telegram_tickets_state'"));
+    }
+
+    [Fact]
+    public void Step_5_keeps_the_tickets_and_the_counter_and_allows_the_menu_kind()
+    {
+        // telegram-menu 2.1: the ticket kind menu; the rebuild keeps each ticket and the AUTOINCREMENT counter.
+        var dir = TempFolder.Create();
+        var path = Path.Combine(dir, "server.db");
+        var cs = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString();
+        using var connection = new SqliteConnection(cs);
+        connection.Open();
+        ServerSchema.Migrate(connection, targetVersion: 4);
+        void Execute(string sql)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.ExecuteNonQuery();
+        }
+        object? Scalar(string sql)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            return command.ExecuteScalar();
+        }
+        Execute("""
+            INSERT INTO devices (device_id, name, public_key, paired_at_utc) VALUES ('dev-1', 'PC', x'01', '2026-12-01T10:00:00.0000000Z');
+            INSERT INTO telegram_tickets (device_id, sid, kind, ref_id, created_at_utc, expires_at_utc) VALUES ('dev-1', 'S-1', 'today', 'r1', 'x', 'y');
+            INSERT INTO telegram_tickets (device_id, sid, kind, ref_id, created_at_utc, expires_at_utc) VALUES ('dev-1', 'S-1', 'break', 'r2', 'x', 'y');
+            DELETE FROM telegram_tickets WHERE ref_id = 'r2';
+            """);
+        Assert.Throws<SqliteException>(() => Execute(
+            "INSERT INTO telegram_tickets (kind, ref_id, created_at_utc, expires_at_utc) VALUES ('menu', '{}', 'x', 'y')"));
+
+        ServerSchema.Migrate(connection);
+
+        Assert.Equal(5, ServerSchema.ReadVersion(connection));
+        Assert.Equal("r1", Scalar("SELECT ref_id FROM telegram_tickets WHERE ticket_id = 1"));
+        Execute("INSERT INTO telegram_tickets (kind, ref_id, created_at_utc, expires_at_utc) VALUES ('menu', '{}', 'x', 'y')");
+        Assert.Equal(3L, Scalar("SELECT ticket_id FROM telegram_tickets WHERE kind = 'menu'"));
         Assert.Equal(1L, Scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'ix_telegram_tickets_state'"));
     }
 

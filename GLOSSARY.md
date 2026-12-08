@@ -280,3 +280,6 @@ A parent command that turns the Break Rule and the Category Break Rules of one R
 
 ## Fitting End
 The end of today that the time of an approval needs (change `bedtime-extension`): the later of now and today's start, plus the remaining Allowance Time with the approved minutes, plus the Breaks of the Break Plan of that time, rounded up to 5 minutes, at most 23:59. If it is later than today's end, the answer to a Grace Request offers the extra choice "+N Min. und bis HH:MM Uhr", which gives the Bonus Minutes and the Bedtime Extension to that time in one step.
+
+## Parent Menu
+The menu of inline buttons of the Telegram bot for the Parent Chat (change `telegram-menu`): "📊 Status", "➕ Zeit geben", "🌙 Schlafenszeit", "⏸ Pausen heute aus", "🔒 PC sperren", and "⏹ Pause beenden" while a Break runs. `/menu` and `/start` (after the binding) open it, and the bot edits the same message for each step and offers "⬅️ Zurück". Its actions are the existing parent commands: a Bonus Grant, a Bedtime Extension, Breaks Off Today, the lock of the parent with the Lock Deferral, and the end of a Break. Only the bound Parent Chat can use it. A tap on a menu of more than 1 hour or of an earlier step does nothing and shows a fresh menu. The lock never closes a program.

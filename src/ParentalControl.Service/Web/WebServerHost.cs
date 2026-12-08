@@ -218,6 +218,18 @@ public sealed class WebServerHost : BackgroundService
             return Task.FromResult(true);
         };
 
+        // telegram-menu (design D7): "PC sperren" of the Parent Menu is the lock of the parent with the countdown, for each
+        // session of the user, as the lock route and the Server Command lock. It never closes a program.
+        TelegramBotService.OnParentLockRequested = (userId) =>
+        {
+            if (UserRepository.GetById(userId) is not { IsRestricted: true } user)
+                return Task.FromResult(0);
+            var sessions = _parentActions.SessionsOf(user.Sid);
+            foreach (var sessionId in sessions)
+                _parentActions.LockWithCountdown(sessionId, null, Domain.ParentMenu.MenuScreens.LockSeconds, "Telegram");
+            return Task.FromResult(sessions.Count);
+        };
+
         TelegramBotService.OnGrantBonusMinutesRequested = (targetUsername, minutes) =>
         {
             var user = UserRepository.GetByUsername(targetUsername)

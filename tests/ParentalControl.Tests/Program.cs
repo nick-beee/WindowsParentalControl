@@ -1998,6 +1998,7 @@ AppIdentityChecks.Run();
 // category-breaks, tasks 4.1 to 4.4: the tables, the repository and the Category Break enforcer.
 CategoryBreakChecks.Run();
 TodayChecks.Run();
+TelegramMenuChecks.Run();
 
 // category-breaks, task 8.15 (#133): the Foreground history survives a service restart.
 ForegroundHistoryChecks.Run();
