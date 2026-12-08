@@ -1,3 +1,4 @@
+import { Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useApi, useHost } from '../api/context'
 import type { LanguagePresetName, Settings } from '../api/types'
@@ -96,7 +97,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      title={`⚙️ ${t.settingsTitle}`}
+      title={`${t.settingsTitle}`}
       onClose={onClose}
       footer={
         <>
@@ -104,7 +105,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             {t.cancel}
           </button>
           <button type="button" className="btn btn-primary" disabled={!settings || saving} onClick={() => void save()}>
-            💾 {saving ? t.saving : t.save}
+            <Save aria-hidden="true" />{saving ? t.saving : t.save}
           </button>
         </>
       }
@@ -118,7 +119,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           {host === 'server' ? (
             <div className="banner banner-warn">ℹ️ {t.serverSettingsHint}</div>
           ) : (
-            !settings.telegramConfigured && <div className="banner banner-warn">⚠️ {t.telegramMissing}</div>
+            !settings.telegramConfigured && <div className="banner banner-warn">{t.telegramMissing}</div>
           )}
           <label className="check">
             <input type="checkbox" checked={settings.telegramNotifySignIn} onChange={(e) => update('telegramNotifySignIn', e.target.checked)} />

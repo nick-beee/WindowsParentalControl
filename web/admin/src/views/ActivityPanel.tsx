@@ -1,3 +1,4 @@
+import { CalendarDays, ChartColumn } from 'lucide-react'
 import { useState } from 'react'
 import { useApi } from '../api/context'
 import type { AppRule, AppUsage, Category, Dashboard, DashboardQuery } from '../api/types'
@@ -118,7 +119,7 @@ export function ActivityPanel({ data, query, preset, onUser, onPreset, onDate, r
     <section className="card section" aria-labelledby="activity-title">
       <div className="row-between">
         <div>
-          <h2 id="activity-title">📊 {t.activityTitle}</h2>
+          <h2 id="activity-title"><ChartColumn aria-hidden="true" />{t.activityTitle}</h2>
           <p className="hint">{t.activityHint}</p>
         </div>
         <div className="total">{t.totalTime(formatMinutes(data?.totalMinutes ?? 0))}</div>
@@ -137,7 +138,7 @@ export function ActivityPanel({ data, query, preset, onUser, onPreset, onDate, r
         </div>
         <div className="row">
           <button type="button" className="pill" aria-pressed={preset === 'today'} onClick={() => onPreset('today')}>
-            📅 {t.today}
+            <CalendarDays aria-hidden="true" />{t.today}
           </button>
           <button type="button" className="pill" aria-pressed={preset === 'yesterday'} onClick={() => onPreset('yesterday')}>
             {t.yesterday}

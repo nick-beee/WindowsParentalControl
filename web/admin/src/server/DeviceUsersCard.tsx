@@ -1,3 +1,4 @@
+import { Lock, LogOut, Play, Users } from 'lucide-react'
 import type { DeviceUser } from '../api/types'
 import { t } from '../i18n'
 
@@ -16,13 +17,13 @@ export function DeviceUsersCard({ users, actions }: { users: DeviceUser[]; actio
   const active = users.filter((u) => !u.removed)
   return (
     <section className="card section" aria-labelledby="device-users-title">
-      <h2 id="device-users-title">👥 {t.deviceUsersTitle}</h2>
+      <h2 id="device-users-title"><Users aria-hidden="true" />{t.deviceUsersTitle}</h2>
       <p className="hint">{t.deviceUsersHint}</p>
       {active.length === 0 ? (
         <div className="empty">{t.deviceUsersEmpty}</div>
       ) : (
         <div className="table-responsive">
-          <table>
+          <table className="table-stack">
             <thead>
               <tr>
                 <th>{t.colUser}</th>
@@ -43,7 +44,7 @@ export function DeviceUsersCard({ users, actions }: { users: DeviceUser[]; actio
                         aria-label={t.commandUserLabel(t.commandKind('lock'), u.username)}
                         onClick={() => actions.lock(u)}
                       >
-                        🔒 {t.commandKind('lock')}
+                        <Lock aria-hidden="true" />{t.commandKind('lock')}
                       </button>
                       <button
                         type="button"
@@ -51,7 +52,7 @@ export function DeviceUsersCard({ users, actions }: { users: DeviceUser[]; actio
                         aria-label={t.commandUserLabel(t.commandKind('sign_out'), u.username)}
                         onClick={() => actions.signOut(u)}
                       >
-                        🚪 {t.commandKind('sign_out')}
+                        <LogOut aria-hidden="true" />{t.commandKind('sign_out')}
                       </button>
                       {u.isRestricted && (
                         <>
@@ -61,7 +62,7 @@ export function DeviceUsersCard({ users, actions }: { users: DeviceUser[]; actio
                             aria-label={t.commandUserLabel(t.commandKind('end_break'), u.username)}
                             onClick={() => actions.endBreak(u)}
                           >
-                            ▶️ {t.commandKind('end_break')}
+                            <Play aria-hidden="true" />{t.commandKind('end_break')}
                           </button>
                           {[15, 30].map((minutes) => (
                             <button

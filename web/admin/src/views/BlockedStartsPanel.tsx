@@ -1,3 +1,4 @@
+import { Ban } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useApi } from '../api/context'
 import type { BlockedStarts } from '../api/types'
@@ -38,7 +39,7 @@ export function BlockedStartsPanel({ tick }: Props) {
 
   return (
     <section className="card section" aria-labelledby="blocked-starts-title">
-      <h2 id="blocked-starts-title">🚫 {t.blockedStartsTitle}</h2>
+      <h2 id="blocked-starts-title"><Ban aria-hidden="true" />{t.blockedStartsTitle}</h2>
       <p className="hint">{t.blockedStartsHint}</p>
       <div className="row">
         <input
@@ -56,7 +57,7 @@ export function BlockedStartsPanel({ tick }: Props) {
         <div className="empty">{t.blockedStartsEmpty}</div>
       ) : (
         <div className="table-responsive">
-          <table>
+          <table className="table-stack">
             <thead>
               <tr>
                 <th>{t.colUser}</th>
@@ -72,15 +73,15 @@ export function BlockedStartsPanel({ tick }: Props) {
               {data.starts.map((s) => (
                 <tr key={`${s.username}:${s.fileName}`}>
                   <td>{s.username}</td>
-                  <td>
+                  <td data-label={t.colProcess}>
                     <code>{s.fileName}</code>
                   </td>
-                  <td>{s.closedCount}</td>
-                  <td>{s.suspendedCount}</td>
-                  <td>{formatClock(s.firstAt)}</td>
-                  <td>{formatClock(s.lastAt)}</td>
-                  <td>
-                    <small>{s.exePath}</small>
+                  <td data-label={t.colClosed}>{s.closedCount}</td>
+                  <td data-label={t.colSuspended}>{s.suspendedCount}</td>
+                  <td data-label={t.colFirstTry}>{formatClock(s.firstAt)}</td>
+                  <td data-label={t.colLastTry}>{formatClock(s.lastAt)}</td>
+                  <td data-label={t.colPath}>
+                    <small className="break-all">{s.exePath}</small>
                   </td>
                 </tr>
               ))}

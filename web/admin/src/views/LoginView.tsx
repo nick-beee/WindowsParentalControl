@@ -1,3 +1,4 @@
+import { ShieldCheck } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { ADMIN_PAGE, api } from '../api/client'
 import type { LoginOutcome } from '../api/types'
@@ -48,7 +49,10 @@ export function LoginView({ refused = false, onSignedIn = () => window.location.
   return (
     <main className="center-page">
       <form className="auth-card" onSubmit={submit} noValidate>
-        <h1 className="accent">🛡️ {t.loginTitle}</h1>
+        <span className="auth-mark">
+          <ShieldCheck aria-hidden="true" />
+        </span>
+        <h1>{t.loginTitle}</h1>
         <p>{t.loginText}</p>
         {error && (
           <div className="banner banner-error" role="alert">

@@ -1,3 +1,4 @@
+import { RefreshCw, Send } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { telegramApi } from '../api/server'
 import type { TelegramBindingCode, TelegramState } from '../api/types'
@@ -73,9 +74,9 @@ export function TelegramCard() {
   return (
     <section className="card section" aria-labelledby="telegram-title">
       <div className="row-between">
-        <h2 id="telegram-title">📱 {t.telegramTitle}</h2>
+        <h2 id="telegram-title"><Send aria-hidden="true" />{t.telegramTitle}</h2>
         <button type="button" className="btn btn-sm btn-secondary" onClick={() => void load()}>
-          🔄 {t.refresh}
+          <RefreshCw aria-hidden="true" />{t.refresh}
         </button>
       </div>
       <p className="hint">{t.telegramHint}</p>

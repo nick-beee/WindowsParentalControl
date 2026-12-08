@@ -1,3 +1,4 @@
+import { RefreshCw, SendHorizontal } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { serverApi } from '../api/server'
 import type { ServerCommand } from '../api/types'
@@ -86,9 +87,9 @@ export function CommandsCard({ deviceId, version }: { deviceId: string; version:
   return (
     <section className="card section" aria-labelledby="commands-title">
       <div className="row-between">
-        <h2 id="commands-title">📨 {t.commandsTitle}</h2>
+        <h2 id="commands-title"><SendHorizontal aria-hidden="true" />{t.commandsTitle}</h2>
         <button type="button" className="btn btn-sm btn-secondary" onClick={() => void load()}>
-          🔄 {t.refresh}
+          <RefreshCw aria-hidden="true" />{t.refresh}
         </button>
       </div>
       {loadError && <div className="banner banner-error">{t.commandsLoadFailed(loadError)}</div>}
@@ -98,7 +99,7 @@ export function CommandsCard({ deviceId, version }: { deviceId: string; version:
         <div className="empty">{t.commandsEmpty}</div>
       ) : (
         <div className="table-responsive">
-          <table>
+          <table className="table-stack">
             <thead>
               <tr>
                 <th>{t.colTime}</th>
@@ -112,12 +113,12 @@ export function CommandsCard({ deviceId, version }: { deviceId: string; version:
               {commands.map((c) => (
                 <tr key={c.commandId}>
                   <td>{formatDateTime(c.createdAt)}</td>
-                  <td>{c.username}</td>
-                  <td>{commandText(c)}</td>
-                  <td>
+                  <td data-label={t.colUser}>{c.username}</td>
+                  <td data-label={t.colCommand}>{commandText(c)}</td>
+                  <td data-label={t.colCommandState}>
                     <span className={badgeClass(c.state)}>{t.commandState(c.state)}</span>
                   </td>
-                  <td>
+                  <td data-label={t.colResult}>
                     {c.result ? t.commandResult(c.result) : <span className="muted">{t.dash}</span>}
                     {c.resultDetail && (
                       <>

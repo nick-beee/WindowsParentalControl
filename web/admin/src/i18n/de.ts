@@ -572,6 +572,23 @@ export const de = {
   settingsSaved: 'Die Einstellungen sind gespeichert.',
   settingsSaveFailed: 'Die Einstellungen sind nicht gespeichert.',
   settingsLoadFailed: 'Die Einstellungen sind nicht geladen.',
+
+  // ── The frame of the page: sidebar, top bar, theme (web-admin-ui-kit, ADR 0018) ──
+  navLabel: 'Bereiche',
+  navOpen: 'Menü öffnen',
+  navClose: 'Menü schließen',
+  navOverview: 'Übersicht',
+  navPcs: 'PCs',
+  navTimes: 'Zeiten & Pausen',
+  navApps: 'Kategorien & Apps',
+  navUsage: 'Nutzung',
+  navTelegram: 'Telegram',
+  navScreen: 'Bildschirm',
+  shellServer: 'Server',
+  shellPc: 'Dieser PC',
+  themeToDark: 'Dunkles Design',
+  themeToLight: 'Helles Design',
+  deviceLastContact: (time: string) => `Letzter Kontakt: ${time}`,
 }
 
 export type Strings = typeof de

@@ -1,9 +1,12 @@
+import { AppWindow, ChartColumn, Clock, LayoutDashboard, LogOut, Monitor, RefreshCw, Send, Settings } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ADMIN_PAGE, api, createApi, deviceBase } from '../api/client'
 import { ApiProvider } from '../api/context'
 import { serverApi } from '../api/server'
 import type { Device } from '../api/types'
+import { AppShell, PageSection, type NavItem } from '../components/AppShell'
 import { NoticeProvider, errorMessage, useNotify } from '../components/notices'
+import { SettingsDialog } from '../dialogs/SettingsDialog'
 import { t } from '../i18n'
 import { DevicesCard } from '../server/DevicesCard'
 import { deviceLabel } from '../server/deviceLabel'
@@ -22,7 +25,8 @@ interface Props {
 
 /**
  * The signed-in page of the Policy Server (central-policy-server design D16; spec "German web admin on the server"):
- * the device list with "PC hinzufügen" and "PC entfernen", the device picker, and the cards of the selected PC.
+ * the device list with "PC hinzufügen" and "PC entfernen", the device picker, and the cards of the selected PC. The
+ * frame (AppShell, ADR 0018) has a link for each part of the page.
  */
 export function ServerApp({ version, onSignedOut = () => window.location.assign(ADMIN_PAGE) }: Props) {
   return (
@@ -38,6 +42,7 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
   const [loadError, setLoadError] = useState<string | null>(null)
   const [chosenId, setChosenId] = useState<string | null>(null)
   const [pairing, setPairing] = useState(false)
+  const [settings, setSettings] = useState(false)
 
   const loadDevices = useCallback(async () => {
     try {
@@ -86,54 +91,89 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
     void loadDevices()
   }, [loadDevices])
 
-  return (
-    <div className="page">
-      <header className="top">
-        <div className="brand">
-          <h1>🛡️ {t.serverHomeTitle}</h1>
-          {version && <span className="badge badge-neutral">{version}</span>}
-        </div>
-        <nav className="actions">
-          <button type="button" className="btn btn-primary" onClick={() => setPairing(true)}>
-            ➕ {t.addPc}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => void loadDevices()}>
-            🔄 {t.refresh}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => void logout()}>
-            🚪 {t.logout}
-          </button>
-        </nav>
-      </header>
+  const closeSettings = useCallback(() => setSettings(false), [])
 
-      <main>
-        <DevicesCard devices={devices} loadError={loadError} selectedId={selectedId} onSelect={setChosenId} onRemove={(d) => void remove(d)} />
+  // The parts of the selected PC exist only with a PC.
+  const nav: NavItem[] = [
+    { id: 'uebersicht', label: t.navOverview, icon: LayoutDashboard },
+    ...(selected
+      ? [
+          { id: 'zeiten', label: t.navTimes, icon: Clock },
+          { id: 'apps', label: t.navApps, icon: AppWindow },
+          { id: 'nutzung', label: t.navUsage, icon: ChartColumn },
+        ]
+      : []),
+    { id: 'pcs', label: t.navPcs, icon: Monitor },
+    { id: 'telegram', label: t.navTelegram, icon: Send },
+  ]
+
+  const picker = active.length > 0 && (
+    <div className="stack-tight">
+      <label className="field" htmlFor="device-picker">
+        {t.devicePickerLabel}
+      </label>
+      <select id="device-picker" value={selectedId ?? ''} onChange={(e) => setChosenId(e.target.value)}>
+        {active.map((d) => (
+          <option key={d.deviceId} value={d.deviceId}>
+            {labelOf(d)}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+
+  return (
+    <AppShell
+      subtitle={t.shellServer}
+      version={version}
+      nav={nav}
+      navActions={
+        selected && (
+          <button type="button" className="nav-link" onClick={() => setSettings(true)}>
+            <Settings aria-hidden="true" />
+            {t.settings}
+          </button>
+        )
+      }
+      actions={
+        <>
+          <button type="button" className="btn btn-icon" aria-label={t.refresh} title={t.refresh} onClick={() => void loadDevices()}>
+            <RefreshCw aria-hidden="true" />
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void logout()}>
+            <LogOut aria-hidden="true" />
+            <span className="max-sm:sr-only">{t.logout}</span>
+          </button>
+        </>
+      }
+    >
+      {selected && deviceClient ? (
+        // A new key for each device: the cards start again and drop the answers for the previous device.
+        <ApiProvider key={selected.deviceId} value={deviceClient} host="server">
+          <DeviceView device={selected} label={labelOf(selected)} picker={picker} />
+          {settings && <SettingsDialog onClose={closeSettings} />}
+        </ApiProvider>
+      ) : (
+        <PageSection id="uebersicht">
+          {devices !== null && devices.length > 0 && <div className="card empty">{t.noDeviceSelected}</div>}
+        </PageSection>
+      )}
+
+      <PageSection id="pcs">
+        <DevicesCard
+          devices={devices}
+          loadError={loadError}
+          selectedId={selectedId}
+          onSelect={setChosenId}
+          onRemove={(d) => void remove(d)}
+          onAdd={() => setPairing(true)}
+        />
+      </PageSection>
+      <PageSection id="telegram">
         <TelegramCard />
-        {active.length > 0 && (
-          <div className="card section row">
-            <label className="field" htmlFor="device-picker">
-              {t.devicePickerLabel}
-            </label>
-            <select id="device-picker" className="input" value={selectedId ?? ''} onChange={(e) => setChosenId(e.target.value)}>
-              {active.map((d) => (
-                <option key={d.deviceId} value={d.deviceId}>
-                  {labelOf(d)}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        {selected && deviceClient ? (
-          // A new key for each device: the cards start again and drop the answers for the previous device.
-          <ApiProvider key={selected.deviceId} value={deviceClient} host="server">
-            <DeviceView device={selected} label={labelOf(selected)} />
-          </ApiProvider>
-        ) : (
-          devices !== null && devices.length > 0 && <div className="empty">{t.noDeviceSelected}</div>
-        )}
-      </main>
+      </PageSection>
 
       {pairing && <PairingDialog onClose={closePairing} />}
-    </div>
+    </AppShell>
   )
 }

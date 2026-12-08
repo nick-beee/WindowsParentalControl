@@ -1,3 +1,4 @@
+import { KeyRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { ADMIN_PAGE } from '../api/client'
 import { completeSetup, startSetup, type SetupError, type SetupSecret } from '../api/serverSetup'
@@ -82,7 +83,10 @@ export function ServerSetupView({ onDone = () => window.location.assign(ADMIN_PA
     return (
       <main className="center-page">
         <form className="auth-card" onSubmit={submitToken} noValidate>
-          <h1 className="accent">🔐 {t.serverSetupTitle}</h1>
+          <span className="auth-mark">
+            <KeyRound aria-hidden="true" />
+          </span>
+          <h1>{t.serverSetupTitle}</h1>
           <p>{t.serverSetupTokenText}</p>
           {banner}
           <label className="field" htmlFor="setup-token">
@@ -108,7 +112,10 @@ export function ServerSetupView({ onDone = () => window.location.assign(ADMIN_PA
   return (
     <main className="center-page">
       <form className="auth-card" onSubmit={submitCode} noValidate>
-        <h1 className="accent">🔐 {t.serverSetupTitle}</h1>
+        <span className="auth-mark">
+          <KeyRound aria-hidden="true" />
+        </span>
+        <h1>{t.serverSetupTitle}</h1>
         <p>{t.serverSetupScanText}</p>
         {pending.qrCode && <img className="setup-qr" src={pending.qrCode} alt={t.serverSetupQrAlt} />}
         <p className="small">{t.serverSetupSecretLabel}</p>

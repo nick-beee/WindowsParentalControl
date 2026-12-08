@@ -276,7 +276,7 @@ describe('AdminApp', () => {
     vi.stubGlobal('location', { ...window.location, assign })
     render(<AdminApp version="" />)
     await screen.findByText(t.sessionLabel(2))
-    await userEvent.click(screen.getByRole('button', { name: `🚪 ${t.logout}` }))
+    await userEvent.click(screen.getByRole('button', { name: t.logout }))
     expect(last(calls, 'POST /api/admin/logout')).toBeDefined()
     expect(assign).toHaveBeenCalledWith('/admin')
   })

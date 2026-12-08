@@ -112,7 +112,7 @@ describe('CategoriesPanel', () => {
   it('marks only the default browser rules with the badge, and shows the Edge PDF hint', () => {
     mockFetch({})
     renderPanel()
-    const badges = screen.getAllByText((_, el) => !!el?.classList.contains('badge') && el.textContent === `🌐 ${t.defaultBrowserBadge}`)
+    const badges = screen.getAllByText((_, el) => !!el?.classList.contains('badge') && el.textContent === t.defaultBrowserBadge)
     expect(badges).toHaveLength(1)
     expect(badges[0]!.closest('tr')).toHaveTextContent('chrome.exe')
     expect(screen.getByText(t.edgePdfHint)).toBeInTheDocument()

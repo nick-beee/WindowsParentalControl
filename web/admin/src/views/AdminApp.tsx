@@ -1,6 +1,8 @@
+import { AppWindow, Camera, ChartColumn, Clock, LayoutDashboard, LogOut, RefreshCw, Rocket, Settings } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ADMIN_PAGE, api } from '../api/client'
 import type { AppRule, Categories, Dashboard, DashboardQuery, GraceRequest, PromptSend, UpdateCheck } from '../api/types'
+import { AppShell, PageSection, type NavItem } from '../components/AppShell'
 import { NoticeProvider, errorMessage, useNotify } from '../components/notices'
 import { LockDialog } from '../dialogs/LockDialog'
 import { PromptDialog } from '../dialogs/PromptDialog'
@@ -151,42 +153,64 @@ function AdminPage({ version }: { version: string }) {
 
   const closeDialog = useCallback(() => setDialog(null), [])
 
-  return (
-    <div className="page">
-      <header className="top">
-        <div className="brand">
-          <h1>🛡️ {t.headerTitle}</h1>
-          {version && <span className="badge badge-neutral">{version}</span>}
-          {update?.hasUpdate && (
-            <button type="button" className="badge badge-approved" onClick={() => setDialog({ kind: 'update' })}>
-              🚀 {t.updateAvailableBadge(`v${update.latestVersion ?? ''}`)}
-            </button>
-          )}
-        </div>
-        <nav className="actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: 'settings' })}>
-            ⚙️ {t.settings}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: 'update' })}>
-            🚀 {t.checkUpdate}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => void loadDashboard()}>
-            🔄 {t.refresh}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => void logout()}>
-            🚪 {t.logout}
-          </button>
-        </nav>
-      </header>
+  const nav: NavItem[] = [
+    { id: 'uebersicht', label: t.navOverview, icon: LayoutDashboard },
+    { id: 'zeiten', label: t.navTimes, icon: Clock },
+    { id: 'bildschirm', label: t.navScreen, icon: Camera },
+    { id: 'apps', label: t.navApps, icon: AppWindow },
+    { id: 'nutzung', label: t.navUsage, icon: ChartColumn },
+  ]
 
-      <main>
-        <div className="grid">
+  return (
+    <AppShell
+      subtitle={t.shellPc}
+      version={version}
+      nav={nav}
+      navActions={
+        <>
+          <button type="button" className="nav-link" onClick={() => setDialog({ kind: 'settings' })}>
+            <Settings aria-hidden="true" />
+            {t.settings}
+          </button>
+          <button type="button" className="nav-link" onClick={() => setDialog({ kind: 'update' })}>
+            <Rocket aria-hidden="true" />
+            {t.checkUpdate}
+          </button>
+        </>
+      }
+      badges={
+        update?.hasUpdate && (
+          <button type="button" className="badge badge-approved" onClick={() => setDialog({ kind: 'update' })}>
+            <Rocket aria-hidden="true" className="size-3.5" /> {t.updateAvailableBadge(`v${update.latestVersion ?? ''}`)}
+          </button>
+        )
+      }
+      actions={
+        <>
+          <button type="button" className="btn btn-icon" aria-label={t.refresh} title={t.refresh} onClick={() => void loadDashboard()}>
+            <RefreshCw aria-hidden="true" />
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void logout()}>
+            <LogOut aria-hidden="true" />
+            <span className="max-sm:sr-only">{t.logout}</span>
+          </button>
+        </>
+      }
+    >
+      <PageSection id="uebersicht">
+        <div className="card-grid">
           <SessionsCard sessions={data?.sessions ?? null} actions={sessionActions} />
           <RequestsCard requests={data?.requests ?? null} onResolve={resolve} />
         </div>
+      </PageSection>
+      <PageSection id="zeiten">
         <UsersCard users={data?.managedUsers ?? null} onManage={(userId, username) => setDialog({ kind: 'schedule', userId, username })} />
         <BreaksCard tick={tick} />
+      </PageSection>
+      <PageSection id="bildschirm">
         <CapturePanel state={captures} />
+      </PageSection>
+      <PageSection id="apps">
         <CategoriesPanel
           categories={categories}
           rules={rules}
@@ -195,6 +219,8 @@ function AdminPage({ version }: { version: string }) {
           reloadDashboard={() => void loadDashboard()}
         />
         <BlockedStartsPanel tick={tick} />
+      </PageSection>
+      <PageSection id="nutzung">
         <ActivityPanel
           data={data}
           query={query}
@@ -209,7 +235,7 @@ function AdminPage({ version }: { version: string }) {
           reloadCategories={loadCategories}
           reloadDashboard={() => void loadDashboard()}
         />
-      </main>
+      </PageSection>
 
       {dialog?.kind === 'lock' && (
         <LockDialog username={dialog.username} onClose={closeDialog} onConfirm={(seconds) => lock(dialog.sessionId, seconds)} />
@@ -220,6 +246,6 @@ function AdminPage({ version }: { version: string }) {
       )}
       {dialog?.kind === 'update' && <UpdateDialog onClose={closeDialog} onChecked={setUpdate} />}
       {dialog?.kind === 'settings' && <SettingsDialog onClose={closeDialog} />}
-    </div>
+    </AppShell>
   )
 }

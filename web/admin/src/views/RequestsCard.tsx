@@ -1,3 +1,4 @@
+import { Hourglass } from 'lucide-react'
 import type { GraceRequest } from '../api/types'
 import { t } from '../i18n'
 
@@ -10,14 +11,14 @@ interface Props {
 export function RequestsCard({ requests, onResolve }: Props) {
   return (
     <section className="card" aria-labelledby="requests-title">
-      <h2 id="requests-title">🎮 {t.requestsTitle}</h2>
+      <h2 id="requests-title"><Hourglass aria-hidden="true" />{t.requestsTitle}</h2>
       {requests === null ? (
         <div className="muted">{t.loading}</div>
       ) : requests.length === 0 ? (
         <div className="empty">{t.requestsEmpty}</div>
       ) : (
         <div className="table-responsive">
-          <table>
+          <table className="table-stack">
             <thead>
               <tr>
                 <th>{t.colUser}</th>
@@ -36,9 +37,9 @@ export function RequestsCard({ requests, onResolve }: Props) {
                       <br />
                       <small>{r.createdAt}</small>
                     </td>
-                    <td>{t.requestMinutes(r.requestedMinutes)}</td>
-                    <td className="wrap">{r.reason ?? ''}</td>
-                    <td>
+                    <td data-label={t.colRequest}>{t.requestMinutes(r.requestedMinutes)}</td>
+                    <td className="wrap" data-label={t.colReason}>{r.reason ?? ''}</td>
+                    <td className="actions-cell">
                       {status === 'PENDING' ? (
                         <div className="row">
                           <button type="button" className="btn btn-sm btn-success" onClick={() => onResolve(r, 'approve')}>

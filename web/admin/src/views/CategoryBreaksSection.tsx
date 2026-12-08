@@ -1,3 +1,4 @@
+import { Pause, Play, Save, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
 import { useApi, useHost } from '../api/context'
@@ -89,7 +90,7 @@ function CategoryBreakRow({ user, item, reload }: RowProps) {
   return (
     <tr>
       <td>{category}</td>
-      <td>
+      <td data-label={t.colBreakOn}>
         <input
           type="checkbox"
           aria-label={t.categoryBreakOnLabel(category, name)}
@@ -98,7 +99,7 @@ function CategoryBreakRow({ user, item, reload }: RowProps) {
           onChange={(e) => setEnabled(e.target.checked)}
         />
       </td>
-      <td>
+      <td data-label={t.colPlayMinutes}>
         <input
           className="input input-sm"
           type="number"
@@ -109,7 +110,7 @@ function CategoryBreakRow({ user, item, reload }: RowProps) {
           onChange={(e) => setUseText(e.target.value)}
         />
       </td>
-      <td>
+      <td data-label={t.colBreakMinutes}>
         <input
           className="input input-sm"
           type="number"
@@ -120,12 +121,12 @@ function CategoryBreakRow({ user, item, reload }: RowProps) {
           onChange={(e) => setBreakText(e.target.value)}
         />
       </td>
-      <td>
+      <td data-label={t.colBreakState}>
         {locked && item.enabled ? (
           // A rule that is on for a PC that lost the feature: the PC refuses each revision until the rule is off.
-          <span className="badge badge-pending">⚠️ {t.categoryBreakLockedOn}</span>
+          <span className="badge badge-pending"><TriangleAlert aria-hidden="true" />{t.categoryBreakLockedOn}</span>
         ) : endsAt !== null ? (
-          <span className="badge badge-pending">⏸️ {t.categoryBreakRunning(clockTime(endsAt))}</span>
+          <span className="badge badge-pending"><Pause aria-hidden="true" />{t.categoryBreakRunning(clockTime(endsAt))}</span>
         ) : item.enabled && host === 'server' ? (
           <span className="badge badge-approved">{t.breakOnBadge}</span>
         ) : item.enabled ? (
@@ -143,7 +144,7 @@ function CategoryBreakRow({ user, item, reload }: RowProps) {
           disabled={busy}
           onClick={() => void save()}
         >
-          💾 {t.save}
+          <Save aria-hidden="true" />{t.save}
         </button>
         {canEnd && (
           <button
@@ -153,7 +154,7 @@ function CategoryBreakRow({ user, item, reload }: RowProps) {
             disabled={busy}
             onClick={() => void end()}
           >
-            ▶️ {t.categoryBreakEnd(category)}
+            <Play aria-hidden="true" />{t.categoryBreakEnd(category)}
           </button>
         )}
       </td>
@@ -193,8 +194,8 @@ export function CategoryBreaksSection({ tick }: { tick: number }) {
         : users.map((user) => (
             <div key={user.userId} className="table-responsive" role="group" aria-label={t.categoryBreakUserTitle(user.username)}>
               <h4>{user.username}</h4>
-              {!user.deviceSupported && <div className="banner banner-warn">⚠️ {t.categoryBreakUnsupported}</div>}
-              <table>
+              {!user.deviceSupported && <div className="banner banner-warn">{t.categoryBreakUnsupported}</div>}
+              <table className="table-stack">
                 <thead>
                   <tr>
                     <th>{t.colCategory}</th>

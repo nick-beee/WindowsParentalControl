@@ -1,3 +1,4 @@
+import { Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { UpdateCheck } from '../api/types'
@@ -60,7 +61,7 @@ export function UpdateDialog({ onClose, onChecked }: Props) {
 
   return (
     <Modal
-      title={`🚀 ${t.updateTitle}`}
+      title={`${t.updateTitle}`}
       onClose={onClose}
       footer={
         <>
@@ -69,7 +70,7 @@ export function UpdateDialog({ onClose, onChecked }: Props) {
           </button>
           {data?.hasUpdate && !failure && (
             <button type="button" className="btn btn-success" disabled={applying} onClick={() => void apply()}>
-              ⚡ {applying ? t.updateApplying : t.updateApply}
+              <Zap aria-hidden="true" />{applying ? t.updateApplying : t.updateApply}
             </button>
           )}
         </>
@@ -89,10 +90,10 @@ export function UpdateDialog({ onClose, onChecked }: Props) {
           <div className="notes">
             {lines.length === 0 ? <p>{t.updateNotesFallback}</p> : lines.map((line, i) => <p key={i}>{line}</p>)}
           </div>
-          <div className="banner banner-warn">⚠️ {t.updateWarning}</div>
+          <div className="banner banner-warn">{t.updateWarning}</div>
         </>
       ) : (
-        <div className="banner banner-ok">✅ {t.updateCurrent(data.currentVersion)}</div>
+        <div className="banner banner-ok">{t.updateCurrent(data.currentVersion)}</div>
       )}
     </Modal>
   )

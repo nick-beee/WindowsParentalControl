@@ -1,3 +1,4 @@
+import { FolderTree, Globe, Monitor, Plus, Ruler, Save, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useApi, useHost } from '../api/context'
 import type { AppRule, Categories, Category, CategoryLimitRow, RuleMatchType } from '../api/types'
@@ -69,7 +70,7 @@ function LimitRow({ row, usage, reload }: { row: CategoryLimitRow; usage: string
       <td>
         {row.editable && (
           <button type="button" className="btn btn-secondary" aria-label={`${name} ${t.save}`} onClick={() => void save()}>
-            💾 {t.save}
+            <Save aria-hidden="true" />{t.save}
           </button>
         )}
       </td>
@@ -148,12 +149,12 @@ function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () 
       <td>
         {matchLabel(rule.matchType)} {rule.isDefault && <small>{t.defaultRule}</small>}
       </td>
-      <td>
+      <td data-label={t.colPattern}>
         <code>{rule.pattern}</code>{' '}
-        {rule.defaultBrowser && <span className="badge badge-neutral">🌐 {t.defaultBrowserBadge}</span>}
-        {rule.deviceScope && <span className="badge badge-custom">🖥️ {t.deviceScopeBadge}</span>}
+        {rule.defaultBrowser && <span className="badge badge-neutral"><Globe aria-hidden="true" />{t.defaultBrowserBadge}</span>}
+        {rule.deviceScope && <span className="badge badge-custom"><Monitor aria-hidden="true" />{t.deviceScopeBadge}</span>}
       </td>
-      <td>
+      <td data-label={t.colBlocked}>
         {/* A Package Rule never has a block (store-package-rules, design D6): no switch. */}
         {rule.matchType === 'package' ? (
           <span className="muted" title={t.packageNoBlock}>
@@ -172,10 +173,10 @@ function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () 
           </label>
         )}
       </td>
-      <td>
+      <td data-label={t.colCategory}>
         <CategorySelect value={category} onChange={(c) => c && setCategory(c)} label={`${t.colCategory}: ${rule.pattern}`} />
       </td>
-      <td>
+      <td data-label={t.colAppLimitWeekday}>
         <input
           className="input input-sm"
           type="number"
@@ -187,7 +188,7 @@ function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () 
           onChange={(e) => setWeekday(e.target.value)}
         />
       </td>
-      <td>
+      <td data-label={t.colAppLimitWeekend}>
         <input
           className="input input-sm"
           type="number"
@@ -201,10 +202,10 @@ function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () 
       </td>
       <td className="row">
         <button type="button" className="btn btn-secondary" aria-label={t.saveRule(rule.pattern)} onClick={() => void save()}>
-          💾
+          <Save aria-hidden="true" />
         </button>
-        <button type="button" className="btn btn-secondary" aria-label={t.deleteRule(rule.pattern)} onClick={() => void remove()}>
-          🗑️
+        <button type="button" className="btn btn-danger-ghost" aria-label={t.deleteRule(rule.pattern)} onClick={() => void remove()}>
+          <Trash2 aria-hidden="true" />
         </button>
       </td>
     </tr>
@@ -276,7 +277,7 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
         </label>
       )}
       <button type="button" className="btn btn-primary" onClick={() => void add()}>
-        ➕ {t.addRule}
+        <Plus aria-hidden="true" />{t.addRule}
       </button>
     </div>
   )
@@ -287,7 +288,7 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
   const host = useHost()
   return (
     <section className="card section" aria-labelledby="categories-title">
-      <h2 id="categories-title">🗂️ {t.categoriesTitle}</h2>
+      <h2 id="categories-title"><FolderTree aria-hidden="true" />{t.categoriesTitle}</h2>
       <p className="hint">{t.categoriesHint}</p>
       {host === 'server' && <p className="hint hint-strong">{t.serverCategoriesHint}</p>}
       {loadError && <div className="banner banner-error">{t.categoriesLoadFailed(loadError)}</div>}
@@ -320,7 +321,7 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
         </div>
       )}
 
-      <h3>📏 {t.rulesTitle}</h3>
+      <h3><Ruler aria-hidden="true" />{t.rulesTitle}</h3>
       <p className="hint hint-strong">{t.rulesHint}</p>
       <p className="hint hint-strong">{t.appLimitHint}</p>
       <p className="hint hint-strong">{t.blockHint}</p>
@@ -330,7 +331,7 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
           <div className="empty">{t.rulesEmpty}</div>
         ) : (
           <div className="table-responsive">
-            <table>
+            <table className="table-stack">
               <thead>
                 <tr>
                   <th>{t.colType}</th>

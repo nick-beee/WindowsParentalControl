@@ -1,3 +1,4 @@
+import { CalendarDays, Camera, Lock, MessageSquare, Monitor } from 'lucide-react'
 import type { Session } from '../api/types'
 import { t } from '../i18n'
 
@@ -23,14 +24,14 @@ function Activity({ session }: { session: Session }) {
 export function SessionsCard({ sessions, actions }: { sessions: Session[] | null; actions: SessionActions }) {
   return (
     <section className="card" aria-labelledby="sessions-title">
-      <h2 id="sessions-title">🖥️ {t.sessionsTitle}</h2>
+      <h2 id="sessions-title"><Monitor aria-hidden="true" />{t.sessionsTitle}</h2>
       {sessions === null ? (
         <div className="muted">{t.loading}</div>
       ) : sessions.length === 0 ? (
         <div className="empty">{t.sessionsEmpty}</div>
       ) : (
         <div className="table-responsive">
-          <table>
+          <table className="table-stack">
             <thead>
               <tr>
                 <th>{t.colUser}</th>
@@ -50,30 +51,30 @@ export function SessionsCard({ sessions, actions }: { sessions: Session[] | null
                     <br />
                     <small>{t.sessionLabel(s.sessionId)}</small>
                   </td>
-                  <td>
+                  <td data-label={t.colActivity}>
                     <Activity session={s} />
                   </td>
-                  <td>
+                  <td data-label={t.colRemaining}>
                     {s.isRestricted ? <strong className="accent">{t.remaining(s.remainingMinutes, s.totalAllowed)}</strong> : <span className="muted">{t.dash}</span>}
                   </td>
-                  <td>{s.isRestricted ? (s.curfew === 'None' ? t.noCurfew : s.curfew) : <span className="muted">{t.dash}</span>}</td>
+                  <td data-label={t.colCurfew}>{s.isRestricted ? (s.curfew === 'None' ? t.noCurfew : s.curfew) : <span className="muted">{t.dash}</span>}</td>
                   <td className="actions-cell">
                     <div className="row">
                       <button type="button" className="btn btn-sm btn-primary" onClick={() => actions.prompt(s.username)}>
-                        💬 {t.actionPrompt}
+                        <MessageSquare aria-hidden="true" />{t.actionPrompt}
                       </button>
                       {s.isRestricted && (
                         <>
                           <button type="button" className="btn btn-sm btn-primary" onClick={() => actions.capture(s.username)}>
-                            📸 {t.actionScreen}
+                            <Camera aria-hidden="true" />{t.actionScreen}
                           </button>
                           <button type="button" className="btn btn-sm btn-secondary" onClick={() => actions.schedule(s.userId, s.username)}>
-                            📅 {t.actionSchedule}
+                            <CalendarDays aria-hidden="true" />{t.actionSchedule}
                           </button>
                         </>
                       )}
                       <button type="button" className="btn btn-sm btn-warning" onClick={() => actions.lock(s.sessionId, s.username)}>
-                        🔒 {t.actionLock}
+                        <Lock aria-hidden="true" />{t.actionLock}
                       </button>
                       {s.isRestricted && (
                         <>

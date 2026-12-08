@@ -1,3 +1,4 @@
+import { Pause, Play, Save } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from '../api/client'
 import { useApi, useHost } from '../api/context'
@@ -74,10 +75,10 @@ function BreakRow({ item, reload }: RowProps) {
       <td>
         <strong>{user}</strong>
       </td>
-      <td>
+      <td data-label={t.colBreakOn}>
         <input type="checkbox" aria-label={t.breakOnLabel(user)} checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
       </td>
-      <td>
+      <td data-label={t.colUseMinutes}>
         <input
           className="input input-sm"
           type="number"
@@ -88,7 +89,7 @@ function BreakRow({ item, reload }: RowProps) {
           onChange={(e) => setUseText(e.target.value)}
         />
       </td>
-      <td>
+      <td data-label={t.colBreakMinutes}>
         <input
           className="input input-sm"
           type="number"
@@ -99,9 +100,9 @@ function BreakRow({ item, reload }: RowProps) {
           onChange={(e) => setBreakText(e.target.value)}
         />
       </td>
-      <td>
+      <td data-label={t.colBreakState}>
         {endsAt !== null ? (
-          <span className="badge badge-pending">⏸️ {t.breakRunning(clockTime(endsAt))}</span>
+          <span className="badge badge-pending"><Pause aria-hidden="true" />{t.breakRunning(clockTime(endsAt))}</span>
         ) : item.enabled && host === 'server' ? (
           // The server has no live Continuous Use of the PC.
           <span className="badge badge-approved">{t.breakOnBadge}</span>
@@ -114,11 +115,11 @@ function BreakRow({ item, reload }: RowProps) {
       </td>
       <td className="actions-cell">
         <button type="button" className="btn btn-sm btn-primary" aria-label={t.breakSave(user)} disabled={busy} onClick={() => void save()}>
-          💾 {t.save}
+          <Save aria-hidden="true" />{t.save}
         </button>
         {running && (
           <button type="button" className="btn btn-sm btn-warning" aria-label={t.breakEndLabel(user)} disabled={busy} onClick={() => void endBreak()}>
-            ▶️ {t.breakEnd}
+            <Play aria-hidden="true" />{t.breakEnd}
           </button>
         )}
       </td>
@@ -150,7 +151,7 @@ export function BreaksCard({ tick }: { tick: number }) {
 
   return (
     <section className="card section" aria-labelledby="breaks-title">
-      <h2 id="breaks-title">⏸️ {t.breaksTitle}</h2>
+      <h2 id="breaks-title"><Pause aria-hidden="true" />{t.breaksTitle}</h2>
       <p className="hint">{t.breaksHint(...RANGES)}</p>
       {loadError && <div className="banner banner-error">{`${t.breaksLoadFailed} ${loadError}`}</div>}
       {items === null ? (
@@ -159,7 +160,7 @@ export function BreaksCard({ tick }: { tick: number }) {
         <div className="empty">{t.breaksEmpty}</div>
       ) : (
         <div className="table-responsive">
-          <table>
+          <table className="table-stack">
             <thead>
               <tr>
                 <th>{t.colUser}</th>
