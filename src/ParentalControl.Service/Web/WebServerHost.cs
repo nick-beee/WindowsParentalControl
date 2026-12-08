@@ -911,7 +911,7 @@ public sealed class WebServerHost : BackgroundService
             if (user != null)
             {
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin granted +{minutes}m bonus");
-                var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
+                var active = SessionManager.GetSessionsForInfo(user.Sid).FirstOrDefault();
                 if (active.Sid != null)
                 {
                     var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
@@ -1052,7 +1052,7 @@ public sealed class WebServerHost : BackgroundService
                         ? $"Web Admin approved Request #{requestId} (+{minutes}m, today until {TodayEnd.Text(until)})"
                         : $"Web Admin approved Request #{requestId} (+{minutes}m)");
                     var laterEnd = TodayNotices.Take(req.UserId, endBefore);
-                    var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
+                    var active = SessionManager.GetSessionsForInfo(user.Sid).FirstOrDefault();
                     if (active.Sid != null)
                     {
                         if (laterEnd is not null)

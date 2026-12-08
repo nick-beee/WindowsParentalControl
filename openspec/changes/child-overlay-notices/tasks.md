@@ -14,6 +14,8 @@
 - [x] 2.2 Pass `final: true` in `NotificationManager.SendWarning` and `SendCurfewWarning` (1 minute or less, hold 60 s), `BreakEnforcer.SendWarning` (1 minute or less, hold 60 s) and `ParentActions.LockWithCountdown` (hold = the countdown; a countdown under 15 s stays a message box) (design D4, D9). Verify: the build passes.
 - [x] 2.3 In `AgentChannelHost` and `AgentRequests`, call `Polled` and `Confirm` for each status poll, put the open notices in both return paths of the status answer, and call `SessionEnded` at the end of a session (design D1, D3). Verify: the build passes; a source test checks that both `new AgentStatus(` calls of `AgentRequests.Status` set `notices`.
 
+- [x] 2.4 Add `SessionManager.GetSessionsForInfo` (the sessions of the user, the disconnected sessions after the connected ones) and use it for the information messages to the child: the grant and the request answers of the web admin, the bonus and schedule answers of `TelegramBotService`, the information messages of `ServerTelegramSync`, and `TodayNotices.ShowInSessions` (design D10). The lock of the service disconnects the session, so before this task a request answer during that lock went nowhere (VM 103, step 7 of 4.3). Verify: the build passes; step 7 of 4.3 on VM 103.
+
 ## 3. Session Agent
 
 - [x] 3.1 Add `NoticeOverlayWindow.xaml(.cs)` with the styles, the position, the topmost refresh and the sounds of design D6 and the exclusive fullscreen check of D7 (`SHQueryUserNotificationState`). Verify: `dotnet build -p:EnableWindowsTargeting=true` passes; a source test checks that the overlay never calls `Activate(` or `Focus(` and sets `WS_EX_NOACTIVATE` and `WS_EX_TRANSPARENT`.
