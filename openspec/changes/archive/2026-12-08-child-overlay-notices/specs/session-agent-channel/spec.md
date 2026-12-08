@@ -14,7 +14,7 @@ The status answer on an Agent Channel SHALL contain only the prompts, the captur
 - **THEN** the status answer on the Agent Channel of the child does not contain it
 
 ### Requirement: No limit depends on data of the Session Agent
-The child controls its Session Agent, so the service SHALL NOT use data from the agent for Category Usage, the set of Foreground Window exes, App Usage, the Allowance Time, a Category Limit, a suspension, or a resume because time is available. Agent data SHALL only show texts, mute and minimize windows, answer prompts, add screen captures, ask for a Session End Hold under its rate limit, get a Request Token that proves only the user of a Grace Request, and confirm the Child Notices of its own session.
+The child controls its Session Agent, so the service SHALL NOT use data from the agent for Category Usage, the set of Foreground Window exes, App Usage, the Allowance Time, a Category Limit, a suspension, or a resume because time is available. Agent data SHALL only show texts, mute and minimize windows, answer prompts, add screen captures, ask for a Session End Hold under its rate limit, get a Request Token that proves only the user of a Grace Request, and confirm its Child Notices.
 
 #### Scenario: Agent with injected code
 - **WHEN** the child injects code into its Session Agent that reports a Study exe while a game is in front
