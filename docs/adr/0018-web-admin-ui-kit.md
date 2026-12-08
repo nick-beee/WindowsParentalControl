@@ -5,6 +5,8 @@ Accepted (2026-12-08). The parent asked for a better look of the server web admi
 
 Revised (2026-12-08). The parent reviewed the first version (one long page, the sidebar only scrolled) and rejected it: "it's single long page; it's wrong". Decision 5 now gives each item of the sidebar its own page on a hash route. The earlier text of decision 5 is in the rejected alternatives.
 
+Revised again (2026-12-08). The parent asked to remove the many save buttons ("can you get rid of 100500 save buttons?"). Decision 8 gives each page one draft and one save bar.
+
 ## Context
 The web admin (ADR 0009) is one React app for two hosts: the local PC and the Policy Server. Before this ADR it had one hand-written CSS file with a dark theme only, emoji as icons, and all cards one below the other without navigation. On a phone, the wide tables scrolled to the side, and the parent uses an iPhone.
 
@@ -26,7 +28,19 @@ Both hosts send a strict CSP (`AdminPageContract.ContentSecurityPolicy`): `style
 6. **The theme follows the system.** Without a choice, a CSS media query selects the theme. A choice of the parent goes to `localStorage` of the browser and sets `data-theme` on `<html>`. `main.tsx` sets it before the first render, because the CSP forbids an inline script in `index.html`.
 7. **Tables become blocks on a phone.** A table with the class `table-stack` shows each row as a block below 640 px. Each cell shows its column name from `data-label` (CSS `content: attr(data-label)`).
 
+8. **One draft and one save bar for each page.** A page with fields (Zeiten & Pausen, Kategorien & Apps, Einstellungen) has one `SaveScope` (`src/save/`). No row and no card has its own save button.
+   - The fields write to the draft of the page. The draft holds only the fields that differ from the data of the host (`save/draft.ts`), so the reload of a page every 10 seconds does not overwrite an edit.
+   - While the draft differs from the data of the host, a bar stays at the bottom of the window: the number and the names of the changed parts, "Verwerfen" and "Speichern". Ctrl+S or Cmd+S also saves. A changed row and a changed field have a mark.
+   - "Speichern" runs the save plan (`save/plan.ts`): one request for each changed part, on the existing routes, one after the other. A part is one Break Rule, one Category Break Rule, one Category Limit, one App Rule, or the settings. If one part is invalid, the page sends nothing. If the host refuses a part, the other parts still save; the refused part stays in the draft, and the bar names it with the text of the host.
+   - The block switch of an App Rule is a field of the draft now. Before, it saved at once. No setting that changes the enforcement saves without "Speichern".
+   - An action stays a button that acts at once: lock, bonus minutes, end a Break, approve or decline a Grace Request, delete a rule, add a rule, add or remove a PC, the Telegram token and the Telegram binding, the category of an app in "Nutzung". An action is a command with its own result, not an edit of a form. A dialog (the schedule, the lock, the message) keeps its one primary button.
+   - The page asks before the parent loses a draft (`save/guard.ts`): a change of the route (also the back button), another PC in the device picker, the logout, and a close or a reload of the tab (`beforeunload`).
+   - The API does not change.
+
 ### Rejected alternatives
+- **Save each field at once (autosave)**: a wrong number in a limit would apply to the child before the parent sees it, and the parent could not check several changes together.
+- **One save button for each card**: fewer buttons than one for each row, but "Zeiten & Pausen" would still have three, and the parent must still know which button belongs to which edit.
+- **One new route that saves a page in one request**: it would make the save atomic, but both hosts would need the route and its tests. The parts are independent, so a report for each part is enough.
 - **A finished admin template** (for example a Bootstrap or Tailwind dashboard template): it brings its own JavaScript, often a CDN, and markup that does not fit the existing cards.
 - **A CSS-in-JS library** (styled-components, Emotion): it adds `<style>` elements at run time. The CSP blocks them, and a nonce would need a change of both hosts.
 - **Radix primitives with a nonce**: both hosts would need a nonce for each response. That changes the CSP and the hosts for a small gain.
@@ -39,4 +53,5 @@ Both hosts send a strict CSP (`AdminPageContract.ContentSecurityPolicy`): `style
 - The admin bundle grows: the CSS from 11 kB to about 49 kB (gzip 3 kB to 8 kB), and the JavaScript of the admin from 119 kB to about 142 kB (gzip 30 kB to 37 kB). The shared React file does not change.
 - A new card uses the existing classes and a lucide icon in its `h2`. A new wide table gets `table-stack` and `data-label` on its cells.
 - A new page gets a route in `PC_ROUTES` or `SERVER_ROUTES`, a link in the `nav` list of `AdminApp` or `ServerApp`, and a case in the switch of the app. Its data goes in the page, not in the app, so the page alone polls.
+- A new field of a page writes to the draft (`useDraft`), and its card gives the save bar a part (`useSaveSection`). A new action stays a button.
 - A card loads again when the parent opens its page again. A Grace Request or a lock shows in the overview within 10 seconds, as before; the other pages show the state at their opening.
