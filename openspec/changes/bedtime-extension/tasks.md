@@ -40,11 +40,11 @@
 
 ## 6. Checks on the test VM 102 (snapshot `test-base-net10`)
 
-- [ ] 6.1 `scripts/vm-test.sh` prints `ALL ASSERTIONS PASSED`. Expected: green.
-- [ ] 6.2 Install the build as a service, `Kid` signed in on the Proxmox console. Set today's end to a time a few minutes ahead, then post bedtime +30 in the local web admin. Expected: the end moves by 30 minutes, the message "Heute darfst du länger: bis HH:MM Uhr." shows in the session of `Kid`, and the session does not lock at the old end.
-- [ ] 6.3 Break Rule 10/5 for `Kid`, wait for a running Break, post "Pausen heute aus". Expected: the Break ends at once, the breaks-off message shows after the unlock or in the session, no program closes, no next Break comes after 10 minutes of use.
-- [ ] 6.4 Category Break Rule of a test game category, wait for a running Category Break with a suspended test program, post "Pausen heute aus". Expected: the program resumes (it runs again, it was not closed).
-- [ ] 6.5 Restart the service with Breaks Off Today. Expected: no Break after the restart; `GET /api/admin/breaks` shows `offToday` true.
-- [ ] 6.6 Day change: set the admin-only `ControlTimeZone` value to a zone in which the day changes in a few minutes, restart the service, wait for the day change. Expected: `offToday` false and the Break Rule applies again from 0. Set the value back.
-- [ ] 6.7 Approval with a later end in the local web admin: a Grace Request of `Kid` for 30 minutes near the end. Expected: the extra button with the Fitting End, one tap gives +30 and the new end, one message to the child.
-- [ ] 6.8 Write the run record `docs/test-runs/2026-12-0X-bedtime-extension-vm102.md`.
+- [x] 6.1 `scripts/vm-test.sh` prints `ALL ASSERTIONS PASSED`. Expected: green.
+- [x] 6.2 Install the build as a service, `Kid` signed in on the Proxmox console. Set today's end to a time a few minutes ahead, then post bedtime +30 in the local web admin. Expected: the end moves by 30 minutes, the message "Heute darfst du länger: bis HH:MM Uhr." shows in the session of `Kid`, and the session does not lock at the old end.
+- [x] 6.3 Break Rule 10/5 for `Kid`, wait for a running Break, post "Pausen heute aus". Expected: the Break ends at once, the breaks-off message shows after the unlock or in the session, no program closes, no next Break comes after 10 minutes of use.
+- [x] 6.4 Category Break Rule of a test game category, wait for a running Category Break with a suspended test program, post "Pausen heute aus". Expected: the program resumes (it runs again, it was not closed).
+- [x] 6.5 Restart the service with Breaks Off Today. Expected: no Break after the restart; `GET /api/admin/breaks` shows `offToday` true.
+- [x] 6.6 Day change: set the admin-only `ControlTimeZone` value to a zone in which the day changes in a few minutes, restart the service, wait for the day change. Expected: `offToday` false and the Break Rule applies again from 0. Set the value back.
+- [x] 6.7 Approval with a later end in the local web admin: a Grace Request of `Kid` for 30 minutes near the end. Expected: the extra button with the Fitting End, one tap gives +30 and the new end, one message to the child.
+- [x] 6.8 Write the run record `docs/test-runs/2026-12-0X-bedtime-extension-vm102.md`.

@@ -28,7 +28,8 @@ This text is the draft for two releases that ship together: the next server imag
 ### Known limits
 
 - No earlier end and no undo in one tap. The parent can delete or edit the exception of today on the page "Zeiten".
-- No Schedule Window over midnight: the latest end is 23:59.
+- No Schedule Window over midnight: the latest end is 23:59. The last minute (23:59) is outside the window, so "Kein Ende heute" locks the session at 23:59.
+- If "Pausen heute aus" ends a running Break, the session stays locked. The message for the child comes in the first minute after the unlock (Windows shows no message in a locked session).
 - The Fitting End on the server uses the last usage that the PC sent (every few minutes), so it can be a few minutes off. The parent sees the time on the button.
 - The web admin of the server has no request list; in Server Mode the parent answers Grace Requests in Telegram.
 - `todayPlan` of the break routes is the plan of the whole day (daily minutes plus today's Bonus Minutes). The used minutes are not subtracted. The case of 2026-12-08 (180 = 120 + 60 Bonus Minutes) is correct.
