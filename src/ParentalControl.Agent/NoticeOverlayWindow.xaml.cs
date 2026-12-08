@@ -62,6 +62,8 @@ public partial class NoticeOverlayWindow : Window
         };
         Card.BorderBrush = new SolidColorBrush(accent);
         TitleText.Foreground = new SolidColorBrush(accent);
+        // WPF draws an emoji as a plain glyph in the Foreground colour; without a colour it is black on the dark card.
+        IconText.Foreground = new SolidColorBrush(accent);
         TitleText.Text = notice.Title;
         TitleText.Visibility = string.IsNullOrWhiteSpace(notice.Title) ? Visibility.Collapsed : Visibility.Visible;
         BodyText.Text = notice.Text;
