@@ -94,8 +94,10 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
   const closeSettings = useCallback(() => setSettings(false), [])
 
   // The parts of the selected PC exist only with a PC.
+  // Without a PC (none paired yet) the page starts with the device list.
+  const showOverview = selected !== null || (devices?.length ?? 0) > 0
   const nav: NavItem[] = [
-    { id: 'uebersicht', label: t.navOverview, icon: LayoutDashboard },
+    ...(showOverview ? [{ id: 'uebersicht', label: t.navOverview, icon: LayoutDashboard }] : []),
     ...(selected
       ? [
           { id: 'zeiten', label: t.navTimes, icon: Clock },
@@ -154,9 +156,11 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
           {settings && <SettingsDialog onClose={closeSettings} />}
         </ApiProvider>
       ) : (
-        <PageSection id="uebersicht">
-          {devices !== null && devices.length > 0 && <div className="card empty">{t.noDeviceSelected}</div>}
-        </PageSection>
+        showOverview && (
+          <PageSection id="uebersicht">
+            <div className="card empty">{t.noDeviceSelected}</div>
+          </PageSection>
+        )
       )}
 
       <PageSection id="pcs">

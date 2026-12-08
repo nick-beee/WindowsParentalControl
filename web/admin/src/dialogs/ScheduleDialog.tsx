@@ -196,7 +196,7 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
           </div>
 
           <div className="table-responsive">
-            <table>
+            <table className="table-stack">
               <thead>
                 <tr>
                   <th>{t.colDay}</th>
@@ -213,10 +213,10 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
                       <td>
                         <strong>{name}</strong>
                       </td>
-                      <td>
+                      <td data-label={t.colCustomDay}>
                         <input type="checkbox" aria-label={t.customDayLabel(name)} checked={d.isCustom} onChange={(e) => toggleCustom(i, e.target.checked)} />
                       </td>
-                      <td>
+                      <td data-label={t.colMinutes}>
                         <input
                           className="input input-sm"
                           type="number"
@@ -228,7 +228,7 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
                           onChange={(e) => setDay(i, { dailyMinutes: parseInt(e.target.value, 10) || 120 })}
                         />
                       </td>
-                      <td>
+                      <td data-label={t.colWindow}>
                         <div className={`row${d.isCustom ? '' : ' dimmed'}`}>
                           <input className="input input-sm" type="time" aria-label={t.dayStartLabel(name)} disabled={!d.isCustom} value={d.scheduleStart} onChange={(e) => setDay(i, { scheduleStart: e.target.value })} />
                           <span className="muted">–</span>

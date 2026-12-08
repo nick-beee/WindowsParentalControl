@@ -521,6 +521,19 @@
     .table-stack td.actions-cell > .btn + .btn {
       @apply ml-0;
     }
+    /* A cell with a group of fields (a time window): the label above, the fields in one line. */
+    .table-responsive .table-stack td[data-label]:has(> .row) {
+      @apply flex-col items-start gap-1.5;
+    }
+    .table-stack td[data-label] > .row {
+      @apply flex-nowrap;
+    }
+    .table-stack td[data-label] .badge {
+      @apply whitespace-normal;
+    }
+    .table-stack td[data-label] .stack-tight {
+      @apply items-end text-right;
+    }
   }
 
   /* ── Forms ── */
@@ -534,6 +547,9 @@
   }
   .input-sm {
     @apply w-[92px] text-[0.85rem];
+  }
+  input[type='time'].input-sm {
+    @apply w-[7.5rem];
   }
   .input-wide {
     @apply w-[260px] max-w-full;
@@ -552,7 +568,10 @@
     @apply mb-4 rounded-xl border border-line bg-surface-2/60 p-3.5;
   }
   .panel-title {
-    @apply mb-2 text-sm font-semibold text-ink;
+    @apply mb-2 flex items-center gap-2 text-sm font-semibold text-ink;
+  }
+  .panel-title svg {
+    @apply size-4 shrink-0 text-brand-text;
   }
   .filters {
     @apply mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4;

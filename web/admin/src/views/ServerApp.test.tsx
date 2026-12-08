@@ -517,3 +517,32 @@ describe('ServerApp (Policy Server host)', () => {
     expect(await screen.findByRole('region', { name: named(t.devicesTitle) })).toBeInTheDocument()
   })
 })
+
+describe('ServerApp frame (ADR 0018)', () => {
+  beforeEach(() => setUnauthorizedHandler(vi.fn()))
+
+  it('links the parts of the selected PC from the sidebar and opens its settings there', async () => {
+    mockFetch(routes())
+    render(<ServerApp version="" />)
+    await screen.findByText(t.deviceSectionTitle('Kinder-PC'))
+    const nav = screen.getByRole('navigation', { name: t.navLabel })
+    expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      '#uebersicht',
+      '#zeiten',
+      '#apps',
+      '#nutzung',
+      '#pcs',
+      '#telegram',
+    ])
+    expect(within(nav).getByRole('button', { name: t.settings })).toBeInTheDocument()
+  })
+
+  it('starts with the device list when no PC is paired', async () => {
+    mockFetch(routes({ 'GET /api/admin/devices': { devices: [] } }))
+    render(<ServerApp version="" />)
+    expect(await screen.findByText(t.devicesEmpty)).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: t.navLabel })
+    expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#pcs', '#telegram'])
+    expect(within(nav).queryByRole('button', { name: t.settings })).toBeNull()
+  })
+})
