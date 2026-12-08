@@ -30,13 +30,14 @@
 
 - [x] 6.1 On the Mac: `dotnet build -p:EnableWindowsTargeting=true`, `dotnet test tests/ParentalControl.Domain.Tests`, `dotnet test tests/ParentalControl.Server.Tests` and `openspec validate --all --strict` pass.
   - Done 2026-12-08: Domain 2421 of 2421, Server 246 of 246, web admin 211 of 211 (lint and typecheck pass), all specs valid.
-- [ ] 6.2 Run `scripts/vm-test.sh` on VM 102. Expect: `ALL ASSERTIONS PASSED`.
-- [ ] 6.3 On VM 102 (VM 103 stopped, snapshot `test-base-net10` restored before the install, `Kid` restricted and signed in on the Proxmox console, not RDP), with the build of this branch: set the daily allowance of `Kid` for today to 30 minutes with the Schedule Window 00:00 to 23:59 (no cap), with no use of `Kid` today before the test, and the Break Rule to 20/5 (the minimum M is 5, so 20/2 of the request is not possible). Expect:
+- [x] 6.2 Run `scripts/vm-test.sh` on VM 102. Expect: `ALL ASSERTIONS PASSED`.
+- [x] 6.3 On VM 102 (VM 103 stopped, snapshot `test-base-net10` restored before the install, `Kid` restricted and signed in on the Proxmox console, not RDP), with the build of this branch: set the daily allowance of `Kid` for today to 30 minutes with the Schedule Window 00:00 to 23:59 (no cap), with no use of `Kid` today before the test, and the Break Rule to 20/5 (the minimum M is 5, so 20/2 of the request is not possible). Expect:
   1. `GET /api/admin/breaks` gives `todayPlan` `{ "blocks": 2, "blockMinutes": 15, "breaks": 1, "playMinutes": 30 }`.
   2. After 10 minutes of use, the 5-minute break warning; after 15 minutes, the Break message "für 5 Minuten gesperrt" and the Enforced Workstation Lock (screenshot of the console).
   3. After the Break, unlock: the second block runs 15 minutes without a break warning and without a Break; then the Allowance Time ends and locks the session.
   4. No program of `Kid` closed by the service (service log); a program that ran before the Break still runs with the same process ID after it.
   Record the run in `docs/test-runs/`. Roll back VM 102 to `test-base-net10` and stop it.
+  - Done 2026-12-08: passed, see `docs/test-runs/2026-12-08-even-break-pacing-vm102.md`. The Allowance warning of 15 minutes came in the same tick as the Break and covered the Break message.
 
 ## Workflow follow-up
 
