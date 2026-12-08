@@ -6,6 +6,7 @@ using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
 using ParentalControl.Domain.Breaks;
 using ParentalControl.Domain.Messages;
+using ParentalControl.Domain.ParentMenu;
 using ParentalControl.Domain.PolicySync;
 using ParentalControl.Domain.Schedule;
 
@@ -14,7 +15,7 @@ namespace ParentalControl.Core.Services;
 /// <summary>A running Category Break for Telegram <c>/break</c> (category-breaks, design D8).</summary>
 public sealed record RunningCategoryBreak(int UserId, string Username, Domain.Categories.AppCategory Category, DateTime StartUtc, DateTime EndsUtc);
 
-public sealed class TelegramBotService
+public sealed partial class TelegramBotService
 {
     // server-telegram, design D1: each Bot API call of the PC goes through the gate, which sends nothing in Server Mode.
     private static readonly HttpClient HttpClient = new(new ParentalControl.Core.ServerSync.TelegramServerModeGate(new HttpClientHandler()))
@@ -209,6 +210,9 @@ public sealed class TelegramBotService
                 continue;
             }
 
+            // telegram-menu (design D2): the command list of the configured chat, after the Server Mode check.
+            await EnsureCommandsAsync(token, configuredChatId);
+
             try
             {
                 var url = $"https://api.telegram.org/bot{token}/getUpdates?offset={_lastUpdateId + 1}&timeout=10";
@@ -272,6 +276,13 @@ public sealed class TelegramBotService
         {
             _logger.Warning("Unauthorized Telegram callback attempt from chat {ChatId}", chatId);
             await AnswerCallbackQueryAsync(botToken, callbackId, "Nicht erlaubt.");
+            return;
+        }
+
+        // telegram-menu (design D6): a tap of the Parent Menu, after the chat check.
+        if (data.StartsWith(MenuCallback.Prefix + ":", StringComparison.Ordinal))
+        {
+            await HandleMenuCallbackAsync(botToken, configuredChatId, callbackId, messageId, data);
             return;
         }
 
@@ -943,6 +954,9 @@ public sealed class TelegramBotService
                 _pendingCustomDeclines.TryRemove(configuredChatId, out _);
             }
         }
+        if (await TryMenuCommandAsync(botToken, chatId, text))
+            return;
+
         if (text.StartsWith("/capture", StringComparison.OrdinalIgnoreCase))
         {
             var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -1031,7 +1045,7 @@ public sealed class TelegramBotService
             var messageBody = cmdParts[2];
             await DispatchAskPromptAsync(chatId, targetUser, messageBody);
         }
-        else if (text.StartsWith("/help", StringComparison.OrdinalIgnoreCase) || text.StartsWith("/start", StringComparison.OrdinalIgnoreCase))
+        else if (text.StartsWith("/help", StringComparison.OrdinalIgnoreCase))
         {
             await SendTextMessageAsync(chatId, ParentTelegramTexts.Help());
         }
