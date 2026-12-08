@@ -140,6 +140,34 @@ public class AgentChannelCodecTests
     }
 
     [Fact]
+    public void Status_poll_carries_the_notice_ack()
+    {
+        // child-overlay-notices, design D3.
+        var codec = new AgentChannelCodec();
+        var messages = Decode(codec,
+            Json("""{"type":"status","id":1,"noticeAck":8}"""),
+            Json("""{"type":"status","id":2,"noticeAck":0}"""),
+            Json("""{"type":"status","id":3}"""));
+        Assert.Equal([new AgentStatusRequest(1, 8), new AgentStatusRequest(2, 0), new AgentStatusRequest(3)], messages);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"status","id":1,"noticeAck":-1}""")]
+    [InlineData("""{"type":"status","id":1,"noticeAck":"8"}""")]
+    [InlineData("""{"type":"status","id":1,"noticeAck":8.5}""")]
+    [InlineData("""{"type":"status","id":1,"noticeAck":null}""")]
+    [InlineData("""{"type":"status","id":1,"noticeAck":[8]}""")]
+    [InlineData("""{"type":"status","id":1,"noticeAck":99999999999999999999}""")]
+    public void A_bad_notice_ack_confirms_nothing_and_is_no_error(string json)
+    {
+        var codec = new AgentChannelCodec();
+        var messages = new List<AgentMessage>();
+        Assert.True(codec.Feed(Json(json), messages));
+        Assert.Equal([new AgentStatusRequest(1)], messages);
+        Assert.Null(codec.Error);
+    }
+
+    [Fact]
     public void Request_token_request_decodes_without_user_or_session()
     {
         // request-identity-from-launch, design D4: the token is for the launch record of the channel.

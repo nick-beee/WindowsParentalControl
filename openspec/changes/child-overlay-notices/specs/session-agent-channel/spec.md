@@ -23,7 +23,7 @@ The child controls its Session Agent, so the service SHALL NOT use data from the
 ## ADDED Requirements
 
 ### Requirement: The status answer carries the open Child Notices
-The status answer on an Agent Channel SHALL carry at most 3 open Child Notices of the session of that channel, the oldest first, for a Restricted User and for each other user. Each notice SHALL have its number, its kind, its title, its text, its hold time and its creation time. The service SHALL cut the title to 120 and the text to 1000 characters, so that the largest status answer fits in one frame.
+The status answer on an Agent Channel SHALL carry at most 3 open Child Notices of the session of that channel, the oldest first, for a Restricted User and for each other user. Each notice SHALL have its number, its kind, its title, its text, its hold time and its creation time. A notice SHALL have a title of at most 100 and a text of at most 300 characters, so that the largest status answer fits in one frame.
 
 #### Scenario: Notice for an administrator session
 - **WHEN** the parent signs in to an Administrator account and the service makes a Child Notice for that session

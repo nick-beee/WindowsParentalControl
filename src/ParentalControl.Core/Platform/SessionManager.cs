@@ -153,6 +153,19 @@ public static class SessionManager
         return sessions;
     }
 
+    /// <summary>
+    /// The sessions of a user for an information message to the child (change <c>child-overlay-notices</c>, design D10):
+    /// the connected sessions first, then the disconnected ones. The lock of the service (<see cref="LockSession"/>)
+    /// disconnects the session, so a request answer during that lock goes to the disconnected session. Its Session Agent
+    /// takes the Child Notice and shows it after the unlock. A warning does not use this list.
+    /// </summary>
+    public static List<(int SessionId, string Username, string? Sid)> GetSessionsForInfo(string? sid) =>
+        GetLoggedOnSessions()
+            .Where(s => sid != null && string.Equals(s.Sid, sid, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(s => s.IsDisconnected)
+            .Select(s => (s.SessionId, s.Username, s.Sid))
+            .ToList();
+
     public static List<(int SessionId, string Username, string? Sid)> GetActiveSessions()
     {
         return GetLoggedOnSessions()

@@ -23,7 +23,11 @@ public sealed class SessionChildNotifier : IChildNotifier
     public int Show(string userSid, string title, string body, bool isWarning)
     {
         var count = 0;
-        foreach (var session in SessionManager.GetActiveSessions().Where(s => string.Equals(s.Sid, userSid, StringComparison.OrdinalIgnoreCase)))
+        // An information message also goes to a disconnected session (child-overlay-notices, design D10); a warning does not.
+        var sessions = isWarning
+            ? SessionManager.GetActiveSessions().Where(s => string.Equals(s.Sid, userSid, StringComparison.OrdinalIgnoreCase))
+            : SessionManager.GetSessionsForInfo(userSid);
+        foreach (var session in sessions)
         {
             NotificationManager.SendMessage(session.SessionId, title, body, isWarning, timeoutSeconds: isWarning ? 15 : 20);
             count++;

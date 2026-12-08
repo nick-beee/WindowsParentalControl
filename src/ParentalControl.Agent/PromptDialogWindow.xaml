@@ -8,6 +8,7 @@
         Background="Transparent"
         ResizeMode="NoResize"
         Topmost="True"
+        ShowActivated="False"
         Width="460"
         SizeToContent="Height"
         Loaded="Window_Loaded">

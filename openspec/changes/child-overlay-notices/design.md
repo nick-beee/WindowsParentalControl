@@ -63,7 +63,8 @@ Why 20 seconds: the agent confirms a notice in its next poll after it took it, s
 
 - Status poll: `{ "type": "status", "id": n, "noticeAck": m }`. The codec reads `noticeAck` with `TryGetInt64`. A missing, negative or non-number value gives no confirmation and is not an error, so the channel stays open (an earlier agent sends no field).
 - Status answer: the new field `notices` of `AgentStatus`, a list of `{ id, kind, title, text, holdSeconds, createdUtc }`. `kind` is `"info"`, `"warning"` or `"final"`. Both return paths of `AgentRequests.Status` set it.
-- Caps (`AgentStatusLimits`): at most 3 notices, the title at most 120 characters and the text at most 1000 characters. `System.Text.Json` writes each non-ASCII character as `\uXXXX` (6 bytes), so 3 notices take at most about 20 KB. The test `Largest_status_answer_fits_in_one_frame` gets 3 notices of the largest size; it proves that the frame stays at or below 64 KB.
+- Caps (`AgentStatusLimits`, `ChildNoticeOutbox`): at most 3 notices, the title at most 100 characters and the text at most 300 characters. `System.Text.Json` writes each non-ASCII character as `\uXXXX` (6 bytes). The largest status answer without notices has 57 419 bytes (measured in the apply with the test below), so 3 notices may add at most about 8 KB. 3 notices of 100 + 300 characters add about 7.6 KB. The test `Largest_status_answer_fits_in_one_frame` gets 3 notices of the largest size; it proves that the frame stays at or below 64 KB.
+- A message with a longer title or text stays a message box (`ChildNoticeOutbox.Fits`), so that no text is lost. The longest default text for the child has about 190 characters; only a long text of the parent (for example the message of a remote lock) can be longer. Rejected: a cut of the text, because the child would miss the end of a parent message.
 
 ### D4. The kinds and the display times (`NoticeTiming`, Domain)
 
@@ -77,16 +78,17 @@ These call sites pass `final: true`:
 
 - `NotificationManager.SendWarning` and `SendCurfewWarning` with 1 minute or less, hold time 60 seconds.
 - `BreakEnforcer.SendWarning` with 1 minute or less, hold time 60 seconds.
-- `ParentActions.LockWithCountdown`, hold time = the countdown (5 to 60 seconds).
+- `ParentActions.LockWithCountdown` with a countdown of 15 seconds or more, hold time = the countdown. A shorter countdown stays a message box (`NotificationManager.SendBox`): the poll can take 5 seconds, and the lock would clear the notice before the child sees it (D9).
 
 The hold time of a final warning comes from `timeoutSeconds`. The warnings of a Category Break and of a Category Limit stay `warning` (15 seconds): their sender (`CategoryBreakEnforcer.IMessageSender`, `CategoryEnforcer.SendToUser`) has no field for it, and a change there gives a larger diff for the rebase.
 
 ### D5. The display queue of the agent (`NoticeDisplayQueue`, Domain)
 
-A class without WinAPI and without a clock of its own: each call gets the time.
+A class without WinAPI and without a clock of its own: each call gets the time. `ChildNoticeRouter` (Domain) holds the outbox under one lock, with the message box sender and the clocks as parameters, so that the route and the fallback have xUnit tests on the Mac; `ChildNotices` (Core) only connects it to `WTSSendMessageW` and the timer.
 
-- `Add(notice, nowUtc)`: ignores a number that it already took, and a notice older than 60 seconds. A notice with the same title as a waiting notice replaces it at its place. With more than 3 waiting notices, it drops the oldest waiting `info` notice, else the oldest waiting notice.
+- `Add(notice, nowUtc)`: ignores a number that it already took, and a notice older than 60 seconds. A notice with the same title and the same text as a waiting notice replaces it at its place. Only an exact copy: many messages have the same title ("Parental Control", the title of the Category Limit messages), so a rule on the title alone would drop different messages. With more than 3 waiting notices, it drops the oldest waiting `info` notice, else the oldest waiting notice.
 - `Tick(nowUtc)` returns the notice to show, or none. The shown notice ends at the end of its display time. If a notice waits, the shown notice ends after 5 seconds of display. The next waiting notice that is not older than 60 seconds then shows.
+- `Pause()` (a lock) hides the shown notice, drops each `warning` and `final` notice, keeps each `info` notice, and shows nothing. A `warning` or `final` notice that comes during the pause is taken but dropped. `Resume(nowUtc)` (the unlock) shows the kept notices again; their age of 60 seconds starts at the unlock.
 - `Clear()` drops the shown and the waiting notices.
 - `LastTaken` is the highest number that it took. The agent sends it as `noticeAck` in its next poll.
 
@@ -121,9 +123,15 @@ Rejected: an overlay inside the game (Steam or Discord kind). It needs code inje
 
 The lock follows within 5 seconds. The Resume Lock retry (issue #115) needs the result and the time of `WTSSendMessageW` to know if the message showed. A notice in the overlay gives no such result, and the poll of 5 seconds can delay it until the lock. A later change can move them, if the parent asks for it.
 
-### D10. The lock clears the overlay
+### D10. The lock pauses the overlay
 
-The agent clears the display queue and hides the overlay at `SystemEvents.SessionSwitch` with `SessionSwitchReason.SessionLock`, and when a status answer says `isLocked: true`. The outbox of the service does not change: the agent already confirmed the dropped notices, so they never come back as a message box. This fixes issue #152 for the messages without a wait: the start message of a Category Break no longer shows after the unlock.
+The agent pauses the display queue and hides the overlay at `SystemEvents.SessionSwitch` with `SessionSwitchReason.SessionLock`, and when a status answer says `isLocked: true`. It resumes the queue when both say that the session is unlocked.
+
+- A warning and a final warning are dropped at the lock, and also when they come during the lock. After the unlock they are wrong (the Break or the end came), so they must not show. This fixes issue #152 for the messages without a wait: the start message of a Category Break no longer shows after the unlock.
+- An information notice is kept and shows after the unlock. The parent often answers a request after the lock at the end of the Allowance Time, and the message box of Windows showed such an answer after the unlock too. A later message for a later end (change `bedtime-extension`) also comes during a lock.
+- The agent takes and confirms each notice also during a lock, so the outbox of the service does not send a message box for it.
+- The lock of the service (`SessionManager.LockSession`) is `WTSDisconnectSession`: during that lock the session is disconnected, and `GetActiveSessions` does not give it (found on VM 103, 2026-12-08: a grant during the lock sent no message at all). So the senders of an information message to the child use `SessionManager.GetSessionsForInfo`, which also gives the disconnected sessions of the user: the Bonus Minutes and the answers of the web admin, of the Telegram bot of the PC and of Server Mode, and `TodayNotices.ShowInSessions` (Bedtime Extension, Breaks Off Today). The Session Agent of a disconnected session still polls, so it takes the notice and shows it after the unlock (its pause follows `isLocked` of the status, so the display comes up to one poll after the reconnect). Without a live agent, the message box goes to a disconnected session; the result of that box is not verified. A warning and a decline (`isWarning: true`) keep `GetActiveSessions`: the agent drops a warning during a lock anyway, and a box into a disconnected session must not come back after the unlock (issue #152).
+- The hold of the change `bedtime-extension` stays (merge of 2026-12-08). `BreakEnforcer` keeps the Breaks Off Today message after a Break that it ended, and sends it in the first tick with an unlocked session. The hold sends the message once, so it cannot show twice, and without a live agent it sends no box into a disconnected session. With a live agent, the message shows as an overlay up to about 1 minute after the unlock (the next tick of the service plus one poll), not at the unlock. Design D8 of `bedtime-extension` gives the cause "Windows does not show a session message in a locked session". That cause is not confirmed: the service lock disconnects the session, so the earlier senders most likely found no session to send to.
 
 ### D11. Security
 

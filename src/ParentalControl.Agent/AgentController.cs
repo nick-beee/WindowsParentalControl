@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Text.Json;
 using System.Windows.Threading;
 using ParentalControl.Domain.Messages;
+using ParentalControl.Domain.Notices;
 using ParentalControl.Domain.Requests;
 using ParentalControl.Domain.Sessions;
 
@@ -32,7 +33,11 @@ public sealed record AgentStatusResponse(
     List<AgentAppDto>? suspendedApps = null,
     List<AgentAppDto>? pendingApps = null,
     string? lockReason = null,
-    List<AgentCategoryBreakDto>? categoryBreaks = null);
+    List<AgentCategoryBreakDto>? categoryBreaks = null,
+    List<AgentNoticeDto>? notices = null);
+
+/// <summary>An open Child Notice of the session in the status answer (child-overlay-notices, design D3).</summary>
+public sealed record AgentNoticeDto(long id, string? kind, string? title, string? text, int holdSeconds, DateTime createdUtc);
 
 /// <summary>A running Category Break in the status answer (category-breaks, design D7). The service formats the end time.</summary>
 public sealed record AgentCategoryBreakDto(string? category, DateTime endsUtc, string? endsLocal);
@@ -74,6 +79,17 @@ internal sealed class AgentController : IDisposable
     private System.Windows.Forms.ToolStripMenuItem? _requestItem;
     private RequestWindow? _requestWindow;
 
+    // The Child Notices (child-overlay-notices, design D5, D6, D10). Used only on the UI thread.
+    private static readonly TimeSpan NoticeTickInterval = TimeSpan.FromMilliseconds(250);
+    private readonly NoticeDisplayQueue _notices = new();
+    private readonly DispatcherTimer _noticeTimer;
+    private NoticeOverlayWindow? _noticeOverlay;
+    private ChildNotice? _shownNotice;
+    private long _lastTopmostMs;
+    // The lock from the session switch event and from the last status answer: either one pauses the queue.
+    private bool _sessionLocked;
+    private bool _statusLocked;
+
     public AgentController(System.Windows.Application app, AgentChannelClient channel)
     {
         _app = app;
@@ -98,6 +114,10 @@ internal sealed class AgentController : IDisposable
         };
         _statusTimer.Tick += async (s, e) => await PollStatusAsync();
         _statusTimer.Start();
+
+        _noticeTimer = new DispatcherTimer { Interval = NoticeTickInterval };
+        _noticeTimer.Tick += (s, e) => UpdateNoticeOverlay();
+        Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
         // The agent samples no Foreground Window: the Session Probe of the service does (design D1, D10).
 
         // Initial immediate poll
@@ -153,13 +173,16 @@ internal sealed class AgentController : IDisposable
     {
         try
         {
-            var answer = await _channel.RequestAsync(id => new { type = "status", id }, RequestTimeout);
+            // The highest Child Notice that the agent took: the service then drops it and sends no message box.
+            var noticeAck = _notices.LastTaken;
+            var answer = await _channel.RequestAsync(id => new { type = "status", id, noticeAck }, RequestTimeout);
             if (answer is null) return;
             var status = JsonSerializer.Deserialize<AgentStatusAnswer>(answer.Json, JsonSerializerOptions.Web)?.status;
             if (status == null) return;
 
             ApplyLanguage(status.language);
             ApplyRestricted(status.isRestricted);
+            _app.Dispatcher.Invoke(() => TakeNotices(status.notices, status.isLocked));
 
             // Check for interactive prompt from parent/admin (all accounts)
             if (status.activePrompt != null && status.activePrompt.id != _lastHandledPromptId)
@@ -386,6 +409,118 @@ internal sealed class AgentController : IDisposable
         }
     }
 
+    /// <summary>
+    /// Takes the Child Notices of a status answer into the display queue (child-overlay-notices, design D5). During a
+    /// lock the agent takes them too, so that the service sends no message box; the queue keeps only the information
+    /// notices for the time after the unlock (design D10).
+    /// </summary>
+    private void TakeNotices(List<AgentNoticeDto>? notices, bool isLocked)
+    {
+        _statusLocked = isLocked;
+        ApplyNoticeLock();
+        var now = DateTime.UtcNow;
+        foreach (var dto in notices ?? [])
+        {
+            _notices.Add(new ChildNotice(dto.id, 0, NoticeTiming.FromWire(dto.kind), dto.title ?? "", dto.text ?? "",
+                dto.holdSeconds, DateTime.SpecifyKind(dto.createdUtc, DateTimeKind.Utc)), now);
+        }
+        StartNoticeTimer();
+    }
+
+    private void StartNoticeTimer()
+    {
+        if (_notices.IsEmpty || _notices.IsPaused) return;
+        UpdateNoticeOverlay();
+        if (!_notices.IsEmpty && !_noticeTimer.IsEnabled) _noticeTimer.Start();
+    }
+
+    /// <summary>
+    /// A lock of the session hides the overlay, drops the warnings and keeps the information notices; the unlock shows
+    /// them (design D10, issue #152).
+    /// </summary>
+    private void ApplyNoticeLock()
+    {
+        if (_sessionLocked || _statusLocked)
+        {
+            if (_notices.IsPaused) return;
+            _notices.Pause();
+            _shownNotice = null;
+            _noticeTimer.Stop();
+            _noticeOverlay?.Hide();
+        }
+        else if (_notices.IsPaused)
+        {
+            _notices.Resume(DateTime.UtcNow);
+            StartNoticeTimer();
+        }
+    }
+
+    /// <summary>Shows the current notice of the queue, or hides the overlay. Stops its timer when the queue is empty.</summary>
+    private void UpdateNoticeOverlay()
+    {
+        try
+        {
+            var shown = _notices.Tick(DateTime.UtcNow);
+            if (!ReferenceEquals(shown, _shownNotice))
+            {
+                _shownNotice = shown;
+                if (shown is null)
+                {
+                    _noticeOverlay?.Hide();
+                }
+                else
+                {
+                    _noticeOverlay ??= new NoticeOverlayWindow();
+                    var exclusive = _noticeOverlay.ShowNotice(shown);
+                    _lastTopmostMs = Environment.TickCount64;
+                    // The number and the kind, never the text (design D7).
+                    AgentLog.Logger.Information("Child Notice {Id} ({Kind}) shown in the overlay{Exclusive}",
+                        shown.Id, NoticeTiming.ToWire(shown.Kind), exclusive ? " during an exclusive fullscreen application" : "");
+                }
+            }
+            else if (shown is not null && Environment.TickCount64 - _lastTopmostMs >= 1000)
+            {
+                // Above a game that makes its own window topmost (design D6).
+                _lastTopmostMs = Environment.TickCount64;
+                _noticeOverlay?.KeepOnTop();
+            }
+
+            if (_notices.IsEmpty) _noticeTimer.Stop();
+        }
+        catch (Exception ex)
+        {
+            AgentLog.Logger.Warning(ex, "Notice Overlay: the update failed");
+            _noticeTimer.Stop();
+        }
+    }
+
+    private void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        try
+        {
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock)
+            {
+                _app.Dispatcher.BeginInvoke(() =>
+                {
+                    _sessionLocked = true;
+                    ApplyNoticeLock();
+                });
+            }
+            else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock)
+            {
+                _app.Dispatcher.BeginInvoke(() =>
+                {
+                    _sessionLocked = false;
+                    ApplyNoticeLock();
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            AgentLog.Logger.Warning(ex, "Notice Overlay: the session switch failed");
+        }
+    }
+
     /// <summary>Called after the WPF message loop ended because of a session end. See <see cref="SessionEndWatcher.WaitForQuery"/>.</summary>
     public void WaitForSessionEndQuery(TimeSpan timeout, long sessionEndingMs) => _sessionEndWatcher.WaitForQuery(timeout, sessionEndingMs);
 
@@ -399,6 +534,13 @@ internal sealed class AgentController : IDisposable
 
         _statusTimer?.Stop();
         _watchTimer?.Stop();
+        _noticeTimer.Stop();
+        Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
+        try
+        {
+            _noticeOverlay?.Close();
+        }
+        catch { }
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         _sessionEndWatcher.Dispose();

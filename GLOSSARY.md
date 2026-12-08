@@ -266,6 +266,12 @@ The window that made the Adaptive Widget take the Fullscreen Layout: a foregroun
 ## Fullscreen Hold
 The time, at most 20 seconds, in which the Adaptive Widget keeps the Fullscreen Layout while another window is in front and the Fullscreen Window stays valid, for example during a notification. It ends when the Fullscreen Window is in front again. At 20 seconds the widget restores the user layout.
 
+## Child Notice
+A session message of the service without a wait (a warning, a request answer, a parent message) that the Session Agent of the session shows in the Notice Overlay (change `child-overlay-notices`). The status answer of the Agent Channel carries it, and the next status poll of the agent confirms it. If the session has no agent that polled in the last 12 seconds, if the agent does not confirm it within 20 seconds, or if its text is too long, the service sends the message as a message box of Windows instead. Its kind is information, warning or final warning. It changes no limit, lock, Break or suspension.
+
+## Notice Overlay
+The small window of the Session Agent at the top center of the monitor of the foreground window that shows one Child Notice at a time. It is topmost, never takes the activation or the keyboard focus, lets each mouse click through, has no button, and is not in the taskbar or in Alt+Tab. An information notice shows for 10 seconds, a warning for 15 seconds with a sound, and a final warning until its event (at most 90 seconds). At a lock of the session it hides and drops the warnings; it keeps the information notices and shows them after the unlock.
+
 ## Bedtime Extension
 A parent command that moves today's Schedule Window end of one Restricted User later: +30 minutes, +60 minutes, or to 23:59 ("Kein Ende heute") (change `bedtime-extension`). It is the schedule exception of today: an existing exception keeps its daily minutes and its start, else the exception copies them from the day schedule or the base limit. It never changes the daily minutes, the start or another day, and the latest end is 23:59. The child gets a message with the new end.
 

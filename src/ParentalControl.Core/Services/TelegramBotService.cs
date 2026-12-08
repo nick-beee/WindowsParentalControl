@@ -459,8 +459,8 @@ public sealed partial class TelegramBotService
                     : $"Grace granted: +{bonusMins}m by Admin (Request #{requestId})");
 
                 var laterEnd = TodayNotices.Take(req.UserId, endBefore);
-                var activeSessions = SessionManager.GetActiveSessions();
-                var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
+                // An information message also goes to a disconnected session (child-overlay-notices, design D10).
+                var userSession = SessionManager.GetSessionsForInfo(user.Sid).FirstOrDefault();
                 if (userSession.Sid != null)
                 {
                     var (title, body) = TodayNotices.BonusMessage(ChildTexts(), bonusMins, laterEnd);
@@ -510,8 +510,8 @@ public sealed partial class TelegramBotService
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN, permanent
                     ? $"Permanent schedule approved for {targetDayOfWeek}: {mins}m ({start:HH:mm}-{end:HH:mm}) (Request #{requestId}){(serverLine.Length > 0 ? " via the Policy Server" : "")}"
                     : $"Schedule exception approved for {targetDate:yyyy-MM-dd}: {mins}m ({start:HH:mm}-{end:HH:mm}) (Request #{requestId}){(serverLine.Length > 0 ? " via the Policy Server" : "")}");
-                var activeSessions = SessionManager.GetActiveSessions();
-                var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
+                // An information message also goes to a disconnected session (child-overlay-notices, design D10).
+                var userSession = SessionManager.GetSessionsForInfo(user.Sid).FirstOrDefault();
                 if (userSession.Sid != null)
                 {
                     var texts = ChildTexts();

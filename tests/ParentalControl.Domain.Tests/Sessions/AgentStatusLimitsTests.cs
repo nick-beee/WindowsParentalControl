@@ -62,7 +62,11 @@ public class AgentStatusLimitsTests
             lockReason: "allowance",
             categoryBreaks: AgentStatusLimits.CategoryBreaks(
                 Enum.GetValues<ParentalControl.Domain.Categories.AppCategory>().Concat(Enum.GetValues<ParentalControl.Domain.Categories.AppCategory>())
-                    .Select(c => (c, DateTime.MaxValue, Worst(AgentStatusLimits.MaxShortChars)))));
+                    .Select(c => (c, DateTime.MaxValue, Worst(AgentStatusLimits.MaxShortChars)))),
+            notices: AgentStatusLimits.Notices(Enumerable.Range(0, 10).Select(i => new ParentalControl.Domain.Notices.ChildNotice(
+                long.MaxValue - i, int.MaxValue, ParentalControl.Domain.Notices.NoticeKind.Warning,
+                Worst(AgentStatusLimits.MaxNoticeTitleChars), Worst(AgentStatusLimits.MaxNoticeTextChars), int.MinValue,
+                DateTime.MaxValue))));
 
         // The same envelope and serializer as AgentChannelHost.StatusAnswer.
         var json = JsonSerializer.SerializeToUtf8Bytes(new { id = long.MaxValue, type = "status", ok = true, status });
@@ -71,6 +75,23 @@ public class AgentStatusLimitsTests
         Assert.Contains("\"suspendedAppsTotal\":1000", System.Text.Encoding.UTF8.GetString(json));
         Assert.Equal(AgentStatusLimits.MaxOptions, prompt.options.Count);
         Assert.Equal(AgentStatusLimits.MaxCategoryBreaks, status.categoryBreaks!.Count);
+        Assert.Equal(AgentStatusLimits.MaxNotices, status.notices!.Count);
+        Assert.Equal(AgentStatusLimits.MaxNoticeTextChars, status.notices[0].text.Length);
+    }
+
+    [Fact]
+    public void Notices_keep_the_oldest_three_and_cut_the_texts()
+    {
+        var created = new DateTime(2026, 12, 8, 15, 0, 0, DateTimeKind.Unspecified);
+        var notices = AgentStatusLimits.Notices(Enumerable.Range(1, 5).Select(i => new ParentalControl.Domain.Notices.ChildNotice(
+            i, 2, ParentalControl.Domain.Notices.NoticeKind.Final, new string('T', 500), "Text", 60, created)));
+
+        Assert.Equal([1L, 2, 3], notices.Select(n => n.id));
+        Assert.Equal("final", notices[0].kind);
+        Assert.Equal(AgentStatusLimits.MaxNoticeTitleChars, notices[0].title.Length);
+        Assert.Equal("Text", notices[0].text);
+        Assert.Equal(60, notices[0].holdSeconds);
+        Assert.Equal(DateTimeKind.Utc, notices[0].createdUtc.Kind);
     }
 
     [Fact]

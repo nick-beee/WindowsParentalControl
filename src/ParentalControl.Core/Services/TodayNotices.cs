@@ -55,10 +55,13 @@ public static class TodayNotices
     public static (string Title, string Body) BreaksMessage(TextSet texts, bool off) =>
         (texts["breaks_off_title"], texts[off ? "breaks_off_body" : "breaks_on_body"]);
 
-    /// <summary>Shows a message in each active session of the user (the same path as the bonus message).</summary>
+    /// <summary>
+    /// Shows a message in each session of the user (the same path as the bonus message), also in a session that the lock
+    /// of the service disconnected (change <c>child-overlay-notices</c>, design D10).
+    /// </summary>
     public static void ShowInSessions(string sid, string title, string body, int timeoutSeconds = 20)
     {
-        foreach (var session in SessionManager.GetActiveSessions().Where(s => s.Sid == sid))
+        foreach (var session in SessionManager.GetSessionsForInfo(sid))
             NotificationManager.SendMessage(session.SessionId, title, body, isWarning: false, timeoutSeconds: timeoutSeconds);
     }
 }

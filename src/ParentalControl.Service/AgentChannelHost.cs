@@ -200,6 +200,8 @@ public sealed class AgentChannelHost : IHostedService, IAgentStarter
     {
         try
         {
+            // The open Child Notices of the session go away without a message box (child-overlay-notices, design D2).
+            ChildNotices.SessionEnded(sessionId);
             lock (_startGate)
             {
                 _registry.SessionEnded(sessionId);
@@ -492,7 +494,7 @@ public sealed class AgentChannelHost : IHostedService, IAgentStarter
             {
                 return message switch
                 {
-                    AgentStatusRequest => StatusAnswer(message.Id, type),
+                    AgentStatusRequest poll => StatusAnswer(message.Id, type, poll.NoticeAck),
                     AgentPromptAnswer answer => Answer(new { id = message.Id, type, ok = _host._requests.AnswerPrompt(Record, answer) }),
                     AgentCapture capture => Answer(new { id = message.Id, type, ok = true, result = Capture(capture) }),
                     // The answer does not say whether the deferral or the hold was granted (design D8).
@@ -514,9 +516,10 @@ public sealed class AgentChannelHost : IHostedService, IAgentStarter
         }
 
         // A capture request that the status took goes back if its answer cannot be built; the write is checked in the loop.
-        private byte[] StatusAnswer(long id, string type)
+        // The Child Notices of the answer stay open until the agent confirms them, so a lost answer loses none.
+        private byte[] StatusAnswer(long id, string type, long? noticeAck)
         {
-            var status = _host._requests.Status(Record, out var captureTaken);
+            var status = _host._requests.Status(Record, out var captureTaken, noticeAck);
             try
             {
                 var frame = Answer(new { id, type, ok = true, status });

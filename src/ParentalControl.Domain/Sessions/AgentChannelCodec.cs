@@ -10,8 +10,11 @@ namespace ParentalControl.Domain.Sessions;
 /// </summary>
 public abstract record AgentMessage(long Id);
 
-/// <summary>The status poll (<c>status</c>).</summary>
-public sealed record AgentStatusRequest(long Id) : AgentMessage(Id);
+/// <summary>
+/// The status poll (<c>status</c>). <see cref="NoticeAck"/> is the highest number of a Child Notice that the agent took
+/// (change <c>child-overlay-notices</c>, design D3), or null if the poll has no valid <c>noticeAck</c>.
+/// </summary>
+public sealed record AgentStatusRequest(long Id, long? NoticeAck = null) : AgentMessage(Id);
 
 /// <summary>The answer of the child to an Interactive Session Prompt (<c>promptAnswer</c>).</summary>
 public sealed record AgentPromptAnswer(long Id, int PromptId, string Response, string? Reason, int TurnaroundSeconds)
@@ -209,7 +212,9 @@ public sealed class AgentChannelCodec
             switch (typeElement.GetString())
             {
                 case "status":
-                    messages.Add(new AgentStatusRequest(id));
+                    // An earlier agent sends no noticeAck. A value that is not a whole number of 0 or more is no
+                    // confirmation, and not an error (spec "The status poll confirms the Child Notices").
+                    messages.Add(new AgentStatusRequest(id, TryLong(root, "noticeAck", out var ack) && ack >= 0 ? ack : null));
                     return true;
                 case "promptAnswer":
                     if (!TryInt(root, "promptId", out var promptId)) return Fail("promptAnswer has no promptId");
@@ -247,6 +252,13 @@ public sealed class AgentChannelCodec
             // GetString of a string with a lone surrogate (for example "\ud800") throws this exception.
             return Fail("frame has a string that is not valid UTF-16");
         }
+    }
+
+    private static bool TryLong(JsonElement root, string name, out long value)
+    {
+        value = 0;
+        return root.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.Number
+            && element.TryGetInt64(out value);
     }
 
     private static bool TryInt(JsonElement root, string name, out int value)
