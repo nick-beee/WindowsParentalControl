@@ -256,7 +256,7 @@ public class TelegramPollerTests
     }
 
     [Fact]
-    public async Task Help_and_start_list_the_commands_in_German()
+    public async Task Help_lists_the_commands_in_German_and_start_shows_the_menu()
     {
         var (server, admin) = await StartWithBotAsync();
         await using var _ = server;
@@ -268,13 +268,14 @@ public class TelegramPollerTests
         await TelegramSide.PollAsync(server);
 
         Assert.Equal(2, server.BotApi.Sent.Count);
-        foreach (var sent in server.BotApi.Sent)
-        {
-            Assert.Equal("HTML", sent.ParseMode);
-            Assert.Contains("Befehle:", sent.Text);
-            Assert.Contains("<code>/status</code>", sent.Text);
-            Assert.Contains("<code>/break</code>", sent.Text);
-        }
+        var help = server.BotApi.Sent[0];
+        Assert.Equal("HTML", help.ParseMode);
+        Assert.Contains("Befehle:", help.Text);
+        Assert.Contains("<code>/status</code>", help.Text);
+        Assert.Contains("<code>/break</code>", help.Text);
+        Assert.Contains("<code>/menu</code>", help.Text);
+        // telegram-menu: /start of the bound chat shows the Parent Menu.
+        Assert.Contains("Was möchtest du tun?", server.BotApi.Sent[1].Text);
     }
 
     [Fact]

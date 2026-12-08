@@ -57,7 +57,7 @@ internal static class TelegramViews
 
     // ── /status (spec "Status from the server data") ──
 
-    private static Func<TelegramMarkup, string> Status(DbSession db, DeviceRow device, DateTimeOffset now)
+    internal static Func<TelegramMarkup, string> Status(DbSession db, DeviceRow device, DateTimeOffset now)
     {
         var zone = DeviceClock.ZoneOf(device.ControlTimeZone);
         var today = zone.Today(now);
@@ -121,6 +121,25 @@ internal static class TelegramViews
 
     private static void Breaks(TelegramBot.UpdateContext c, long chatId, IReadOnlyList<DeviceRow> devices)
     {
+        var (lines, rows) = BreakButtons(c, devices);
+        if (lines.Count == 0)
+        {
+            TelegramBot.Reply(c, chatId, _ => ServerTelegramTexts.NoBreaks);
+            return;
+        }
+        c.Actions.Add(new SendAction(chatId, BreakList(lines), new JsonObject { ["inline_keyboard"] = rows }));
+    }
+
+    /// <summary>The text of a list of running Breaks.</summary>
+    public static Func<TelegramMarkup, string> BreakList(IReadOnlyList<Func<TelegramMarkup, string>> lines) =>
+        m => BreakTelegramTexts.Header(m) + "\n" + string.Join("\n", lines.Select(l => l(m)));
+
+    /// <summary>
+    /// One line and one end button (a ticket of kind break) for each running Break of <paramref name="devices"/>. The
+    /// menu (telegram-menu, design D4) uses the same buttons.
+    /// </summary>
+    public static (List<Func<TelegramMarkup, string>> Lines, JsonArray Rows) BreakButtons(TelegramBot.UpdateContext c, IReadOnlyList<DeviceRow> devices)
+    {
         var lines = new List<Func<TelegramMarkup, string>>();
         var rows = new JsonArray();
         foreach (var device in devices)
@@ -141,13 +160,7 @@ internal static class TelegramViews
                 }));
             }
         }
-        if (lines.Count == 0)
-        {
-            TelegramBot.Reply(c, chatId, _ => ServerTelegramTexts.NoBreaks);
-            return;
-        }
-        c.Actions.Add(new SendAction(chatId, m => BreakTelegramTexts.Header(m) + "\n" + string.Join("\n", lines.Select(l => l(m))),
-            new JsonObject { ["inline_keyboard"] = rows }));
+        return (lines, rows);
     }
 }
 
