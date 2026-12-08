@@ -17,6 +17,7 @@ import { AppsPage, TimesPage, UsagePage, initialUsageFilter, type UsageFilter } 
 import { RequestsCard } from './RequestsCard'
 import { SessionsCard, type SessionActions } from './SessionsCard'
 import { SettingsPanel } from './SettingsPanel'
+import { TodayControls, useToday } from './TodayControls'
 import { UpdatePanel } from './UpdatePanel'
 import { todayQuery, useDashboard } from './usePageData'
 import { useCaptures } from './useCaptures'
@@ -148,6 +149,8 @@ function OverviewPage({ refresh, onChanged, onCapture }: { refresh: number; onCh
   const { data, tick, reload } = useDashboard(query, refresh)
   const [breaks, setBreaks] = useState<BreakStatus[]>([])
   const [dialog, setDialog] = useState<Dialog>(null)
+  // The block "Heute" of each tile (bedtime-extension): it loads with the dashboard.
+  const today = useToday(tick)
 
   // The Break state reloads with each load of the dashboard (tick 0: no dashboard yet).
   useEffect(() => {
@@ -204,8 +207,11 @@ function OverviewPage({ refresh, onChanged, onCapture }: { refresh: number; onCh
     },
   }
 
-  function resolve(request: GraceRequest, action: 'approve' | 'decline') {
-    void run(() => api.resolveRequest(request.id, action, action === 'approve' ? request.requestedMinutes : 0))
+  function resolve(request: GraceRequest, action: 'approve' | 'decline', extendEnd?: string) {
+    void run(async () => {
+      await api.resolveRequest(request.id, action, action === 'approve' ? request.requestedMinutes : 0, extendEnd)
+      if (extendEnd) await today.reload()
+    })
   }
 
   function sendPrompt(prompt: PromptSend) {
@@ -231,6 +237,10 @@ function OverviewPage({ refresh, onChanged, onCapture }: { refresh: number; onCh
 
   const closeDialog = useCallback(() => setDialog(null), [])
   const tiles = data ? pcChildTiles(data.sessions, data.managedUsers, breaks) : null
+  const todayBlock = (userId: number) => {
+    const item = today.items?.find((i) => i.userId === userId)
+    return item ? <TodayControls item={item} onChange={today.update} /> : null
+  }
 
   return (
     <>
@@ -254,6 +264,7 @@ function OverviewPage({ refresh, onChanged, onCapture }: { refresh: number; onCh
                   grant: (minutes) => grant(tile.userId, tile.username, minutes),
                   endBreak: () => endBreak(tile.userId, tile.username),
                 }}
+                today={todayBlock(tile.userId)}
               />
             ))}
           </div>

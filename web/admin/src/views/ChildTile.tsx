@@ -1,4 +1,5 @@
 import { Coffee, Lock, Play } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { t } from '../i18n'
 import { NO_LIMIT_MINUTES, type ChildStateKind, type ChildTileModel } from './overview'
 
@@ -23,10 +24,11 @@ function usedPercent(used: number, allowed: number): number {
 }
 
 /**
- * One child on the page "Übersicht" (ADR 0018): the minutes of today, the state, the next Break and the quick actions.
+ * One child on the page "Übersicht" (ADR 0018): the minutes of today, the state, the next Break, the block "Heute"
+ * (bedtime-extension) and the quick actions.
  * The name comes from the PC: React renders it as text.
  */
-export function ChildTile({ tile, actions }: { tile: ChildTileModel; actions: ChildTileActions }) {
+export function ChildTile({ tile, actions, today }: { tile: ChildTileModel; actions: ChildTileActions; today?: ReactNode }) {
   const { username, used, allowed, left, state } = tile
   const limited = allowed !== null && allowed < NO_LIMIT_MINUTES
   return (
@@ -67,6 +69,7 @@ export function ChildTile({ tile, actions }: { tile: ChildTileModel; actions: Ch
         </p>
       )}
       {tile.note && <p className="child-note">{tile.note}</p>}
+      {today}
 
       <div className="row child-actions" role="group" aria-label={t.childActionsLabel(username)}>
         {tile.canLock && (

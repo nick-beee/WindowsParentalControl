@@ -28,15 +28,15 @@
 
 ## 4. Web admin
 
-- [ ] 4.1 API client and types: `today`, `bedtime`, `breaksOff` for both hosts; `fitEnd` and `extendEnd`; `offToday`.
-- [ ] 4.2 `TodayControls` on `ChildTile` (PC and server overview) and on the page "Zeiten"; "Heute aus" on the breaks cards; the extra button in `RequestsCard`. Texts in `i18n/de.ts`.
-- [ ] 4.3 Vitest tests: the buttons send the commands, show the result, add no unsaved change, hide the breaks button without the feature; the extra approval button. `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+- [x] 4.1 API client and types: `today`, `bedtime`, `breaksOff` for both hosts; `fitEnd` and `extendEnd`; `offToday`.
+- [x] 4.2 `TodayControls` on `ChildTile` (PC and server overview) and on the page "Zeiten"; "Heute aus" on the breaks cards; the extra button in `RequestsCard`. Texts in `i18n/de.ts`.
+- [x] 4.3 Vitest tests: the buttons send the commands, show the result, add no unsaved change, hide the breaks button without the feature; the extra approval button. `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 
 ## 5. Docs
 
-- [ ] 5.1 `GLOSSARY.md`: Bedtime Extension, Breaks Off Today, Fitting End.
-- [ ] 5.2 Release-note draft `docs/releases/bedtime-extension.md`.
-- [ ] 5.3 `docs/ROADMAP.md`: the change and its PRs.
+- [x] 5.1 `GLOSSARY.md`: Bedtime Extension, Breaks Off Today, Fitting End.
+- [x] 5.2 Release-note draft `docs/releases/bedtime-extension.md`.
+- [x] 5.3 `docs/ROADMAP.md`: the change and its PRs.
 
 ## 6. Checks on the test VM 102 (snapshot `test-base-net10`)
 

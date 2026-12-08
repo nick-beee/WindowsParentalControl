@@ -316,6 +316,16 @@
   .child-actions {
     @apply mt-auto border-t border-line pt-3;
   }
+  /* bedtime-extension: the block "Heute" with its commands; they act at once, not through the save bar. */
+  .today-block {
+    @apply flex min-w-0 flex-col gap-2 border-t border-line pt-3;
+  }
+  .today-list {
+    @apply mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2;
+  }
+  .today-item {
+    @apply flex min-w-0 flex-col gap-2 rounded-xl border border-line bg-surface-2/40 p-4;
+  }
   .empty-state {
     @apply flex flex-col items-center gap-3 py-10 text-center text-muted;
   }

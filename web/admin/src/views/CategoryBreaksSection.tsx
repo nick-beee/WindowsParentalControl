@@ -195,7 +195,10 @@ export function CategoryBreaksSection({ tick }: { tick: number }) {
         ? !loadError && <div className="muted">{t.loading}</div>
         : users.map((user) => (
             <div key={user.userId} className="table-responsive" role="group" aria-label={t.categoryBreakUserTitle(user.username)}>
-              <h4>{user.username}</h4>
+              <h4>
+                {user.username}
+                {user.offToday && <span className="badge badge-neutral ml-2">{t.offTodayBadge}</span>}
+              </h4>
               {!user.deviceSupported && <div className="banner banner-warn">{t.categoryBreakUnsupported}</div>}
               <table className="table-stack">
                 <thead>

@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createApi, deviceBase } from '../api/client'
 import { ApiProvider } from '../api/context'
 import { serverApi } from '../api/server'
-import type { BreakStatus, Device, Schedule, UsageDayItem } from '../api/types'
+import type { BreakStatus, Device, Schedule, TodayItem, UsageDayItem } from '../api/types'
 import { formatDateTime, isoDate } from '../format'
 import { t } from '../i18n'
 import { ChildTile } from '../views/ChildTile'
+import { TodayControls, withTodayItem } from '../views/TodayControls'
 import { serverChildTile } from '../views/overview'
 import { DASHBOARD_REFRESH_MS } from '../views/usePageData'
 import { CommandsCard } from './CommandsCard'
@@ -63,6 +64,8 @@ function DeviceOverview({ device, label, refresh }: { device: Device; label: str
   const client = useMemo(() => createApi(deviceBase(deviceId)), [deviceId])
   const [breaks, setBreaks] = useState<BreakStatus[]>([])
   const [usage, setUsage] = useState<UsageDayItem[]>([])
+  const [todayItems, setTodayItems] = useState<TodayItem[]>([])
+  const updateToday = useCallback((item: TodayItem) => setTodayItems((list) => withTodayItem(list, item)), [])
   const [schedules, setSchedules] = useState<Record<number, Schedule>>({})
   const [changes, setChanges] = useState(0)
   const changed = useCallback(() => setChanges((n) => n + 1), [])
@@ -76,10 +79,11 @@ function DeviceOverview({ device, label, refresh }: { device: Device; label: str
   useEffect(() => {
     let live = true
     const load = async () => {
-      const [b, u] = await Promise.allSettled([client.getBreaks(), serverApi.getUsage(deviceId, today, today)])
+      const [b, u, d] = await Promise.allSettled([client.getBreaks(), serverApi.getUsage(deviceId, today, today), client.getToday()])
       if (!live) return
       if (b.status === 'fulfilled') setBreaks(b.value)
       if (u.status === 'fulfilled') setUsage(u.value.days)
+      if (d.status === 'fulfilled') setTodayItems(d.value)
     }
     void load()
     const id = window.setInterval(() => void load(), DASHBOARD_REFRESH_MS)
@@ -145,6 +149,10 @@ function DeviceOverview({ device, label, refresh }: { device: Device; label: str
                     grant: (minutes) => commands.actions.grant(user, minutes),
                     endBreak: () => commands.actions.endBreak(user),
                   }}
+                  today={(() => {
+                    const item = todayItems.find((i) => i.userId === user.userId)
+                    return item ? <TodayControls item={item} onChange={updateToday} /> : null
+                  })()}
                 />
               )
             })}
