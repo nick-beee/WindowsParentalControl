@@ -68,7 +68,7 @@ public class PolicyFeaturesTests
     public void This_PC_knows_category_breaks()
     {
         // The PC applies (PolicyRevisionStore) and enforces (CategoryBreakEnforcer) the rules, so it knows the feature.
-        Assert.Equal(["category_breaks"], PolicyFeatures.Known.Order(StringComparer.Ordinal));
+        Assert.Equal(["breaks_off_today", "category_breaks"], PolicyFeatures.Known.Order(StringComparer.Ordinal));
         var (document, signature) = Signed(WithRequires("category_breaks"));
         Assert.True(PolicyRevisionCheck.Check(document, signature, ServerKey, DeviceId, 7).IsValid);
     }

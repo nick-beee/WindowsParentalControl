@@ -44,6 +44,11 @@ public sealed record PolicyContent(
 /// keeps its stored rules (ADR 0017, decision 6). The constructor default keeps the field optional for
 /// <see cref="PolicyJson"/>, so a document of an older server or PC still parses; a null list is not written.
 /// </param>
+/// <param name="BreaksOffDate">
+/// The day of Breaks Off Today of the user (change <c>bedtime-extension</c>, design D4), or null for none. The PC has no
+/// Breaks on the day of its Control Time Zone that equals it. A null value is not written, so an older PC or server
+/// ignores it; it only relaxes, so a side that drops it restricts more.
+/// </param>
 public sealed record PolicyUser(
     [property: JsonPropertyName("sid")] string Sid,
     [property: JsonPropertyName("displayName")] string DisplayName,
@@ -54,7 +59,9 @@ public sealed record PolicyUser(
     [property: JsonPropertyName("breakRule")] PolicyBreakRule? BreakRule,
     [property: JsonPropertyName("removed")] bool Removed = false,
     [property: JsonPropertyName("categoryBreakRules"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<PolicyCategoryBreakRule>? CategoryBreakRules = null);
+    IReadOnlyList<PolicyCategoryBreakRule>? CategoryBreakRules = null,
+    [property: JsonPropertyName("breaksOffDate"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    DateOnly? BreaksOffDate = null);
 
 /// <summary>A row of <c>limits</c>. The times are "HH:mm", as the PC stores them.</summary>
 public sealed record PolicyLimit(

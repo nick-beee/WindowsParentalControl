@@ -2,10 +2,10 @@
 
 ## 1. Domain (pure, xUnit on the Mac)
 
-- [ ] 1.1 `Schedule/TodayEnd`: `Extend`, `NoEnd`, `FittingEnd` (with the Breaks of `BreakPacing.Plan`, 5-minute rounding, cap 23:59, midnight) and `ExceptionFor` (design D1, D3). xUnit tests with the examples of the spec.
-- [ ] 1.2 `Schedule/TodayEndNotice`: `Observe` and `Take` per user and day (design D7). xUnit tests: first end silent, later end once, earlier end silent, new day silent, `Take` before `Observe`.
-- [ ] 1.3 `PolicyUser.BreaksOffDate` (`breaksOffDate`, `WhenWritingNull`), the validator (date format), the comparer, `PolicyFeatures.BreaksOffToday` in `Known` and not in `Required` (design D4). xUnit tests: round trip, a document without the field parses, a bad date is refused, `Required` stays empty.
-- [ ] 1.4 Texts: `SessionTexts` rows `bedtime_title`, `bedtime_body`, `bonus_until_body`, `breaks_off_title`, `breaks_off_body`, `breaks_on_body` (German and English); `ParentTelegramTexts` for the extra button, the card line, `/heute` and its results. xUnit tests of the German texts.
+- [x] 1.1 `Schedule/TodayEnd`: `Extend`, `NoEnd`, `FittingEnd` (with the Breaks of `BreakPacing.Plan`, 5-minute rounding, cap 23:59, midnight) and `ExceptionFor` (design D1, D3). xUnit tests with the examples of the spec.
+- [x] 1.2 `Schedule/TodayEndNotice`: `Observe` and `Take` per user and day (design D7). xUnit tests: first end silent, later end once, earlier end silent, new day silent, `Take` before `Observe`.
+- [x] 1.3 `PolicyUser.BreaksOffDate` (`breaksOffDate`, `WhenWritingNull`), the validator (date format), the comparer, `PolicyFeatures.BreaksOffToday` in `Known` and not in `Required` (design D4). xUnit tests: round trip, a document without the field parses, a bad date is refused, `Required` stays empty.
+- [x] 1.4 Texts: `SessionTexts` rows `bedtime_title`, `bedtime_body`, `bonus_until_body`, `breaks_off_title`, `breaks_off_body`, `breaks_on_body` (German and English); `ParentTelegramTexts` for the extra button, the card line, `/heute` and its results. xUnit tests of the German texts.
 
 ## 2. PC (Core and Service)
 
