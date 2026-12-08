@@ -28,7 +28,7 @@ public static class TodayBreakPlans
     /// <summary>Today's Bonus Minutes of the user: the value of the usage day of the PC, or the Bonus Grants of today if they are more.</summary>
     public static int TodayBonus(DbSession db, string deviceId, string sid, long userId, DateOnly today)
     {
-        var reported = UsageRepository.Range(db, deviceId, today, today).FirstOrDefault(r => r.Sid == sid)?.BonusMinutes ?? 0;
+        var reported = UsageRepository.Range(db, deviceId, today, today).FirstOrDefault(r => string.Equals(r.Sid, sid, StringComparison.OrdinalIgnoreCase))?.BonusMinutes ?? 0;
         var granted = PolicyRepository.Grants(db, deviceId, today, today).Where(g => g.UserId == userId).Sum(g => g.Minutes);
         return Math.Max(reported, granted);
     }

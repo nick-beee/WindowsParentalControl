@@ -90,6 +90,26 @@ public class CategoryBreakPlanTests
     }
 
     [Fact]
+    public void ALimitThatNoLongerStopsThePlayMovesTheBreakPointToN()
+    {
+        // The limit plan of 100 minutes set 33; the limit is reached, but an exe with a longer App Limit plays on.
+        var limitBasis = CategoryBreakPlanner.PlanBasis("2026-12-08", 100, limitEnded: false);
+        var state = CategoryBreakState.Empty with { PlayMinutes = 34, LastPlayUtc = At(0), PlannedPlayMinutes = 33, PlanBasis = limitBasis };
+        var result = CategoryBreakPlanner.Tick(Games, state, At(0),
+            new CategoryBreakTick(false, null, null, null, null, CategoryBreakPlanner.PlanBasis("2026-12-08", 100, limitEnded: true)));
+        Assert.DoesNotContain(result.Actions, a => a is StartCategoryBreak);
+        Assert.Equal(45, result.State.PlannedPlayMinutes);
+    }
+
+    [Fact]
+    public void TheBasisNamesTheEndOfTheLimit()
+    {
+        Assert.Equal("2026-12-08|100", CategoryBreakPlanner.PlanBasis("2026-12-08", 100, false));
+        Assert.Equal("2026-12-08|100|ended", CategoryBreakPlanner.PlanBasis("2026-12-08", 100, true));
+        Assert.Equal("2026-12-08|-", CategoryBreakPlanner.PlanBasis("2026-12-08", null, false));
+    }
+
+    [Fact]
     public void NewNClearsThePlan()
     {
         var state = CategoryBreakState.Empty with { PlayMinutes = 40, LastPlayUtc = At(0), PlannedPlayMinutes = 44, PlanBasis = "b" };

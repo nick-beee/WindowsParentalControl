@@ -364,14 +364,17 @@ public sealed class CategoryBreakEnforcer
         foreach (var category in categories)
         {
             // even-break-pacing, design D4, D7: the basis of the plan is the day and the Category Limit with its bonus.
+            // A reached limit that no longer stops the play (an exe with a longer App Limit) is a new basis: the Break Point
+            // of the limit plan no longer applies.
             var limitMinutes = dayLimits.CategoryLimit(category)?.LimitMinutes;
+            var minutesUntilLimit = MinutesUntilCategoryLimit(user.Id, category, dayLimits);
             var tick = new CategoryBreakTick(
                 SessionBlocked: sessionBreakRuns || unlocked.Count == 0,
                 MinutesUntilSessionEnd: minutesUntilSessionEnd,
                 MinutesUntilSessionBreak: minutesUntilSessionBreak,
-                MinutesUntilCategoryLimit: MinutesUntilCategoryLimit(user.Id, category, dayLimits),
+                MinutesUntilCategoryLimit: minutesUntilLimit,
                 ScheduleEndUtc: scheduleEndUtc,
-                PlanBasis: $"{day}|{limitMinutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}");
+                PlanBasis: CategoryBreakPlanner.PlanBasis(day, limitMinutes, limitEnded: limitMinutes is not null && minutesUntilLimit is null));
             var result = Apply(user.Id, category, (rule, state, now) => CategoryBreakPlanner.Tick(rule, state, now, tick));
             RunActions(user.Id, category, result.Actions, user, unlocked);
         }

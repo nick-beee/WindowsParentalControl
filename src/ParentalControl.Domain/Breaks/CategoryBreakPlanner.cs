@@ -177,6 +177,13 @@ public static class CategoryBreakPlanner
     }
 
     /// <summary>
+    /// The basis of the Break Plan of a category (design D4, D7): the day and the Category Limit with its bonus. A reached
+    /// limit that no longer stops the play (<paramref name="limitEnded"/>) is a basis of its own: the Break Point becomes N.
+    /// </summary>
+    public static string PlanBasis(string day, int? limitMinutes, bool limitEnded) =>
+        $"{day}|{limitMinutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}{(limitEnded ? "|ended" : "")}";
+
+    /// <summary>
     /// The state with the Break Point of the cycle (even-break-pacing, design D4, D7). A stored point with the same basis
     /// stays; after a warning of the cycle it stays also with a new basis. Else the point comes from the Break Plan of the
     /// Category Play Time and the remaining Category Limit (N without a limit), at least 5 minutes ahead and at most N.
