@@ -228,6 +228,7 @@ public static class ParentTelegramTexts
     public static string Help() =>
         "🛡️ *Parental Control Admin Bot*\n\n"
         + "Befehle:\n"
+        + ParentMenu.MenuTexts.HelpLines(TelegramMarkup.Markdown)
         + "• `/ask [Benutzer] [Nachricht]` — Dem Kind eine Nachricht mit Antwort senden\n"
         + "• `/capture [Benutzer]` — Unbemerkt einen Screenshot des Desktops machen\n"
         + "• `/status` — Restliche Bildschirmzeit und aktive Programme anzeigen\n"
