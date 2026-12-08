@@ -81,14 +81,67 @@ public sealed class TelegramBot(
 
         database.Write(db => TelegramStore.RecordOk(db, now));
         if (result.Result is not JsonArray updates)
+        {
+            await EnsureCommandsAsync(database.Read(TelegramStore.Bot), ct);
             return new PollOutcome("ok", TimeSpan.Zero);
+        }
         foreach (var update in updates)
         {
             if (update?["update_id"]?.GetValue<long>() is not { } updateId)
                 continue;
             await HandleUpdateAsync(bot.Token!, updateId, update, ct);
         }
+        await EnsureCommandsAsync(database.Read(TelegramStore.Bot), ct);
         return new PollOutcome("ok", TimeSpan.Zero);
+    }
+
+    // ── The command list (telegram-menu, design D2) ──
+
+    /// <summary>After a failed call of the command list, the bot waits this long before the next try.</summary>
+    public static readonly TimeSpan CommandsRetryDelay = TimeSpan.FromMinutes(10);
+
+    private (long BotId, long ChatId)? _commandsFor;
+    private DateTimeOffset _commandsRetryUtc = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// Sets the command list and the menu button for the scope of the bound Parent Chat, one time for each pair of bot
+    /// and chat in this process. A failure never stops the poll; the next try comes after <see cref="CommandsRetryDelay"/>.
+    /// </summary>
+    private async Task EnsureCommandsAsync(TelegramBotRow bot, CancellationToken ct)
+    {
+        if (!bot.HasToken || bot.BotId is not { } botId || bot.ChatId is not { } chatId)
+            return;
+        var now = time.GetUtcNow();
+        if (_commandsFor == (botId, chatId) || now < _commandsRetryUtc)
+            return;
+        try
+        {
+            var set = await api.SetMyCommandsAsync(bot.Token!, Domain.ParentMenu.BotCommandList.Server, chatId, ct);
+            if (set.Ok)
+            {
+                _commandsFor = (botId, chatId);
+                // The menu button is extra: Telegram takes it only for a private chat (a positive id). A refusal does not
+                // repeat the list.
+                if (chatId > 0)
+                {
+                    var button = await api.SetChatMenuButtonAsync(bot.Token!, chatId, ct);
+                    if (!button.Ok)
+                        logger.LogWarning("Telegram: the menu button was not set ({Description})", button.Description);
+                }
+                return;
+            }
+            logger.LogWarning("Telegram: the command list was not set ({Description}); next try in {Minutes} min",
+                set.Description, (int)CommandsRetryDelay.TotalMinutes);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Telegram: the command list was not set: {Error}", TelegramRedaction.Redact(ex.Message, bot.Token));
+        }
+        _commandsRetryUtc = now + CommandsRetryDelay;
     }
 
     private static TimeSpan Backoff(TimeSpan first, TimeSpan max, int streak) =>
@@ -161,8 +214,24 @@ public sealed class TelegramBot(
 
         switch (command)
         {
-            case "/start" or "/help":
+            case "/help":
                 Reply(c, chatId, ServerTelegramTexts.Help);
+                return;
+            // telegram-menu (design D5): the Parent Menu and its direct commands.
+            case "/start" or "/menu":
+                MenuAnswers.SendHome(c, chatId);
+                return;
+            case "/zeit":
+                MenuAnswers.SendFunction(c, chatId, Domain.ParentMenu.MenuCodes.Time);
+                return;
+            case "/schlafenszeit":
+                MenuAnswers.SendFunction(c, chatId, Domain.ParentMenu.MenuCodes.Bedtime);
+                return;
+            case "/pausen":
+                MenuAnswers.SendFunction(c, chatId, Domain.ParentMenu.MenuCodes.Breaks);
+                return;
+            case "/sperren":
+                MenuAnswers.SendFunction(c, chatId, Domain.ParentMenu.MenuCodes.Lock);
                 return;
             case "/capture" or "/ask":
                 Reply(c, chatId, _ => ServerTelegramTexts.NotAvailable);
@@ -222,7 +291,10 @@ public sealed class TelegramBot(
         TelegramStore.BindChat(db, chatId, title, c.Now);
         AuditLog.Write(db, c.Now, "telegram", "telegram.chat_bound", null, "private chat");
         if (old is { } oldChat && oldChat != chatId)
+        {
             Reply(c, oldChat, _ => ServerTelegramTexts.ChatUnbound);
+            c.Actions.Add(new DeleteCommandsAction(oldChat));
+        }
         Reply(c, chatId, _ => ServerTelegramTexts.ChatBound);
     }
 
@@ -266,7 +338,14 @@ public sealed class TelegramBot(
             c.Actions.Add(new AnswerAction(callbackId, ServerTelegramTexts.NotAllowed));
             return;
         }
-        if (!Keyboard.TryParse(callback["data"]?.GetValue<string>(), out var ticketId, out var option))
+        var data = callback["data"]?.GetValue<string>();
+        // telegram-menu (design D3): a menu tap, also when its ticket is gone or expired.
+        if (MenuKeyboard.TryParse(data, out var menuTicketId, out var menuCode))
+        {
+            MenuAnswers.Handle(c, this, menuTicketId, new Tap(callbackId, chatId.Value, messageId.Value, menuCode));
+            return;
+        }
+        if (!Keyboard.TryParse(data, out var ticketId, out var option))
         {
             c.Actions.Add(new AnswerAction(callbackId, ServerTelegramTexts.UnknownButton));
             return;
@@ -320,6 +399,9 @@ public sealed class TelegramBot(
             {
                 switch (action)
                 {
+                    case DeleteCommandsAction delete:
+                        await api.DeleteMyCommandsAsync(token, delete.ChatId, ct);
+                        break;
                     case AnswerAction answer:
                         await api.AnswerCallbackQueryAsync(token, answer.CallbackId, answer.Text, ct);
                         break;
@@ -334,7 +416,9 @@ public sealed class TelegramBot(
                     case EditAction edit:
                         var edited = await api.EditMessageTextAsync(token, edit.ChatId, edit.MessageId, edit.Text(TelegramMarkup.Html),
                             TelegramMarkup.Html.ParseMode, edit.Keyboard, ct);
-                        if (edited.Failure == TelegramFailure.BadRequest)
+                        // An edit with the same content is not an error (telegram-menu, design D10): no plain-text copy.
+                        if (edited.Failure == TelegramFailure.BadRequest
+                            && edited.Description?.Contains("message is not modified", StringComparison.OrdinalIgnoreCase) != true)
                             await api.EditMessageTextAsync(token, edit.ChatId, edit.MessageId, edit.Text(TelegramMarkup.Plain), null, edit.Keyboard, ct);
                         break;
                 }

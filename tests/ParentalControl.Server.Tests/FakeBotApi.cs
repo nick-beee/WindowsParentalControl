@@ -47,6 +47,12 @@ public sealed class FakeBotApi : HttpMessageHandler
     /// <summary>If true, sendMessage and editMessageText refuse each text with a parse mode (400).</summary>
     public bool RefuseHtml { get; set; }
 
+    /// <summary>If true, setMyCommands answers 400 (telegram-menu: a failed list call).</summary>
+    public bool RefuseCommands { get; set; }
+
+    /// <summary>If true, editMessageText answers 400 "message is not modified".</summary>
+    public bool NotModified { get; set; }
+
     public IReadOnlyList<BotCall> Calls
     {
         get { lock (_calls) return _calls.ToList(); }
@@ -136,6 +142,12 @@ public sealed class FakeBotApi : HttpMessageHandler
                 }
             case "sendMessage" when ChatBlocked:
                 return Json(HttpStatusCode.Forbidden, new JsonObject { ["ok"] = false, ["error_code"] = 403, ["description"] = "Forbidden: bot was blocked by the user" });
+            case "editMessageText" when NotModified:
+                return Json(HttpStatusCode.BadRequest, new JsonObject
+                {
+                    ["ok"] = false, ["error_code"] = 400,
+                    ["description"] = "Bad Request: message is not modified: specified new message content and reply markup are exactly the same",
+                });
             case "sendMessage" or "editMessageText":
                 if (RefuseHtml && body["parse_mode"] is not null)
                     return Json(HttpStatusCode.BadRequest, new JsonObject { ["ok"] = false, ["error_code"] = 400, ["description"] = "Bad Request: can't parse entities" });
@@ -145,6 +157,10 @@ public sealed class FakeBotApi : HttpMessageHandler
                     ["chat"] = new JsonObject { ["id"] = body["chat_id"]!.GetValue<long>() },
                 });
             case "answerCallbackQuery":
+                return Ok(JsonValue.Create(true));
+            case "setMyCommands" when RefuseCommands:
+                return Json(HttpStatusCode.BadRequest, new JsonObject { ["ok"] = false, ["error_code"] = 400, ["description"] = "Bad Request: BOT_COMMANDS_TOO_MUCH" });
+            case "setMyCommands" or "deleteMyCommands" or "setChatMenuButton":
                 return Ok(JsonValue.Create(true));
             default:
                 return Json(HttpStatusCode.BadRequest, new JsonObject { ["ok"] = false, ["description"] = "Unknown method " + method });

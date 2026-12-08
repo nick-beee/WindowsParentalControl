@@ -202,8 +202,10 @@ public sealed class TelegramSender(ServerDatabase database, TelegramBot bot, Tim
                     continue;
                 var line = ResultLine(db, ticket, command, now);
                 TelegramStore.SetTicketState(db, ticket.TicketId, TelegramStore.StateDone, command.Result ?? command.State);
+                // telegram-menu (design D4): the result of a lock from the menu gets "Zurück".
+                var keyboard = ticket.Kind == TelegramStore.TicketMenu ? MenuAnswers.BackKeyboard(db, ticket, now) : Keyboard.None();
                 if (ticket.ChatId is { } chat && ticket.ChatMessageId is { } message)
-                    actions.Add(new EditAction(chat, message, DeviceActions.AppendToCard(ticket, line), Keyboard.None()));
+                    actions.Add(new EditAction(chat, message, DeviceActions.AppendToCard(ticket, line), keyboard));
             }
             return actions;
         });
@@ -217,6 +219,8 @@ public sealed class TelegramSender(ServerDatabase database, TelegramBot bot, Tim
             return ServerTelegramTexts.NotReachable;
         var device = ticket.DeviceId is null ? null : DeviceRepository.Get(db, ticket.DeviceId);
         var local = device is null ? now.UtcDateTime : TimeZoneInfo.ConvertTime(now, DeviceClock.ZoneOf(device.ControlTimeZone).Zone).DateTime;
+        if (ticket.Kind == TelegramStore.TicketMenu)
+            return MenuAnswers.LockResult(db, ticket, command.Result);
         if (ticket.Kind == TelegramStore.TicketAdminVerify)
         {
             return command.Result switch

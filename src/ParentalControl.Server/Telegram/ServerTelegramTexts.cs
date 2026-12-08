@@ -41,6 +41,7 @@ public static class ServerTelegramTexts
     public static string Help(TelegramMarkup m) =>
         "🛡️ " + m.Bold("Parental Control – Server") + "\n\n"
         + "Befehle:\n"
+        + Domain.ParentMenu.MenuTexts.HelpLines(m)
         + "• " + m.Code("/status") + " — Stand jedes PCs: zuletzt gesehen, Richtlinie, Bildschirmzeit heute, offene Anfragen\n"
         + "• " + m.Code("/break") + " — Laufende Pausen anzeigen und eine Pause beenden\n"
         + Domain.Schedule.TodayTelegramTexts.HelpLine(m) + "\n"

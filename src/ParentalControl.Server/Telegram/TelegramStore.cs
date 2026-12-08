@@ -49,6 +49,15 @@ public static class TelegramStore
     /// <summary>The buttons of one user of <c>/heute</c> (bedtime-extension, design D10). ref_id is the SID of the user.</summary>
     public const string TicketToday = "today";
 
+    /// <summary>
+    /// One state of a message of the Parent Menu (telegram-menu, design D3). ref_id is the JSON state of
+    /// <see cref="MenuAnswers"/>; options are the codes of its buttons. Each render makes a new ticket.
+    /// </summary>
+    public const string TicketMenu = "menu";
+
+    /// <summary>A menu ticket is valid this long (telegram-menu, spec "Old menus expire").</summary>
+    public static readonly TimeSpan MenuLifetime = TimeSpan.FromHours(1);
+
     public const string StateOpen = "open";
     public const string StateAwaitingReason = "awaiting_reason";
     public const string StateAwaitingCommand = "awaiting_command";
