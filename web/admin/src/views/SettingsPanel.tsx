@@ -1,16 +1,15 @@
-import { Save } from 'lucide-react'
+import { Save, Settings as SettingsIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useApi, useHost } from '../api/context'
 import type { LanguagePresetName, Settings } from '../api/types'
-import { Modal } from '../components/Modal'
 import { errorMessage, useNotify } from '../components/notices'
 import { t } from '../i18n'
 
 /**
- * Telegram notifications, the request limit, the warning intervals, the Language Preset, the prompt answer presets and
+ * The page "Einstellungen" (ADR 0018): Telegram notifications, the request limit, the warning intervals, the Language Preset, the prompt answer presets and
  * the texts of the category, break and block messages.
  */
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
+export function SettingsPanel({ onSaved }: { onSaved?: () => void }) {
   const api = useApi()
   const host = useHost()
   const notify = useNotify()
@@ -87,7 +86,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         languagePreset: settings.languagePreset,
       })
       notify.ok(t.settingsSaved)
-      onClose()
+      onSaved?.()
     } catch (e) {
       notify.error(`${t.settingsSaveFailed} ${errorMessage(e)}`)
     } finally {
@@ -96,21 +95,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal
-      title={`${t.settingsTitle}`}
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            {t.cancel}
-          </button>
-          <button type="button" className="btn btn-primary" disabled={!settings || saving} onClick={() => void save()}>
-            <Save aria-hidden="true" />{saving ? t.saving : t.save}
-          </button>
-        </>
-      }
-    >
-      <p className="modal-text">{t.settingsText}</p>
+    <section className="card" aria-labelledby="settings-title">
+      <h2 id="settings-title">
+        <SettingsIcon aria-hidden="true" />
+        {t.settingsTitle}
+      </h2>
+      <p className="hint">{t.settingsText}</p>
       {loadError && <div className="banner banner-error">{`${t.settingsLoadFailed} ${loadError}`}</div>}
       {!settings && !loadError && <p className="muted">{t.loading}</p>}
       {settings && (
@@ -228,6 +218,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       )}
-    </Modal>
+      <div className="panel-foot">
+        <button type="button" className="btn btn-primary" disabled={!settings || saving} onClick={() => void save()}>
+          <Save aria-hidden="true" />
+          {saving ? t.saving : t.save}
+        </button>
+      </div>
+    </section>
   )
 }

@@ -10,8 +10,8 @@ import { categories, rules, schedule, XSS } from '../test/fixtures'
 import { CategoriesPanel } from '../views/CategoriesPanel'
 import { LOCK_DELAYS } from './LockDialog'
 import { ScheduleDialog, applyPreset } from './ScheduleDialog'
-import { SettingsDialog } from './SettingsDialog'
-import { UpdateDialog, releaseNoteLines } from './UpdateDialog'
+import { SettingsPanel } from '../views/SettingsPanel'
+import { UpdatePanel, releaseNoteLines } from '../views/UpdatePanel'
 
 function last(calls: Call[], key: string): Call | undefined {
   return calls.filter((c) => `${c.method} ${c.path}` === key).at(-1)
@@ -244,7 +244,7 @@ describe('ScheduleDialog', () => {
   })
 })
 
-describe('UpdateDialog', () => {
+describe('UpdatePanel (page Update)', () => {
   const update: UpdateCheck = {
     currentVersion: 'v1.6.0',
     latestVersion: '1.7.0',
@@ -264,7 +264,7 @@ describe('UpdateDialog', () => {
     const onChecked = vi.fn()
     const { container } = render(
       <NoticeProvider>
-        <UpdateDialog onClose={vi.fn()} onChecked={onChecked} />
+        <UpdatePanel onChecked={onChecked} />
       </NoticeProvider>,
     )
     expect(await screen.findByText(`• feat: new ${XSS}`)).toBeInTheDocument()
@@ -278,7 +278,7 @@ describe('UpdateDialog', () => {
     mockFetch({ 'GET /api/admin/update/check': { ...update, hasUpdate: false, error: 'GitHub nicht erreichbar' } })
     render(
       <NoticeProvider>
-        <UpdateDialog onClose={vi.fn()} onChecked={vi.fn()} />
+        <UpdatePanel onChecked={vi.fn()} />
       </NoticeProvider>,
     )
     expect(await screen.findByText(t.updateFailed('GitHub nicht erreichbar'))).toBeInTheDocument()
@@ -286,7 +286,7 @@ describe('UpdateDialog', () => {
   })
 })
 
-describe('SettingsDialog', () => {
+describe('SettingsPanel (page Einstellungen)', () => {
   it('loads and saves the settings', async () => {
     const calls = mockFetch({
       'GET /api/admin/settings': {
@@ -314,10 +314,10 @@ describe('SettingsDialog', () => {
     const onClose = vi.fn()
     render(
       <NoticeProvider>
-        <SettingsDialog onClose={onClose} />
+        <SettingsPanel onSaved={onClose} />
       </NoticeProvider>,
     )
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('region', { name: t.settingsTitle })
     expect(await within(dialog).findByText(/Telegram sind noch nicht eingerichtet/)).toBeInTheDocument()
     await userEvent.click(within(dialog).getByLabelText(t.notifySignOut))
     await userEvent.click(within(dialog).getByLabelText(t.notifyBreak))
@@ -370,10 +370,10 @@ describe('SettingsDialog', () => {
     })
     render(
       <NoticeProvider>
-        <SettingsDialog onClose={vi.fn()} />
+        <SettingsPanel />
       </NoticeProvider>,
     )
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('region', { name: t.settingsTitle })
     expect(await within(dialog).findByLabelText(t.maxDailyRequestsLabel)).toHaveValue(1)
     expect(within(dialog).getByLabelText(t.alertIntervalsLabel)).toHaveValue('15,5,1')
     expect(within(dialog).getByLabelText(t.languagePresetLabel)).toHaveValue('de')
@@ -389,10 +389,10 @@ describe('SettingsDialog', () => {
     const onClose = vi.fn()
     render(
       <NoticeProvider>
-        <SettingsDialog onClose={onClose} />
+        <SettingsPanel onSaved={onClose} />
       </NoticeProvider>,
     )
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('region', { name: t.settingsTitle })
     const maxRequests = await within(dialog).findByLabelText(t.maxDailyRequestsLabel)
     await userEvent.clear(maxRequests)
     if (typed) await userEvent.type(maxRequests, typed)
@@ -409,10 +409,10 @@ describe('SettingsDialog', () => {
     })
     render(
       <NoticeProvider>
-        <SettingsDialog onClose={vi.fn()} />
+        <SettingsPanel />
       </NoticeProvider>,
     )
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('region', { name: t.settingsTitle })
     const alerts = await within(dialog).findByLabelText(t.alertIntervalsLabel)
     await userEvent.clear(alerts)
     await userEvent.type(alerts, 'abc')

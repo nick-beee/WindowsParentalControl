@@ -229,7 +229,7 @@
   .nav-link {
     @apply flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-muted no-underline transition-colors hover:bg-surface-2 hover:text-ink hover:no-underline;
   }
-  .nav-link[aria-current='true'] {
+  .nav-link[aria-current='page'] {
     @apply bg-brand-soft text-brand-text;
   }
   .nav-link svg {
@@ -257,7 +257,7 @@
     @apply mx-auto w-full max-w-6xl px-3 py-5 sm:px-6 sm:py-7;
   }
   .page-section {
-    @apply mb-8 scroll-mt-20;
+    @apply mb-8;
   }
   .section-stack {
     @apply flex flex-col gap-5;
@@ -267,6 +267,60 @@
   }
   .status-dot {
     @apply inline-block size-2 shrink-0 rounded-full bg-ok;
+  }
+  .status-dot-off {
+    @apply bg-subtle;
+  }
+
+  /* ── The page "Übersicht": one tile for each child (ADR 0018) ── */
+  .tile-grid {
+    @apply mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3;
+  }
+  .child-tile {
+    @apply flex min-w-0 flex-col gap-3 rounded-xl border border-line bg-surface-2/40 p-4;
+  }
+  .child-head {
+    @apply flex min-w-0 items-center gap-3;
+  }
+  .avatar {
+    @apply grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-brand-text;
+  }
+  .child-name {
+    @apply min-w-0 flex-1 truncate text-base font-semibold;
+  }
+  .child-time {
+    @apply flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm;
+  }
+  .child-big {
+    @apply text-2xl font-semibold tracking-tight text-ink;
+    font-variant-numeric: tabular-nums;
+  }
+  .meter {
+    @apply h-2 w-full overflow-hidden rounded-full bg-surface-2;
+  }
+  .meter-bar {
+    @apply h-full rounded-full bg-brand transition-[width];
+  }
+  .meter-bar[data-level='high'] {
+    @apply bg-warn;
+  }
+  .child-line {
+    @apply flex items-center gap-2 text-sm text-muted;
+  }
+  .child-line svg {
+    @apply size-4 shrink-0;
+  }
+  .child-note {
+    @apply text-xs text-subtle;
+  }
+  .child-actions {
+    @apply mt-auto border-t border-line pt-3;
+  }
+  .empty-state {
+    @apply flex flex-col items-center gap-3 py-10 text-center text-muted;
+  }
+  .empty-icon {
+    @apply size-10 text-subtle;
   }
 
   /* ── Layout helpers of the cards ── */
@@ -296,6 +350,9 @@
   }
   .section-head {
     @apply mb-4;
+  }
+  .panel-foot {
+    @apply mt-5 flex flex-wrap justify-end gap-2 border-t border-line pt-4;
   }
 
   /* ── Card ── */

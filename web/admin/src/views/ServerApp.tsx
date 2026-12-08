@@ -1,21 +1,51 @@
 import { AppWindow, ChartColumn, Clock, LayoutDashboard, LogOut, Monitor, RefreshCw, Send, Settings } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ADMIN_PAGE, api, createApi, deviceBase } from '../api/client'
 import { ApiProvider } from '../api/context'
 import { serverApi } from '../api/server'
 import type { Device } from '../api/types'
-import { AppShell, PageSection, type NavItem } from '../components/AppShell'
+import { AppShell, Page, type NavItem } from '../components/AppShell'
 import { NoticeProvider, errorMessage, useNotify } from '../components/notices'
-import { SettingsDialog } from '../dialogs/SettingsDialog'
 import { t } from '../i18n'
+import { routeHref, useHashRoute } from '../router'
+import { CommandsCard } from '../server/CommandsCard'
+import { DeviceBar } from '../server/DeviceBar'
 import { DevicesCard } from '../server/DevicesCard'
+import { DeviceUsersCard } from '../server/DeviceUsersCard'
 import { deviceLabel } from '../server/deviceLabel'
-import { DeviceView } from '../server/DeviceView'
 import { PairingDialog } from '../server/PairingDialog'
+import { ServerOverview } from '../server/ServerOverview'
 import { TelegramCard } from '../server/TelegramCard'
+import { UsageCard } from '../server/UsageCard'
+import { useDeviceCommands } from '../server/useDeviceCommands'
+import { AppsPage, TimesPage, UsagePage, initialUsageFilter, type UsageFilter } from './pages'
+import { SettingsPanel } from './SettingsPanel'
 
 /** The device list reloads every 30 seconds (the last contact and the revisions). */
 export const DEVICE_LIST_REFRESH_MS = 30_000
+
+/** The pages of the server (ADR 0018), in the order of the sidebar. */
+export const SERVER_ROUTES = ['uebersicht', 'zeiten', 'apps', 'nutzung', 'pcs', 'telegram', 'einstellungen'] as const
+export type ServerRoute = (typeof SERVER_ROUTES)[number]
+
+/** The selected PC stays for the next visit of the parent (a convenience of the browser only). */
+const DEVICE_KEY = 'pc-admin-device'
+
+function storedDevice(): string | null {
+  try {
+    return window.localStorage.getItem(DEVICE_KEY)
+  } catch {
+    return null
+  }
+}
+
+function storeDevice(deviceId: string): void {
+  try {
+    window.localStorage.setItem(DEVICE_KEY, deviceId)
+  } catch {
+    // Without storage the selection is lost at a reload.
+  }
+}
 
 interface Props {
   version: string
@@ -24,9 +54,11 @@ interface Props {
 }
 
 /**
- * The signed-in page of the Policy Server (central-policy-server design D16; spec "German web admin on the server"):
- * the device list with "PC hinzufügen" and "PC entfernen", the device picker, and the cards of the selected PC. The
- * frame (AppShell, ADR 0018) has a link for each part of the page.
+ * The signed-in page of the Policy Server (central-policy-server design D16; spec "German web admin on the server").
+ * The frame (AppShell, ADR 0018) has one page for each item of the sidebar: the overview of all PCs, the pages of the
+ * selected PC (times, apps, usage, settings), the device list with "PC hinzufügen" and "PC entfernen", and Telegram.
+ * Only the page of the route loads and refreshes its data; the device list of the frame reloads every 30 seconds,
+ * because the picker, the sidebar and the overview need it.
  */
 export function ServerApp({ version, onSignedOut = () => window.location.assign(ADMIN_PAGE) }: Props) {
   return (
@@ -38,11 +70,13 @@ export function ServerApp({ version, onSignedOut = () => window.location.assign(
 
 function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: () => void }) {
   const notify = useNotify()
+  const route = useHashRoute(SERVER_ROUTES, 'uebersicht')
   const [devices, setDevices] = useState<Device[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [chosenId, setChosenId] = useState<string | null>(null)
+  const [chosenId, setChosenId] = useState<string | null>(storedDevice)
   const [pairing, setPairing] = useState(false)
-  const [settings, setSettings] = useState(false)
+  const [refresh, setRefresh] = useState(0)
+  const [usageFilter, setUsageFilter] = useState<UsageFilter>(initialUsageFilter)
 
   const loadDevices = useCallback(async () => {
     try {
@@ -66,6 +100,11 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
   const deviceClient = useMemo(() => (selectedId ? createApi(deviceBase(selectedId)) : null), [selectedId])
 
   const labelOf = (device: Device) => deviceLabel(device, devices ?? [])
+
+  function choose(deviceId: string) {
+    setChosenId(deviceId)
+    storeDevice(deviceId)
+  }
 
   async function remove(device: Device) {
     if (!window.confirm(t.confirmRemoveDevice(labelOf(device)))) return
@@ -91,14 +130,11 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
     void loadDevices()
   }, [loadDevices])
 
-  const closeSettings = useCallback(() => setSettings(false), [])
-
-  // The parts of the selected PC exist only with a PC.
-  // Without a PC (none paired yet) the page starts with the device list.
-  const showOverview = selected !== null || (devices?.length ?? 0) > 0
+  // The pages of a PC are in the sidebar while the list loads (a reload of such a page keeps it) and with a PC.
+  const showDevicePages = devices === null || selected !== null
   const nav: NavItem[] = [
-    ...(showOverview ? [{ id: 'uebersicht', label: t.navOverview, icon: LayoutDashboard }] : []),
-    ...(selected
+    { id: 'uebersicht', label: t.navOverview, icon: LayoutDashboard },
+    ...(showDevicePages
       ? [
           { id: 'zeiten', label: t.navTimes, icon: Clock },
           { id: 'apps', label: t.navApps, icon: AppWindow },
@@ -107,6 +143,7 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
       : []),
     { id: 'pcs', label: t.navPcs, icon: Monitor },
     { id: 'telegram', label: t.navTelegram, icon: Send },
+    ...(showDevicePages ? [{ id: 'einstellungen', label: t.navSettings, icon: Settings }] : []),
   ]
 
   const picker = active.length > 0 && (
@@ -114,7 +151,7 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
       <label className="field" htmlFor="device-picker">
         {t.devicePickerLabel}
       </label>
-      <select id="device-picker" value={selectedId ?? ''} onChange={(e) => setChosenId(e.target.value)}>
+      <select id="device-picker" value={selectedId ?? ''} onChange={(e) => choose(e.target.value)}>
         {active.map((d) => (
           <option key={d.deviceId} value={d.deviceId}>
             {labelOf(d)}
@@ -124,22 +161,86 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
     </div>
   )
 
+  /** A page of the selected PC: the head with the picker, then the cards of the page in the client of the device. */
+  function devicePage(content: ReactNode) {
+    if (devices === null) return <div className="card muted">{loadError ?? t.loading}</div>
+    if (!selected || !deviceClient) {
+      return (
+        <div className="card empty">
+          <p>{t.overviewNoDevices}</p>
+          <a href={routeHref('pcs')}>{t.overviewDevicePage}</a>
+        </div>
+      )
+    }
+    return (
+      // A new key for each device: the cards start again and drop the answers for the previous device.
+      <ApiProvider key={selected.deviceId} value={deviceClient} host="server">
+        <DeviceBar device={selected} label={labelOf(selected)} picker={picker} />
+        {content}
+      </ApiProvider>
+    )
+  }
+
+  let content: ReactNode
+  switch (route) {
+    case 'zeiten':
+      content = devicePage(<TimesPage refresh={refresh} />)
+      break
+    case 'apps':
+      content = devicePage(<AppsPage refresh={refresh} />)
+      break
+    case 'nutzung':
+      content = devicePage(
+        <UsagePage filter={usageFilter} onFilter={setUsageFilter} refresh={refresh} before={selectedId && <UsageCard deviceId={selectedId} />} />,
+      )
+      break
+    case 'einstellungen':
+      content = devicePage(<SettingsPanel />)
+      break
+    case 'pcs':
+      content = (
+        <>
+          <DevicesCard
+            devices={devices}
+            loadError={loadError}
+            selectedId={selectedId}
+            onSelect={choose}
+            onRemove={(d) => void remove(d)}
+            onAdd={() => setPairing(true)}
+          />
+          {selected && deviceClient && (
+            <ApiProvider key={selected.deviceId} value={deviceClient} host="server">
+              <DeviceCommandsSection device={selected} client={deviceClient} />
+            </ApiProvider>
+          )}
+        </>
+      )
+      break
+    case 'telegram':
+      content = <TelegramCard />
+      break
+    default:
+      content = <ServerOverview devices={devices} labelOf={labelOf} refresh={refresh} onAddDevice={() => setPairing(true)} />
+  }
+
   return (
     <AppShell
       subtitle={t.shellServer}
       version={version}
       nav={nav}
-      navActions={
-        selected && (
-          <button type="button" className="nav-link" onClick={() => setSettings(true)}>
-            <Settings aria-hidden="true" />
-            {t.settings}
-          </button>
-        )
-      }
+      active={route}
       actions={
         <>
-          <button type="button" className="btn btn-icon" aria-label={t.refresh} title={t.refresh} onClick={() => void loadDevices()}>
+          <button
+            type="button"
+            className="btn btn-icon"
+            aria-label={t.refresh}
+            title={t.refresh}
+            onClick={() => {
+              void loadDevices()
+              setRefresh((n) => n + 1)
+            }}
+          >
             <RefreshCw aria-hidden="true" />
           </button>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => void logout()}>
@@ -149,35 +250,20 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
         </>
       }
     >
-      {selected && deviceClient ? (
-        // A new key for each device: the cards start again and drop the answers for the previous device.
-        <ApiProvider key={selected.deviceId} value={deviceClient} host="server">
-          <DeviceView device={selected} label={labelOf(selected)} picker={picker} />
-          {settings && <SettingsDialog onClose={closeSettings} />}
-        </ApiProvider>
-      ) : (
-        showOverview && (
-          <PageSection id="uebersicht">
-            <div className="card empty">{t.noDeviceSelected}</div>
-          </PageSection>
-        )
-      )}
-
-      <PageSection id="pcs">
-        <DevicesCard
-          devices={devices}
-          loadError={loadError}
-          selectedId={selectedId}
-          onSelect={setChosenId}
-          onRemove={(d) => void remove(d)}
-          onAdd={() => setPairing(true)}
-        />
-      </PageSection>
-      <PageSection id="telegram">
-        <TelegramCard />
-      </PageSection>
-
+      <Page>{content}</Page>
       {pairing && <PairingDialog onClose={closePairing} />}
     </AppShell>
+  )
+}
+
+/** The users of the selected PC with the Server Commands, and the list of the commands (page "PCs"). */
+function DeviceCommandsSection({ device, client }: { device: Device; client: ReturnType<typeof createApi> }) {
+  const { actions, dialog, version } = useDeviceCommands(device.deviceId, client)
+  return (
+    <>
+      <DeviceUsersCard users={device.users} actions={actions} />
+      <CommandsCard deviceId={device.deviceId} version={version} />
+      {dialog}
+    </>
   )
 }

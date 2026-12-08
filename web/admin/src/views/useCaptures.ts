@@ -54,6 +54,18 @@ export function useCaptures(filterUser: string, activeChildren: string[], refres
     return () => list.forEach((id) => window.clearTimeout(id))
   }, [])
 
+  // The watch mode ends when the page closes (another page of the sidebar): only the open page loads data (ADR 0018).
+  const watching = useRef<string | null>(null)
+  useEffect(() => {
+    watching.current = watchUser
+  }, [watchUser])
+  useEffect(
+    () => () => {
+      if (watching.current) void api.setWatchMode(watching.current, false).catch(() => {})
+    },
+    [],
+  )
+
   // Watch mode: reload every 10 s, and send a heartbeat every 60 s so the service keeps it on.
   useEffect(() => {
     if (!watchUser) return

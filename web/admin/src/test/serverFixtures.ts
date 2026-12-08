@@ -1,5 +1,5 @@
 import type { Device, ServerCommand, UsageRange } from '../api/types'
-import { categories, dashboard, rules } from './fixtures'
+import { categories, dashboard, rules, schedule } from './fixtures'
 
 export function device(overrides: Partial<Device> = {}): Device {
   return {
@@ -61,6 +61,7 @@ export function deviceRoutes(deviceId: string, overrides: Record<string, unknown
     [`GET ${base}/blocked-starts`]: { date: '2026-12-01', starts: [] },
     [`GET ${base}/commands`]: { commands: [] },
     [`GET ${base}/usage`]: usage({ deviceId }),
+    [`GET ${base}/schedule`]: schedule,
     ...overrides,
   }
 }
