@@ -442,6 +442,9 @@ public sealed class BreakEnforcer
 
         var stored = BreakRepository.GetRule(user.Id);
         var on = stored with { Enabled = true };
+        // A running Break keeps the session locked after its end (hard rule). A message with a timeout can close before
+        // the child unlocks, so in that case the message stays until the child closes it (VM 102 check 6.3).
+        var breakWasRunning = off && GetRunningBreakEnd(user.Id) is not null;
         var result = off
             ? Apply(user.Id, (_, state, now) => BreakPlanner.ChangeRule(on, on with { Enabled = false }, state, now))
             : Apply(user.Id, (_, state, now) => BreakPlanner.ChangeRule(on with { Enabled = false }, stored, state, now));
@@ -453,7 +456,7 @@ public sealed class BreakEnforcer
         {
             var texts = SessionTexts.For(SettingsRepository.GetLanguagePreset());
             var (title, body) = TodayNotices.BreaksMessage(texts, off);
-            try { TodayNotices.ShowInSessions(user.Sid, title, body); }
+            try { TodayNotices.ShowInSessions(user.Sid, title, body, breakWasRunning ? 0 : 20); }
             catch (Exception ex) { _logger.Warning(ex, "Breaks Off Today message to {Username} failed", user.Username); }
         }
     }

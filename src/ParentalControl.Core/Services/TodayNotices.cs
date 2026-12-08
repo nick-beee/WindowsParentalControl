@@ -55,7 +55,10 @@ public static class TodayNotices
     public static (string Title, string Body) BreaksMessage(TextSet texts, bool off) =>
         (texts["breaks_off_title"], texts[off ? "breaks_off_body" : "breaks_on_body"]);
 
-    /// <summary>Shows a message in each active session of the user (the same path as the bonus message).</summary>
+    /// <summary>
+    /// Shows a message in each active session of the user (the same path as the bonus message). A timeout of 0 keeps the
+    /// message until the child closes it.
+    /// </summary>
     public static void ShowInSessions(string sid, string title, string body, int timeoutSeconds = 20)
     {
         foreach (var session in SessionManager.GetActiveSessions().Where(s => s.Sid == sid))
