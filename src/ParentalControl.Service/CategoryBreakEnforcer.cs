@@ -12,8 +12,11 @@ namespace ParentalControl.Service;
 
 /// <summary>The Category Break Rule and the state of one App Category of one Restricted User, for the admin API and Telegram.</summary>
 /// <param name="Rule">The stored rule, or null if the category has no rule.</param>
+/// <param name="TodayPlan">The Break Plan of the whole day of a category with a Category Limit (even-break-pacing, design
+/// D8), or null.</param>
+/// <param name="BreakPointMinutes">The Break Point of the current cycle, or null before its first tick.</param>
 public sealed record CategoryBreakStatus(AppCategory Category, CategoryBreakRule? Rule, int PlayMinutes, DateTime? BreakStartedUtc,
-    DateTime? BreakEndsUtc);
+    DateTime? BreakEndsUtc, BreakPace? TodayPlan = null, int? BreakPointMinutes = null);
 
 /// <summary>
 /// Runs the Category Breaks of the Restricted Users (change <c>category-breaks</c>, design D4, D5, D13). It stores the
@@ -149,13 +152,26 @@ public sealed class CategoryBreakEnforcer
     {
         EnsureStarted();
         var list = new List<CategoryBreakStatus>();
+        DayLimits? dayLimits = null;
+        try
+        {
+            var today = ControlTime.Current.Today;
+            dayLimits = CategoryConfigCache.Current.Calculator.Evaluate(today, UsageLedger.Shared.CategoryUsage(userId, today),
+                UsageRepository.GetUsage(userId, today)?.BonusMinutes ?? 0);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Category Limits of user {UserId} for the Break Plan failed", userId);
+        }
         foreach (var category in CategoryBreakRule.AllowedCategories)
         {
             var (result, rule) = Apply(userId, category, (r, state, _) => (new CategoryBreakResult(state, []), r));
             // A rule that changed outside the enforcer runs its change step here; its actions (an end) must not get lost.
             RunActions(userId, category, result.Actions);
             var s = result.State;
-            list.Add(new CategoryBreakStatus(category, rule, s.PlayMinutes, s.BreakStartedUtc, s.BreakEndsUtc));
+            var plan = rule is null ? null
+                : BreakPacing.CategoryDayPlan(rule.Enabled, rule.UseMinutes, rule.BreakMinutes, dayLimits?.CategoryLimit(category)?.LimitMinutes);
+            list.Add(new CategoryBreakStatus(category, rule, s.PlayMinutes, s.BreakStartedUtc, s.BreakEndsUtc, plan, s.PlannedPlayMinutes));
         }
         return list;
     }
@@ -344,14 +360,21 @@ public sealed class CategoryBreakEnforcer
         var dayLimits = config.Calculator.Evaluate(today, UsageLedger.Shared.CategoryUsage(user.Id, today),
             UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0);
 
+        var day = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         foreach (var category in categories)
         {
+            // even-break-pacing, design D4, D7: the basis of the plan is the day and the Category Limit with its bonus.
+            // A reached limit that no longer stops the play (an exe with a longer App Limit) is a new basis: the Break Point
+            // of the limit plan no longer applies.
+            var limitMinutes = dayLimits.CategoryLimit(category)?.LimitMinutes;
+            var minutesUntilLimit = MinutesUntilCategoryLimit(user.Id, category, dayLimits);
             var tick = new CategoryBreakTick(
                 SessionBlocked: sessionBreakRuns || unlocked.Count == 0,
                 MinutesUntilSessionEnd: minutesUntilSessionEnd,
                 MinutesUntilSessionBreak: minutesUntilSessionBreak,
-                MinutesUntilCategoryLimit: MinutesUntilCategoryLimit(user.Id, category, dayLimits),
-                ScheduleEndUtc: scheduleEndUtc);
+                MinutesUntilCategoryLimit: minutesUntilLimit,
+                ScheduleEndUtc: scheduleEndUtc,
+                PlanBasis: CategoryBreakPlanner.PlanBasis(day, limitMinutes, limitEnded: limitMinutes is not null && minutesUntilLimit is null));
             var result = Apply(user.Id, category, (rule, state, now) => CategoryBreakPlanner.Tick(rule, state, now, tick));
             RunActions(user.Id, category, result.Actions, user, unlocked);
         }

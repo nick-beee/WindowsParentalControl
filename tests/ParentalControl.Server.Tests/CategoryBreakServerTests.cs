@@ -206,7 +206,7 @@ public class CategoryBreakServerTests
 
         // The response of a PUT is the category item of the PC: category, enabled, useMinutes, breakMinutes, playMinutes, breakEndsAt.
         var put = await ServerFixture.ReadJsonAsync(await admin.PutAsync(Path(pc, kid, "video"), Rule(true, 45, 10)));
-        Assert.Equal(["category", "enabled", "useMinutes", "breakMinutes", "playMinutes", "breakEndsAt"], put.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["category", "enabled", "useMinutes", "breakMinutes", "playMinutes", "breakEndsAt", "breakPointMinutes", "todayPlan"], put.EnumerateObject().Select(p => p.Name));
         Assert.Equal("Video", put.GetProperty("category").GetString());
         Assert.Equal(0, put.GetProperty("playMinutes").GetInt32());
         Assert.Equal(JsonValueKind.Null, put.GetProperty("breakEndsAt").ValueKind);

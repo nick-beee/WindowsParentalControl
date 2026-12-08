@@ -32,12 +32,15 @@ public sealed record CategoryBreakResult(CategoryBreakState State, IReadOnlyList
 /// Limits): 0 if it ends in this tick. Null if the category has no limit, or if the limit already ended in an earlier tick
 /// (then only an exe with a longer App Limit can still add play time, and its Category Break applies).</param>
 /// <param name="ScheduleEndUtc">The end of today's Schedule Window, or null without a schedule.</param>
+/// <param name="PlanBasis">The basis of the Break Plan: the day and the Category Limit with its Bonus Minutes. A new basis
+/// gives a new plan (even-break-pacing, design D4, D7). Null: the basis never changes.</param>
 public readonly record struct CategoryBreakTick(
     bool SessionBlocked,
     int? MinutesUntilSessionEnd,
     int? MinutesUntilSessionBreak,
     int? MinutesUntilCategoryLimit,
-    DateTime? ScheduleEndUtc)
+    DateTime? ScheduleEndUtc,
+    string? PlanBasis = null)
 {
     /// <summary>A tick without a limit, a schedule and a session Break.</summary>
     public static CategoryBreakTick Free { get; } = new(false, null, null, null, null);
@@ -101,8 +104,8 @@ public static class CategoryBreakPlanner
 
     /// <summary>
     /// The tick of one Restricted User and App Category: ends a Category Break at its end time (or because the rule is
-    /// off), finds a Category Rest, sends the warnings and starts a Category Break when the Category Play Time reaches N.
-    /// A running Category Break continues while the session is locked (design D5).
+    /// off), finds a Category Rest, sends the warnings and starts a Category Break when the Category Play Time reaches the Break
+    /// Point (even-break-pacing). A running Category Break continues while the session is locked (design D5).
     /// </summary>
     public static CategoryBreakResult Tick(CategoryBreakRule? rule, CategoryBreakState state, DateTime nowUtc, CategoryBreakTick tick)
     {
@@ -123,12 +126,13 @@ public static class CategoryBreakPlanner
         if (settled.LastPlayUtc is { } last && nowUtc - last >= TimeSpan.FromMinutes(rule.BreakMinutes) && settled.PlayMinutes != 0)
             settled = settled.ResetCycle();
 
-        var minutesLeft = rule.UseMinutes - settled.PlayMinutes;
-
         // The session limits and the session Break come first: no start and no warning in a tick in which they lock or
         // run, or within the margin of the end of the Allowance Time or the Schedule Window.
         if (tick.SessionBlocked || tick.MinutesUntilSessionEnd is { } sessionEnd && sessionEnd <= SessionEndMarginMinutes)
             return new CategoryBreakResult(settled, list);
+
+        settled = WithBreakPoint(rule, settled, tick);
+        var minutesLeft = settled.PlannedPlayMinutes!.Value - settled.PlayMinutes;
 
         // A limit or a session Break that comes at the same time as the Category Break or before it: its own warnings and
         // its own stop come instead.
@@ -170,6 +174,32 @@ public static class CategoryBreakPlanner
         }
 
         return new CategoryBreakResult(settled, list);
+    }
+
+    /// <summary>
+    /// The basis of the Break Plan of a category (design D4, D7): the day and the Category Limit with its bonus. A reached
+    /// limit that no longer stops the play (<paramref name="limitEnded"/>) is a basis of its own: the Break Point becomes N.
+    /// </summary>
+    public static string PlanBasis(string day, int? limitMinutes, bool limitEnded) =>
+        $"{day}|{limitMinutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}{(limitEnded ? "|ended" : "")}";
+
+    /// <summary>
+    /// The state with the Break Point of the cycle (even-break-pacing, design D4, D7). A stored point with the same basis
+    /// stays; after a warning of the cycle it stays also with a new basis. Else the point comes from the Break Plan of the
+    /// Category Play Time and the remaining Category Limit (N without a limit), at least 5 minutes ahead and at most N.
+    /// </summary>
+    public static CategoryBreakState WithBreakPoint(CategoryBreakRule rule, CategoryBreakState state, CategoryBreakTick tick)
+    {
+        if (state.PlannedPlayMinutes is not null && (state.PlanBasis == tick.PlanBasis || state.Warned5))
+            return state.PlanBasis == tick.PlanBasis ? state : state with { PlanBasis = tick.PlanBasis };
+
+        // A warning from before this change promised N (a state without a stored point).
+        if (state.Warned5)
+            return state with { PlannedPlayMinutes = rule.UseMinutes, PlanBasis = tick.PlanBasis };
+
+        var played = state.PlayMinutes;
+        var pace = BreakPacing.Plan(rule.UseMinutes, rule.BreakMinutes, played + tick.MinutesUntilCategoryLimit, null);
+        return state with { PlannedPlayMinutes = BreakPacing.BreakPoint(rule.UseMinutes, played, pace), PlanBasis = tick.PlanBasis };
     }
 
     /// <summary>The Category Break suspended a process: the end message goes out at its end.</summary>
@@ -221,7 +251,7 @@ public static class CategoryBreakPlanner
         if (newRule.UseMinutes != oldRule.UseMinutes)
         {
             var cap = Math.Max(0, newRule.UseMinutes - CategoryBreakRule.FirstWarningMinutes);
-            settled = settled with
+            settled = settled.ClearPlan() with
             {
                 PlayMinutes = Math.Min(settled.PlayMinutes, cap),
                 Warned5 = false,
@@ -235,7 +265,8 @@ public static class CategoryBreakPlanner
     private static bool OtherFirst(CategoryBreakTick tick, int minutesLeft) =>
         tick.MinutesUntilSessionEnd is { } sessionEnd && sessionEnd <= minutesLeft
         || tick.MinutesUntilSessionBreak is { } sessionBreak && sessionBreak <= minutesLeft
-        || tick.MinutesUntilCategoryLimit is { } limit && limit <= minutesLeft;
+        // even-break-pacing, design D5: no Category Break when the Category Limit ends at most 5 minutes after it.
+        || tick.MinutesUntilCategoryLimit is { } limit && limit <= minutesLeft + BreakPacing.EndMarginMinutes;
 
     /// <summary>Ends a stored Category Break whose end time is past. The Category Play Time becomes 0.</summary>
     private static (CategoryBreakState State, IReadOnlyList<CategoryBreakAction> Actions) Settle(

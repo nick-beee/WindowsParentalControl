@@ -151,7 +151,7 @@ The system SHALL have the routes `GET /api/admin/breaks` (Break Rule, state and 
 
 #### Scenario: Read the rules
 - **WHEN** the parent sends `GET /api/admin/breaks` with a valid Admin Session
-- **THEN** the response lists `Kid` with `enabled`, `useMinutes`, `breakMinutes`, `continuousUseMinutes`, `breakEndsAt` (null when no Break runs) and `todayPlan`
+- **THEN** the response lists `Kid` with `enabled`, `useMinutes`, `breakMinutes`, `continuousUseMinutes`, `breakEndsAt` (null when no Break runs), `breakPointMinutes` (the Break Point of the cycle; null for a rule that is off and on the Policy Server) and `todayPlan`
 
 #### Scenario: Plan of today
 - **WHEN** the Break Rule of `Kid` is on with 45/10, the daily allowance of today is 120 minutes, and the Schedule Window is 08:00 to 20:00
@@ -174,7 +174,7 @@ The system SHALL have the routes `GET /api/admin/breaks` (Break Rule, state and 
 - **THEN** the system answers with status 409 and changes nothing
 
 ### Requirement: Admin page for Breaks
-The web admin SHALL show for each Restricted User the Break Rule (on or off, N, M) with fields that the parent can change, the state (the Continuous Use, or the end time of a running Break), and the Break Plan of today when there is one. For a running Break, it SHALL show a button that ends the Break. The settings of the web admin SHALL include `telegram_notify_break` and the three break texts.
+The web admin SHALL show for each Restricted User the Break Rule (on or off, N, M) with fields that the parent can change, the state (the Continuous Use and the Break Point, or the end time of a running Break), and the Break Plan of today when there is one. For a running Break, it SHALL show a button that ends the Break. The settings of the web admin SHALL include `telegram_notify_break` and the three break texts.
 
 #### Scenario: Parent changes the rule on the page
 - **WHEN** the parent sets N to 30 and M to 5 for `Kid` on the page and saves

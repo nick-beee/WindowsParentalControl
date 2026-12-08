@@ -72,7 +72,7 @@ The clamp "at least Continuous Use + 5" makes the 5-minute warning come before e
 
 ### D5. No Break in the last 5 minutes of the day (minimum block)
 
-A plan never gives a short block: with k = ceil(T / N), each block is ceil(T / k) > N / 2 minutes for k ≥ 2, so at least 6 minutes for N = 10, and the 5-minute warning fits. No new setting "minimum block" is needed. An xUnit test covers the bound for each N from 10 to 240 and each T up to 1440.
+A plan never gives a short block: with k = ceil(T / N), T > (k − 1) × N, so each block has at least N / 2 minutes for k ≥ 2 (at least 5 minutes for N = 10), and the 5-minute warning fits. No new setting "minimum block" is needed. An xUnit test covers the bound for each N from 10 to 240 and each T up to 1440.
 
 A short block can still come at the end of the day: from the clamp of D4 after a late bonus, from the Pending Usage (the stored point can be 1 minute before the real end of the allowance), or with the plain rule and a window end. So `Tick` treats the Allowance Time or the Schedule Window as "first" also when it ends at most 5 minutes (`BreakPacing.EndMarginMinutes`) after the Break Point: no warning and no Break. The child then uses the rest of the day, at most N + 5 minutes in one block. The same margin applies to the Category Limit of a Category Break (`CategoryBreakPlanner.OtherFirst`). The margin of 1 minute before and after the end of the session limits for a Category Break stays as it is.
 
@@ -84,13 +84,13 @@ The 5-minute and the 1-minute warnings stay, with the same keys and texts. They 
 
 ### D7. Category Breaks
 
-Same rule if the category has a Category Limit today that has not ended: A = Category Play Time + `MinutesUntilCategoryLimit`, no window term (a Category Break suspends only its category; the session limits come first as today). Without a limit, or after the limit ended (`MinutesUntilCategoryLimit` null; only an exe with a longer App Limit still adds play time), the Break Point is N. The basis uses `LimitStatus.LimitMinutes`, which includes today's Bonus Minutes. `CategoryBreakState` gets `PlannedPlayMinutes` and `PlanBasis` with the same rules as D4.
+Same rule if the category has a Category Limit today that has not ended: A = Category Play Time + `MinutesUntilCategoryLimit`, no window term (a Category Break suspends only its category; the session limits come first as today). Without a limit, or after the limit ended (`MinutesUntilCategoryLimit` null; only an exe with a longer App Limit still adds play time), the Break Point is N. The basis uses `LimitStatus.LimitMinutes`, which includes today's Bonus Minutes, and gets the suffix `|ended` after the limit ended, so that the Break Point of the limit plan moves to N and the warnings come again. `CategoryBreakState` gets `PlannedPlayMinutes` and `PlanBasis` with the same rules as D4.
 
 `BreakEnforcer.MinutesUntilNextBreak` gives the stored Break Point minus Continuous Use (N if none is stored yet), so the rule "the session Break comes first" uses the real next Break.
 
 ### D8. Display in the web admin
 
-New field `todayPlan` in each item of `GET /api/admin/breaks` and in each category item of `GET /api/admin/category-breaks`, on the PC and on the Policy Server: `{ blocks, blockMinutes, breaks, playMinutes }` or null. It is the plan of the whole day, from the values at the start of the day: `BreakPacing.DayPlan(rule, dailyMinutes, bonusMinutes, windowMinutes)` with the daily allowance plus today's Bonus Minutes, and the window length (end − start; null if the end is 23:59 or later; 0 if the end is not after the start). For a category: the Category Limit of today with its bonus, no window. Null if the rule is off or there is no plan. It is not the live plan of the current cycle: a parent understands "3 × 40" for the day; the live state stays the Continuous Use line.
+New field `breakPointMinutes` in the same items: the stored Break Point of the cycle (N before the first tick; null for a rule that is off and on the Policy Server, which has no live state). The state line counts to it ("31 / 40 Min. am Stück") instead of N. New field `todayPlan` in each item of `GET /api/admin/breaks` and in each category item of `GET /api/admin/category-breaks`, on the PC and on the Policy Server: `{ blocks, blockMinutes, breaks, playMinutes }` or null. It is the plan of the whole day, from the values at the start of the day: `BreakPacing.DayPlan(rule, dailyMinutes, bonusMinutes, windowMinutes)` with the daily allowance plus today's Bonus Minutes, and the window length (end − start; null if the end is 23:59 or later; 0 if the end is not after the start). For a category: the Category Limit of today with its bonus, no window. Null if the rule is off or there is no plan. It is not the live plan of the current cycle: a parent understands "3 × 40" for the day; the live state stays the Continuous Use line.
 
 - On the PC, `WebServerHost` computes it from `GetEffectiveLimit` and `UsageRepository.GetUsage` (Control Time Zone), and for a category from `CategoryLimitCalculator` of `CategoryConfigCache`.
 - On the Policy Server, `AdminPolicyApi` computes it from the policy of the device for today in its Control Time Zone (exception, else schedule day, else limit; the same order as `TelegramViews.TodayLimit`), the Category Limits of the policy (weekday or weekend value) and `bonusMinutes` of the usage day that the PC sent for today (0 without one).
@@ -112,6 +112,7 @@ No new policy field, no guard key and no Policy Feature. The behaviour belongs t
 
 - With a window cap, the child gets a little less play time than the plain rule when the plain rule ends the day with a Break that the window cuts short (window 50 minutes, 45/10: plain 45, plan 2 × 20). The parent asked for even blocks; the case needs a window much shorter than the allowance. Accepted.
 - The last block can be up to N + 5 minutes after a late bonus (D5). Accepted: the alternative is a Break of M minutes for a block of 1 to 5 minutes.
+- If the use of a cycle is already N or more when a new plan starts (for example after a restart of the service in the middle of a long cycle without a stored point), the Break Point is N and the Break starts without a 5-minute warning. This is the behaviour before this change. Accepted.
 - A Rest shorter than M inside a cycle with a window cap does not change the stored point, so the window can still cut the last block by a few minutes. Accepted; the next cycle plans again with the real time.
 
 ## Migration

@@ -197,7 +197,8 @@ public class BreakPlannerTests
     [Fact]
     public void WarningWhenTheAllowanceTimeEndsAfterTheBreak()
     {
-        var result = BreakPlanner.Tick(Rule, WithUse(40), At(0), Unlocked(untilOtherLock: 6));
+        // even-break-pacing D5: the allowance must end more than 5 minutes after the Break Point.
+        var result = BreakPlanner.Tick(Rule, WithUse(40), At(0), Unlocked(untilOtherLock: 11));
         Assert.Equal(5, Assert.IsType<SendBreakWarning>(Assert.Single(result.Actions)).MinutesLeft);
     }
 
@@ -222,8 +223,19 @@ public class BreakPlannerTests
     [Fact]
     public void BreakStartsWhenTheOtherLockIsLater()
     {
-        var result = BreakPlanner.Tick(Rule, WithUse(45), At(0), Unlocked(untilOtherLock: 1));
+        var result = BreakPlanner.Tick(Rule, WithUse(45), At(0), Unlocked(untilOtherLock: 6));
         Assert.IsType<StartBreak>(Assert.Single(result.Actions));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    public void NoBreakWhenTheOtherLockComesAtMostFiveMinutesLater(int untilOtherLock)
+    {
+        // even-break-pacing D5, spec "No Break shortly before the end of the day".
+        var result = BreakPlanner.Tick(Rule, WithUse(45), At(0), Unlocked(untilOtherLock: untilOtherLock));
+        Assert.Empty(result.Actions);
+        Assert.False(result.State.HasBreak);
     }
 
     [Fact]

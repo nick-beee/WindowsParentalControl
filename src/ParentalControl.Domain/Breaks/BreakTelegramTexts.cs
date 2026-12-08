@@ -4,13 +4,21 @@ using ParentalControl.Domain.Messages;
 namespace ParentalControl.Domain.Breaks;
 
 /// <summary>The Break Rule and the break state of one Restricted User, for Telegram <c>/break</c> and the admin API.</summary>
+/// <param name="BreakPointMinutes">The Break Point of the cycle (even-break-pacing), or null for N.</param>
+/// <param name="TodayPlan">The Break Plan of the whole day for the web admin (design D8), or null.</param>
 public sealed record BreakStatus(
     int UserId,
     string Username,
     BreakRule Rule,
     int ContinuousUseMinutes,
     DateTime? BreakStartedUtc,
-    DateTime? BreakEndsUtc);
+    DateTime? BreakEndsUtc,
+    int? BreakPointMinutes = null,
+    BreakPace? TodayPlan = null)
+{
+    /// <summary>The Continuous Use at which the next Break starts.</summary>
+    public int BreakPoint => BreakPointMinutes ?? Rule.UseMinutes;
+}
 
 /// <summary>
 /// The Telegram texts of the Breaks for the parent. They are German for each Language Preset (remove-indonesian-texts).
@@ -35,9 +43,10 @@ public static class BreakTelegramTexts
         if (!status.Rule.Enabled)
             return $"• {name}: Pausen sind aus";
 
-        var left = Math.Max(0, status.Rule.UseMinutes - status.ContinuousUseMinutes);
+        // even-break-pacing, design D10: the Break Point of the plan, not N.
+        var left = Math.Max(0, status.BreakPoint - status.ContinuousUseMinutes);
         var use = status.ContinuousUseMinutes.ToString(CultureInfo.InvariantCulture);
-        var n = status.Rule.UseMinutes.ToString(CultureInfo.InvariantCulture);
+        var n = status.BreakPoint.ToString(CultureInfo.InvariantCulture);
         return $"• {name}: Pause in {Minutes(left)} ({use} von {n} Minuten Nutzung)";
     }
 

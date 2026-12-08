@@ -5,7 +5,7 @@ import { createApi, setUnauthorizedHandler } from '../api/client'
 import { ApiProvider } from '../api/context'
 import type { BreakStatus, CategoryBreakItem, CategoryBreakUser } from '../api/types'
 import { NoticeProvider } from '../components/notices'
-import { clockTime } from '../format'
+import { breakPlanText, clockTime } from '../format'
 import { t } from '../i18n'
 import { json, mockFetch, type Call } from '../test/fetchMock'
 import { XSS } from '../test/fixtures'
@@ -398,5 +398,57 @@ describe('isValidCategoryBreakRule', () => {
     expect(isValidCategoryBreakRule(9, 5)).toBe(false)
     expect(isValidCategoryBreakRule(60, 121)).toBe(false)
     expect(isValidCategoryBreakRule(60.5, 15)).toBe(false)
+  })
+})
+
+// ── even-break-pacing, task 4.1 ──
+
+describe('breakPlanText', () => {
+  it('names the blocks, their length and the Breaks', () => {
+    expect(breakPlanText({ blocks: 3, blockMinutes: 40, breaks: 2, playMinutes: 120 })).toBe('Heute: 3 × 40 Min., 2 Pausen')
+    expect(breakPlanText({ blocks: 3, blockMinutes: 44, breaks: 2, playMinutes: 130 })).toBe('Heute: 3 × 43–44 Min., 2 Pausen')
+    expect(breakPlanText({ blocks: 2, blockMinutes: 45, breaks: 1, playMinutes: 90 })).toBe('Heute: 2 × 45 Min., 1 Pause')
+    expect(breakPlanText({ blocks: 1, blockMinutes: 30, breaks: 0, playMinutes: 30 })).toBe('Heute: 1 × 30 Min., keine Pause')
+  })
+
+  it('gives no text without a plan', () => {
+    expect(breakPlanText(null)).toBeNull()
+    expect(breakPlanText(undefined)).toBeNull()
+  })
+})
+
+describe('Break Plan in the card "Pausen"', () => {
+  it('shows the plan of today and counts to the Break Point', async () => {
+    mockFetch({
+      'GET /api/admin/breaks': [item({ breakPointMinutes: 40, todayPlan: { blocks: 3, blockMinutes: 40, breaks: 2, playMinutes: 120 } })],
+      'GET /api/admin/category-breaks': [],
+    })
+    renderCard()
+    const card = await screen.findByRole('region', { name: new RegExp(t.breaksTitle) })
+    expect(await within(card).findByText('Heute: 3 × 40 Min., 2 Pausen')).toBeInTheDocument()
+    expect(within(card).getByText(t.breakUse(31, 40))).toBeInTheDocument()
+  })
+
+  it('shows no plan line without the field or for a rule that is off', async () => {
+    mockFetch({
+      'GET /api/admin/breaks': [item(), item({ userId: 8, username: 'Kid2', enabled: false, todayPlan: { blocks: 2, blockMinutes: 45, breaks: 1, playMinutes: 90 } })],
+      'GET /api/admin/category-breaks': [],
+    })
+    renderCard()
+    await screen.findByText(t.breakUse(31, 45))
+    expect(screen.queryByText(/^Heute:/)).toBeNull()
+  })
+
+  it('shows the plan of a category with a limit', async () => {
+    mockFetch({
+      'GET /api/admin/breaks': [],
+      'GET /api/admin/category-breaks': [
+        categoryUser([categoryItem({ useMinutes: 45, breakMinutes: 10, playMinutes: 12, breakPointMinutes: 34, todayPlan: { blocks: 3, blockMinutes: 34, breaks: 2, playMinutes: 100 } })]),
+      ],
+    })
+    renderCard()
+    const section = await screen.findByRole('group', { name: t.categoryBreaksTitle })
+    expect(await within(section).findByText('Heute: 3 × 33–34 Min., 2 Pausen')).toBeInTheDocument()
+    expect(within(section).getByText(t.categoryBreakPlay(12, 34))).toBeInTheDocument()
   })
 })

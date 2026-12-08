@@ -809,7 +809,8 @@ public static class AdminPolicyApi
 
     // ── Breaks ──
 
-    private static object BreakItem(PolicyUserRow user, PolicyBreakRule rule) => new
+    /// <param name="plan">The Break Plan of today (even-break-pacing, design D8), from the policy and the usage of today.</param>
+    private static object BreakItem(PolicyUserRow user, PolicyBreakRule rule, BreakPace? plan) => new
     {
         userId = user.Id,
         username = user.DisplayName,
@@ -818,15 +819,34 @@ public static class AdminPolicyApi
         breakMinutes = rule.BreakMinutes,
         continuousUseMinutes = 0, // live state of the PC
         breakEndsAt = (string?)null,
+        breakPointMinutes = (int?)null, // live state of the PC
+        todayPlan = PlanItem(plan),
     };
 
-    private static IResult Breaks(string deviceId, ServerDatabase database)
+    /// <summary>The field <c>todayPlan</c>: the same shape as on the PC, null without a plan.</summary>
+    private static object? PlanItem(BreakPace? pace) => pace is null ? null : new
     {
-        if (Find(database, deviceId) is null)
+        blocks = pace.Blocks,
+        blockMinutes = pace.BlockMinutes,
+        breaks = pace.Breaks,
+        playMinutes = pace.PlayMinutes,
+    };
+
+    private static BreakPace? SessionPlan(DbSession db, string deviceId, PolicyUserRow user, PolicyBreakRule rule, DateOnly today) =>
+        TodayBreakPlans.Session(db, deviceId, user, new BreakRule(rule.Enabled, rule.UseMinutes, rule.BreakMinutes), today);
+
+    private static IResult Breaks(string deviceId, ServerDatabase database, TimeProvider time)
+    {
+        if (Find(database, deviceId) is not { } device)
             return DeviceNotFound();
+        var today = ZoneOf(device).Today(time.GetUtcNow());
         return database.Read(db => Results.Ok(PolicyRepository.Users(db, deviceId)
             .Where(u => u.IsRestricted && !u.Removed)
-            .Select(u => BreakItem(u, PolicyRepository.EffectiveBreakRule(db, u.Id)))
+            .Select(u =>
+            {
+                var rule = PolicyRepository.EffectiveBreakRule(db, u.Id);
+                return BreakItem(u, rule, SessionPlan(db, deviceId, u, rule, today));
+            })
             .ToList()));
     }
 
@@ -852,13 +872,14 @@ public static class AdminPolicyApi
             var stored = new PolicyBreakRule(rule.Enabled, rule.UseMinutes, rule.BreakMinutes);
             PolicyRepository.SetBreakRule(db, user.Id, stored, now);
             AuditLog.Write(db, now, Actor(ctx), "break_rule", deviceId, $"user {user.Id}: {rule}");
-            return PolicyChange.ForDevice(deviceId, Results.Ok(BreakItem(user, stored)));
+            var today = ZoneOf(device).Today(now);
+            return PolicyChange.ForDevice(deviceId, Results.Ok(BreakItem(user, stored, SessionPlan(db, deviceId, user, stored, today))));
         });
     }
 
     // ── Category Breaks (category-breaks, design D10, D11) ──
 
-    private static object CategoryBreakItem(AppCategory category, PolicyCategoryBreakRule? rule) => new
+    private static object CategoryBreakItem(AppCategory category, PolicyCategoryBreakRule? rule, BreakPace? plan) => new
     {
         category = category.ToString(),
         enabled = rule?.Enabled ?? false,
@@ -866,9 +887,20 @@ public static class AdminPolicyApi
         breakMinutes = rule?.BreakMinutes ?? CategoryBreakRule.FormDefault.BreakMinutes,
         playMinutes = 0, // live state of the PC
         breakEndsAt = (string?)null,
+        breakPointMinutes = (int?)null, // live state of the PC
+        todayPlan = PlanItem(plan),
     };
 
-    private static object CategoryBreakUser(DbSession db, PolicyUserRow user, bool deviceSupported)
+    /// <summary>The Break Plan of today of a category of the user (even-break-pacing, design D8), or null.</summary>
+    private static BreakPace? CategoryPlan(DbSession db, string deviceId, PolicyUserRow user, AppCategory category,
+        PolicyCategoryBreakRule? rule, DateOnly today) =>
+        rule is null
+            ? null
+            : TodayBreakPlans.Category(PolicyRepository.CategoryLimits(db).GetValueOrDefault(category),
+                new CategoryBreakRule(rule.Enabled, rule.UseMinutes, rule.BreakMinutes),
+                TodayBreakPlans.TodayBonus(db, deviceId, user.Sid, user.Id, today), today);
+
+    private static object CategoryBreakUser(DbSession db, string deviceId, PolicyUserRow user, bool deviceSupported, DateOnly today)
     {
         var rules = PolicyRepository.CategoryBreakRules(db, user.Id)
             .ToDictionary(r => AppCategories.TryParse(r.Category, out var c) ? c : AppCategory.System, r => r);
@@ -877,20 +909,25 @@ public static class AdminPolicyApi
             userId = user.Id,
             username = user.DisplayName,
             deviceSupported,
-            categories = CategoryBreakRule.AllowedCategories.Select(c => CategoryBreakItem(c, rules.GetValueOrDefault(c))).ToList(),
+            categories = CategoryBreakRule.AllowedCategories.Select(c =>
+            {
+                var rule = rules.GetValueOrDefault(c);
+                return CategoryBreakItem(c, rule, CategoryPlan(db, deviceId, user, c, rule, today));
+            }).ToList(),
         };
     }
 
-    private static IResult CategoryBreaks(string deviceId, ServerDatabase database)
+    private static IResult CategoryBreaks(string deviceId, ServerDatabase database, TimeProvider time)
     {
-        if (Find(database, deviceId) is null)
+        if (Find(database, deviceId) is not { } device)
             return DeviceNotFound();
+        var today = ZoneOf(device).Today(time.GetUtcNow());
         return database.Read(db =>
         {
             var supported = DeviceRepository.HasPolicyFeature(db, deviceId, PolicyFeatures.CategoryBreaks);
             return Results.Ok(PolicyRepository.Users(db, deviceId)
                 .Where(u => u.IsRestricted && !u.Removed)
-                .Select(u => CategoryBreakUser(db, u, supported))
+                .Select(u => CategoryBreakUser(db, deviceId, u, supported, today))
                 .ToList());
         });
     }
@@ -939,7 +976,8 @@ public static class AdminPolicyApi
             PolicyRepository.SetCategoryBreakRule(db, user.Id, parsed, rule);
             AuditLog.Write(db, now, Actor(ctx), "category_break_rule", deviceId, $"user {user.Id} {parsed}: {rule}");
             var stored = new PolicyCategoryBreakRule(parsed.ToString(), rule.Enabled, rule.UseMinutes, rule.BreakMinutes);
-            return PolicyChange.ForDevice(deviceId, Results.Ok(CategoryBreakItem(parsed, stored)));
+            var today = ZoneOf(device).Today(now);
+            return PolicyChange.ForDevice(deviceId, Results.Ok(CategoryBreakItem(parsed, stored, CategoryPlan(db, deviceId, user, parsed, stored, today))));
         });
     }
 

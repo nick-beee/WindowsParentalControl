@@ -244,7 +244,8 @@ export const de = {
   // ── Breaks (usage-breaks) ──
   breaksTitle: 'Pausen',
   breaksHint: (useMin: number, useMax: number, breakMin: number, breakMax: number) =>
-    `Nach N Minuten Nutzung am Stück sperrt der PC für M Minuten. Die Programme bleiben offen. ` +
+    `Nach höchstens N Minuten Nutzung am Stück sperrt der PC für M Minuten. Die Programme bleiben offen. ` +
+    `Mit einem Tageslimit teilt der PC die Zeit in gleich lange Blöcke. ` +
     `N: ${useMin} bis ${useMax} Min., M: ${breakMin} bis ${breakMax} Min.`,
   breaksEmpty: 'Es gibt noch kein eingeschränktes Kinderkonto.',
   breaksLoadFailed: 'Die Pausen sind nicht geladen.',
@@ -261,6 +262,10 @@ export const de = {
   breakRunning: (time: string) => `Pause bis ${time} Uhr`,
   breakUse: (used: number, total: number) => `${used} / ${total} Min. am Stück`,
   breakOff: 'Aus',
+  // even-break-pacing (design D8): the Break Plan of today, e.g. "Heute: 3 × 40 Min., 2 Pausen".
+  breakPlan: (blocks: number, shortest: number, longest: number, breaks: number) =>
+    `Heute: ${blocks} × ${shortest === longest ? longest : `${shortest}–${longest}`} Min., ` +
+    (breaks === 0 ? 'keine Pause' : breaks === 1 ? '1 Pause' : `${breaks} Pausen`),
   breakRuleSaved: (user: string) => `Die Pausen für ${user} sind gespeichert.`,
   breakRangeError: (useMin: number, useMax: number, breakMin: number, breakMax: number) =>
     `N muss zwischen ${useMin} und ${useMax} liegen, M zwischen ${breakMin} und ${breakMax}.`,
@@ -272,8 +277,9 @@ export const de = {
   // ── Category Breaks (category-breaks, design D11) ──
   categoryBreaksTitle: 'Pausen pro Kategorie',
   categoryBreaksHint: (useMin: number, useMax: number, breakMin: number, breakMax: number) =>
-    `Nach N Minuten Spielzeit einer Kategorie pausiert der PC nur die Programme dieser Kategorie für M Minuten. ` +
-    `Die Programme bleiben offen, andere Programme laufen weiter. N: ${useMin} bis ${useMax} Min., M: ${breakMin} bis ${breakMax} Min.`,
+    `Nach höchstens N Minuten Spielzeit einer Kategorie pausiert der PC nur die Programme dieser Kategorie für M Minuten. ` +
+    `Die Programme bleiben offen, andere Programme laufen weiter. Mit einem Kategorie-Limit teilt der PC die Spielzeit in gleich lange Blöcke. ` +
+    `N: ${useMin} bis ${useMax} Min., M: ${breakMin} bis ${breakMax} Min.`,
   categoryBreaksLoadFailed: 'Die Pausen pro Kategorie sind nicht geladen.',
   categoryBreakUnsupported: 'Dieser PC kennt Kategorie-Pausen noch nicht. Aktualisiere zuerst Parental Control auf diesem PC.',
   categoryBreakUserTitle: (user: string) => `Pausen pro Kategorie für ${user}`,

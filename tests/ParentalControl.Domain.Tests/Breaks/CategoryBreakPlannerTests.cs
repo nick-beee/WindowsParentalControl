@@ -419,8 +419,11 @@ public class CategoryBreakPlannerTests
     [Fact]
     public void Limit_that_ends_later_keeps_the_warning()
     {
-        var tick = new CategoryBreakTick(false, 30, 20, MinutesUntilCategoryLimit: 6, null);
-        Assert.Single(CategoryBreakPlanner.Tick(Games, WithPlay(55, 0), At(0.5), tick).Actions.OfType<SendCategoryBreakWarning>());
+        // even-break-pacing D5: the limit must end more than 5 minutes after the Break Point. The stored Break Point is
+        // N here, so the plan of the limit does not move it.
+        var tick = new CategoryBreakTick(false, 30, 20, MinutesUntilCategoryLimit: 11, null);
+        var state = WithPlay(55, 0) with { PlannedPlayMinutes = 60 };
+        Assert.Single(CategoryBreakPlanner.Tick(Games, state, At(0.5), tick).Actions.OfType<SendCategoryBreakWarning>());
     }
 
     [Fact]

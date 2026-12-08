@@ -1,3 +1,6 @@
+import type { BreakPlan } from './api/types'
+import { t } from './i18n'
+
 /** "1h 5m" style, in German: "1 Std. 5 Min.", "45 Min.", "0 Min.". */
 export function formatMinutes(minutes: number): string {
   if (!Number.isFinite(minutes) || minutes <= 0) return '0 Min.'
@@ -69,4 +72,14 @@ export function formatDay(day: string): string {
 export function formatCountdown(milliseconds: number): string {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000))
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/**
+ * The line of the Break Plan of today (even-break-pacing, design D8), for example "Heute: 3 × 40 Min., 2 Pausen" or
+ * "Heute: 3 × 43–44 Min., 2 Pausen". Null without a plan (or from an older host without the field).
+ */
+export function breakPlanText(plan: BreakPlan | null | undefined): string | null {
+  if (!plan || plan.blocks < 1) return null
+  const shortest = Math.floor(plan.playMinutes / plan.blocks)
+  return t.breakPlan(plan.blocks, shortest, plan.blockMinutes, plan.breaks)
 }

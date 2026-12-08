@@ -8,7 +8,7 @@ import {
   type CategoryBreakUser,
 } from '../api/types'
 import { errorMessage, useNotify } from '../components/notices'
-import { clockTime } from '../format'
+import { breakPlanText, clockTime } from '../format'
 import { t } from '../i18n'
 
 const RANGES = [
@@ -129,10 +129,11 @@ function CategoryBreakRow({ user, item, reload }: RowProps) {
         ) : item.enabled && host === 'server' ? (
           <span className="badge badge-approved">{t.breakOnBadge}</span>
         ) : item.enabled ? (
-          <span>{t.categoryBreakPlay(item.playMinutes, item.useMinutes)}</span>
+          <span>{t.categoryBreakPlay(item.playMinutes, item.breakPointMinutes ?? item.useMinutes)}</span>
         ) : (
           <span className="badge badge-neutral">{t.breakOff}</span>
         )}
+        {item.enabled && breakPlanText(item.todayPlan) !== null && <div className="muted">{breakPlanText(item.todayPlan)}</div>}
       </td>
       <td className="actions-cell">
         <button
