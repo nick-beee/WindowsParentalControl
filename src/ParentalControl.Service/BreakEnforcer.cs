@@ -160,7 +160,6 @@ public sealed class BreakEnforcer
     {
         if (!user.IsRestricted) return;
         Run(user, Apply(user.Id, BreakPlanner.RestEnd));
-        ShowPendingOffMessage(user);
     }
 
     /// <summary>The service starts. <paramref name="hasUnlockedSession"/>: a session of the user shows as unlocked.</summary>
@@ -225,6 +224,7 @@ public sealed class BreakEnforcer
             .Where(s => s.UserSid == user.Sid && !s.IsLocked)
             .Select(s => s.SessionId)
             .ToList();
+        if (unlockedSessions.Count > 0) ShowPendingOffMessage(user);
         var inputs = PlanInputs(user.Id, clock);
         var tick = new BreakTick(
             SessionUnlocked: unlockedSessions.Count > 0,
@@ -444,7 +444,7 @@ public sealed class BreakEnforcer
         var stored = BreakRepository.GetRule(user.Id);
         var on = stored with { Enabled = true };
         // A running Break keeps the session locked after its end (hard rule). Windows does not show a session message
-        // in a locked session (VM 102 check 6.3), so the message waits for the next accepted unlock (OnRestEnd).
+        // in a locked session (VM 102 check 6.3), so the message waits for the first tick with an unlocked session.
         var breakWasRunning = off && GetRunningBreakEnd(user.Id) is not null;
         var result = off
             ? Apply(user.Id, (_, state, now) => BreakPlanner.ChangeRule(on, on with { Enabled = false }, state, now))
@@ -465,10 +465,13 @@ public sealed class BreakEnforcer
         }
     }
 
-    /// <summary>The day of a Breaks Off Today message that waits for the next unlock of the user (design D8).</summary>
+    /// <summary>The day of a Breaks Off Today message that waits for an unlocked session of the user (design D8).</summary>
     private readonly Dictionary<int, DateOnly> _pendingOffMessage = new();
 
-    /// <summary>Shows a waiting Breaks Off Today message after an accepted unlock, if the day off still applies.</summary>
+    /// <summary>
+    /// Shows a waiting Breaks Off Today message in the first tick with an unlocked session, if the day off still applies.
+    /// The tick and not the unlock event sends it: a message at the moment of the unlock did not show on VM 102.
+    /// </summary>
     private void ShowPendingOffMessage(User user)
     {
         DateOnly day;
@@ -478,6 +481,7 @@ public sealed class BreakEnforcer
         }
         if (day != ControlTime.Current.Today || !IsOffToday(user.Id)) return;
         ShowOffTodayMessage(user, off: true);
+        _logger.Information("Breaks Off Today message to {Username} sent after the unlock", user.Username);
     }
 
     private void ShowOffTodayMessage(User user, bool off)
