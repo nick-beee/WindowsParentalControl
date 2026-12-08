@@ -102,7 +102,7 @@ Rejected: a new Request Decision kind for minutes with an end. An older PC refus
 
 ### D8. The child message of Breaks Off Today
 
-The enforcer of D5 that sees the parent's change shows `breaks_off_title` with `breaks_off_body` ("Deine Eltern haben die Pausen für heute ausgeschaltet. Morgen gelten sie wieder.") or `breaks_on_body` ("Die Pausen gelten heute wieder."). Only `BreakEnforcer` sends it, one time per change, also if the user has only Category Break Rules. The day change sends nothing. The messages are fixed `SessionTexts` rows with German and English (preset "en"). The message closes after 20 seconds, but if a Break ran, it has no timeout: the session stays locked after the end of the Break, and a message with a timeout closed before the child unlocked (found in the VM check 6.3).
+The enforcer of D5 that sees the parent's change shows `breaks_off_title` with `breaks_off_body` ("Deine Eltern haben die Pausen für heute ausgeschaltet. Morgen gelten sie wieder.") or `breaks_on_body` ("Die Pausen gelten heute wieder."). Only `BreakEnforcer` sends it, one time per change, also if the user has only Category Break Rules. The day change sends nothing. The messages are fixed `SessionTexts` rows with German and English (preset "en"). If a Break ran, the session stays locked after its end, and Windows does not show a session message in a locked session (found in the VM check 6.3: the message was lost with a timeout of 20 seconds and also with no timeout). So the message then waits in the enforcer and shows at the next accepted unlock of the user, if the day off still applies.
 
 ### D9. No "Pausen heute aus" on the approval card
 

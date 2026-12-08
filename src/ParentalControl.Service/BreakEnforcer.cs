@@ -160,6 +160,7 @@ public sealed class BreakEnforcer
     {
         if (!user.IsRestricted) return;
         Run(user, Apply(user.Id, BreakPlanner.RestEnd));
+        ShowPendingOffMessage(user);
     }
 
     /// <summary>The service starts. <paramref name="hasUnlockedSession"/>: a session of the user shows as unlocked.</summary>
@@ -442,8 +443,8 @@ public sealed class BreakEnforcer
 
         var stored = BreakRepository.GetRule(user.Id);
         var on = stored with { Enabled = true };
-        // A running Break keeps the session locked after its end (hard rule). A message with a timeout can close before
-        // the child unlocks, so in that case the message stays until the child closes it (VM 102 check 6.3).
+        // A running Break keeps the session locked after its end (hard rule). Windows does not show a session message
+        // in a locked session (VM 102 check 6.3), so the message waits for the next accepted unlock (OnRestEnd).
         var breakWasRunning = off && GetRunningBreakEnd(user.Id) is not null;
         var result = off
             ? Apply(user.Id, (_, state, now) => BreakPlanner.ChangeRule(on, on with { Enabled = false }, state, now))
@@ -454,11 +455,40 @@ public sealed class BreakEnforcer
         // The parent turned the Breaks off, or on again (the date is cleared). The day change keeps the old date: no message.
         if (off || offDate is null)
         {
+            if (breakWasRunning)
+            {
+                lock (_gate) _pendingOffMessage[user.Id] = ControlTime.Current.Today;
+                _logger.Information("Breaks Off Today message to {Username} waits for the unlock", user.Username);
+            }
+            else
+                ShowOffTodayMessage(user, off);
+        }
+    }
+
+    /// <summary>The day of a Breaks Off Today message that waits for the next unlock of the user (design D8).</summary>
+    private readonly Dictionary<int, DateOnly> _pendingOffMessage = new();
+
+    /// <summary>Shows a waiting Breaks Off Today message after an accepted unlock, if the day off still applies.</summary>
+    private void ShowPendingOffMessage(User user)
+    {
+        DateOnly day;
+        lock (_gate)
+        {
+            if (!_pendingOffMessage.Remove(user.Id, out day)) return;
+        }
+        if (day != ControlTime.Current.Today || !IsOffToday(user.Id)) return;
+        ShowOffTodayMessage(user, off: true);
+    }
+
+    private void ShowOffTodayMessage(User user, bool off)
+    {
+        try
+        {
             var texts = SessionTexts.For(SettingsRepository.GetLanguagePreset());
             var (title, body) = TodayNotices.BreaksMessage(texts, off);
-            try { TodayNotices.ShowInSessions(user.Sid, title, body, breakWasRunning ? 0 : 20); }
-            catch (Exception ex) { _logger.Warning(ex, "Breaks Off Today message to {Username} failed", user.Username); }
+            TodayNotices.ShowInSessions(user.Sid, title, body);
         }
+        catch (Exception ex) { _logger.Warning(ex, "Breaks Off Today message to {Username} failed", user.Username); }
     }
 
     // --- Core ---
