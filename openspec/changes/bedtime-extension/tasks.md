@@ -19,12 +19,12 @@
 
 ## 3. Policy Server
 
-- [ ] 3.1 Column `policy_users.breaks_off_date` (schema migration); `PolicyRepository` read and write; `RevisionBuilder` and `PairingService` with the field.
-- [ ] 3.2 Server `TodayCommands`: bedtime and breaks off in a savepoint with a revision; 409 for `off:true` without the feature; routes below the device group; `offToday` in the breaks routes.
-- [ ] 3.3 `GraceAnswers`: the option `x<minutes>_<HHmm>` for a request for minutes of today with a Fitting End, the card line, the tap in one `Commit` (grant, exception, revision, `approved_minutes`).
-- [ ] 3.4 `/heute` in `TelegramBot` and `TelegramViews` with the ticket kind of design D10; `/help`.
-- [ ] 3.5 xUnit tests in `tests/ParentalControl.Server.Tests`: routes (bedtime, no end, already 23:59, feature missing, revision content), Telegram (card with and without the extra option, tap of the extra option, `/heute` taps, offline line), revision and Pairing with the field.
-- [ ] 3.6 The finding of design D11 on a local server container (120 minutes, Bonus Grant 30, with and without an exception of 150); fix or record the cause.
+- [x] 3.1 Column `policy_users.breaks_off_date` (schema migration); `PolicyRepository` read and write; `RevisionBuilder` and `PairingService` with the field.
+- [x] 3.2 Server `TodayCommands`: bedtime and breaks off in a savepoint with a revision; 409 for `off:true` without the feature; routes below the device group; `offToday` in the breaks routes.
+- [x] 3.3 `GraceAnswers`: the option `x<HHmm>` and the marker `e<HHmm>` for a request for minutes of today with a Fitting End, the card line, the tap in one `Commit` (grant, exception, revision, `approved_minutes`).
+- [x] 3.4 `/heute` in `TelegramBot` and `TelegramViews` with the ticket kind of design D10; `/help`.
+- [x] 3.5 xUnit tests in `tests/ParentalControl.Server.Tests`: routes (bedtime, no end, already 23:59, feature missing, revision content), Telegram (card with and without the extra option, tap of the extra option, `/heute` taps, offline line), revision and Pairing with the field.
+- [x] 3.6 The finding of design D11 on a local server container (120 minutes, Bonus Grant 30, with and without an exception of 150); fix or record the cause.
 
 ## 4. Web admin
 

@@ -46,6 +46,9 @@ public static class TelegramStore
     /// </summary>
     public const string TicketCategoryBreak = "category_break";
 
+    /// <summary>The buttons of one user of <c>/heute</c> (bedtime-extension, design D10). ref_id is the SID of the user.</summary>
+    public const string TicketToday = "today";
+
     public const string StateOpen = "open";
     public const string StateAwaitingReason = "awaiting_reason";
     public const string StateAwaitingCommand = "awaiting_command";

@@ -61,6 +61,18 @@ public static class PolicyRepository
     private static PolicyUserRow MapUser(SqliteDataReader r) =>
         new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt64(4) != 0, r.GetInt64(5) != 0);
 
+    // ── Breaks Off Today (bedtime-extension, design D4) ──
+
+    /// <summary>The stored day of Breaks Off Today of the user, or null.</summary>
+    public static DateOnly? GetBreaksOffDate(DbSession db, long userId) =>
+        db.QuerySingle("SELECT breaks_off_date FROM policy_users WHERE id = $id",
+            r => r.IsDBNull(0) ? (DateOnly?)null : ParseDate(r.GetString(0)), ("$id", userId));
+
+    /// <summary>Stores the day of Breaks Off Today, or clears it with null.</summary>
+    public static void SetBreaksOffDate(DbSession db, long userId, DateOnly? date) =>
+        db.Execute("UPDATE policy_users SET breaks_off_date = $date WHERE id = $id",
+            ("$id", userId), ("$date", date is { } d ? Date(d) : null));
+
     // ── Limits and schedules ──
 
     public static PolicyLimit? GetLimit(DbSession db, long userId) => db.QuerySingle(

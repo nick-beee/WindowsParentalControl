@@ -173,6 +173,9 @@ public sealed class TelegramBot(
             case "/break":
                 DeviceCommand(c, chatId, TelegramViews.CommandBreak);
                 return;
+            case "/heute":
+                DeviceCommand(c, chatId, TelegramViews.CommandToday);
+                return;
         }
         if (command.Length > 0)
             return;
@@ -291,6 +294,9 @@ public sealed class TelegramBot(
                 break;
             case TelegramStore.TicketCategoryBreak:
                 DeviceActions.EndCategoryBreak(c, key, ticket, tap);
+                break;
+            case TelegramStore.TicketToday:
+                TodayAnswers.Handle(c, this, ticket, tap);
                 break;
             default:
                 c.Actions.Add(new AnswerAction(callbackId, ServerTelegramTexts.UnknownButton));
