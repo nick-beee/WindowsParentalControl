@@ -363,6 +363,13 @@ public static class DatabaseManager
                 warned_1 INTEGER NOT NULL DEFAULT 0
             );
 
+            -- bedtime-extension (design D4): the day of Breaks Off Today of each user. Only a date equal to today of the
+            -- Control Time Zone has an effect, so an old row needs no clean-up. No foreign key: a user row can go.
+            CREATE TABLE IF NOT EXISTS today_overrides (
+                user_id INTEGER PRIMARY KEY,
+                breaks_off_date TEXT NULL
+            );
+
             -- category-breaks (design D12): the Category Break Rule and the state of each user and App Category.
             CREATE TABLE IF NOT EXISTS category_break_rules (
                 user_id INTEGER NOT NULL REFERENCES users(id),

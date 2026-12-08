@@ -624,6 +624,33 @@ export const de = {
   pcOffline: 'Offline',
   childActionsLabel: (user: string) => `Schnellaktionen für ${user}`,
   overviewRefreshFailed: 'Die Übersicht ist nicht geladen.',
+
+  // Heute (bedtime-extension): Befehle, die sofort wirken.
+  todayTitle: 'Heute',
+  todayCardTitle: 'Nur für heute',
+  todayHint: 'Diese Knöpfe wirken sofort und nur für heute. Morgen gilt wieder der normale Plan.',
+  todayEnd: (end: string) => `Heute bis ${end} Uhr`,
+  todayExtended: 'verlängert',
+  todayNormalEnd: (end: string) => `sonst ${end} Uhr`,
+  todayNoSchedule: 'Heute kein Zeitplan',
+  todayPlus: (minutes: number) => `+${minutes} Min.`,
+  todayPlusLabel: (minutes: number, user: string) => `Heute ${minutes} Minuten länger für ${user}`,
+  todayNoEnd: 'Kein Ende heute',
+  todayNoEndLabel: (user: string) => `Kein Ende heute für ${user}`,
+  todayBreaksOff: 'Pausen heute aus',
+  todayBreaksOn: 'Pausen wieder an',
+  todayBreaksOffBadge: 'Pausen heute aus',
+  todayBreaksOffLabel: (user: string) => `Pausen heute aus für ${user}`,
+  todayBreaksOnLabel: (user: string) => `Pausen wieder an für ${user}`,
+  todayBreaksFeatureMissing: 'Dieser PC kennt „Pausen heute aus“ noch nicht. Bitte aktualisiere Parental Control auf dem PC.',
+  todayMoved: (user: string, end: string) => `${user} darf heute bis ${end} Uhr.`,
+  todayBreaksOffDone: (user: string) => `Pausen für ${user} heute aus. Morgen gelten sie wieder.`,
+  todayBreaksOnDone: (user: string) => `Die Pausen für ${user} gelten heute wieder.`,
+  todayLoadFailed: 'Der Stand von heute ist nicht geladen.',
+  todayGroupLabel: (user: string) => `Heute für ${user}`,
+  approveUntil: (minutes: number, end: string) => `+${minutes} Min. und bis ${end} Uhr`,
+  approveUntilHint: (end: string) => `Damit die Zeit reicht, braucht es bis ${end} Uhr.`,
+  offTodayBadge: 'Heute aus',
 }
 
 export type Strings = typeof de

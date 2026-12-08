@@ -120,7 +120,7 @@ A Grace Request card with the extra choice SHALL contain one German line that to
 - **THEN** the card says "⏰ Heute ist um 20:00 Uhr Schluss. Damit die Zeit reicht, braucht es bis 20:15 Uhr."
 
 ### Requirement: The child hears of a later end
-When today's Schedule Window end of a Restricted User moves later than the end that the service saw before on the same day, the service SHALL show a message in each unlocked session of the user with the new end, in the Language Preset. The first end that the service sees on a day, also after a restart, gives no message. An earlier end gives no message.
+When today's Schedule Window end of a Restricted User moves later than the end that the service saw before on the same day, the service SHALL show a message in each active session of the user with the new end, in the Language Preset. The first end that the service sees on a day, also after a restart, gives no message. An earlier end gives no message.
 
 #### Scenario: Bedtime Extension
 - **WHEN** the parent moves today's end from 20:00 to 20:30 and the child uses the PC
@@ -135,7 +135,7 @@ When today's Schedule Window end of a Restricted User moves later than the end t
 - **THEN** the child sees only the existing exception message, which names the end
 
 ### Requirement: The child hears of Breaks Off Today
-When Breaks Off Today starts or ends by the parent, the service SHALL show a message in each unlocked session of the user, in the Language Preset. The day change gives no message.
+When Breaks Off Today starts or ends by the parent, the service SHALL show a message in each active session of the user, in the Language Preset. The day change gives no message. If the start ended a running Break, the session stays locked, so the service SHALL show the message in the first minute after the child unlocks the session, if the day off still applies. The child SHALL NOT get the end message of a Break or a Category Break that Breaks Off Today ends.
 
 #### Scenario: Off
 - **WHEN** the parent sends "Pausen heute aus"
@@ -144,6 +144,14 @@ When Breaks Off Today starts or ends by the parent, the service SHALL show a mes
 #### Scenario: On again
 - **WHEN** the parent sends "Pausen heute wieder an"
 - **THEN** the child sees "Die Pausen gelten heute wieder."
+
+#### Scenario: Off during a Break
+- **WHEN** a Break locked the session of the child and the parent sends "Pausen heute aus"
+- **THEN** the Break ends, and the child sees the message of the day off in the first minute after the unlock
+
+#### Scenario: Off during a Category Break
+- **WHEN** a Category Break of Games runs and the parent sends "Pausen heute aus"
+- **THEN** the games resume, and the child sees the message of the day off and not "Die Pause für Spiele ist vorbei"
 
 ### Requirement: Admin API for today on the PC
 The service SHALL serve `GET /api/admin/today` (each Restricted User with today's date, start, end, normal end, extended flag and breaks-off flag), `POST /api/admin/today/{userId}/bedtime` with `{"addMinutes":30|60}` or `{"noEnd":true}`, and `POST /api/admin/today/{userId}/breaks` with `{"off":true|false}`. A command answers the new item. Each route needs an Admin Session and answers 403 in Server Mode.

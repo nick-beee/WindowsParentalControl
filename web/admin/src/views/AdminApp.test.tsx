@@ -140,6 +140,31 @@ describe('AdminApp', () => {
     expect(last(calls, 'POST /api/admin/resolve-request')?.body).toEqual({ requestId: 11, action: 'approve', minutes: 30 })
   })
 
+  it('approves a Grace Request with a later end in one click', async () => {
+    const data = dashboard()
+    data.requests[0]!.fitEnd = '20:15'
+    const calls = mockFetch(routes({ 'GET /api/admin/dashboard': data, 'POST /api/admin/resolve-request': { success: true } }))
+    render(<AdminApp version="" />)
+    await userEvent.click(await screen.findByRole('button', { name: t.approveUntil(30, '20:15') }))
+    expect(last(calls, 'POST /api/admin/resolve-request')?.body).toEqual({ requestId: 11, action: 'approve', minutes: 30, extendEnd: '20:15' })
+    // The plain approval stays.
+    expect(screen.getByRole('button', { name: t.approve })).toBeInTheDocument()
+  })
+
+  it('shows the block Heute in the tile of a child and moves the end at once', async () => {
+    const today = { userId: 7, username: 'Kid', date: '2026-12-08', scheduleStart: '08:00', scheduleEnd: '20:00', normalEnd: '20:00', extended: false, breaksOff: false, breaksFeature: true }
+    const calls = mockFetch(routes({
+      'GET /api/admin/today': [today],
+      'POST /api/admin/today/7/bedtime': { ...today, scheduleEnd: '21:00', extended: true },
+    }))
+    render(<AdminApp version="" />)
+    const block = await screen.findByRole('group', { name: t.todayGroupLabel('Kid') })
+    expect(within(block).getByText(t.todayEnd('20:00'))).toBeInTheDocument()
+    await userEvent.click(within(block).getByRole('button', { name: t.todayPlusLabel(60, 'Kid') }))
+    expect(last(calls, 'POST /api/admin/today/7/bedtime')?.body).toEqual({ addMinutes: 60 })
+    expect(await within(block).findByText(t.todayEnd('21:00'))).toBeInTheDocument()
+  })
+
   it('locks a session with the selected warning time', async () => {
     const calls = mockFetch(routes({ 'POST /api/admin/lock-session': { success: true, message: 'ok' } }))
     render(<AdminApp version="" />)

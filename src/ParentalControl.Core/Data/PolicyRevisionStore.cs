@@ -242,6 +242,10 @@ public static class PolicyRevisionStore
         if (oldRule != newRule)
             breakChanges.Add(new BreakRuleChange(userId, oldRule, newRule));
 
+        // bedtime-extension (design D4): the day of Breaks Off Today; a revision without the field clears it. The break
+        // enforcers see the change at their next step and end a running Break.
+        TodayOverrideRepository.SetBreaksOffDate(connection, null, userId, user.BreaksOffDate);
+
         // category-breaks (design D10, D12): a list replaces the Category Break Rules of the user, an empty list removes
         // them, and null (a server that does not know the field) keeps them. The validator checked each rule. The
         // Category Break enforcer finds the change at its next step and runs the change step (a removed rule ends its

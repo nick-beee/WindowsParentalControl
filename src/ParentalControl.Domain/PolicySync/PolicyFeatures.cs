@@ -17,6 +17,13 @@ public static class PolicyFeatures
     /// <summary>The Category Break Rules of a Policy Revision (field <c>categoryBreakRules</c>).</summary>
     public const string CategoryBreaks = "category_breaks";
 
+    /// <summary>
+    /// The day of Breaks Off Today of a user (field <c>breaksOffDate</c>, change <c>bedtime-extension</c>, design D4). It
+    /// is never in <see cref="Required"/>: it only relaxes, so a PC that drops it restricts more. The server uses the
+    /// feature only to refuse the day off for a PC that would not apply it.
+    /// </summary>
+    public const string BreaksOffToday = "breaks_off_today";
+
     /// <summary>The query parameter of the poll target with the features of the PC.</summary>
     public const string QueryParameter = "features";
 
@@ -27,7 +34,7 @@ public static class PolicyFeatures
     /// The features that this PC enforces. A name joins the set only in the change that makes the PC apply and enforce
     /// it, so that a revision with the guard key never applies on a PC that would drop the item (fail closed).
     /// </summary>
-    public static IReadOnlySet<string> Known { get; } = new[] { CategoryBreaks }.ToFrozenSet(StringComparer.Ordinal);
+    public static IReadOnlySet<string> Known { get; } = new[] { CategoryBreaks, BreaksOffToday }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The value of <see cref="QueryParameter"/> for this PC: the known features with commas, in order.</summary>
     public static string PollQueryValue => string.Join(',', Known.Order(StringComparer.Ordinal));

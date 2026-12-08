@@ -6,6 +6,7 @@ import { ActivityPanel, presetQuery, type DatePreset } from './ActivityPanel'
 import { BlockedStartsPanel } from './BlockedStartsPanel'
 import { BreaksCard } from './BreaksCard'
 import { CategoriesPanel } from './CategoriesPanel'
+import { TodayCard } from './TodayControls'
 import { DASHBOARD_REFRESH_MS, todayQuery, useCategories, useDashboard, useTicker } from './usePageData'
 import { UsersCard } from './UsersCard'
 
@@ -15,7 +16,10 @@ import { UsersCard } from './UsersCard'
 
 function noop() {}
 
-/** "Zeiten & Pausen": the daily time and the window of each child, the Breaks and the Category Breaks. */
+/**
+ * "Zeiten & Pausen": the commands for today (bedtime-extension, they act at once and are not in the draft), the daily
+ * time and the window of each child, the Breaks and the Category Breaks.
+ */
 export function TimesPage({ refresh }: { refresh: number }) {
   const query = useMemo(() => todayQuery(), [])
   const { data, tick, reload } = useDashboard(query, refresh)
@@ -23,6 +27,7 @@ export function TimesPage({ refresh }: { refresh: number }) {
   const close = useCallback(() => setSchedule(null), [])
   return (
     <SaveScope>
+      <TodayCard tick={tick} />
       <UsersCard users={data?.managedUsers ?? null} onManage={(userId, username) => setSchedule({ userId, username })} />
       <BreaksCard tick={tick} />
       {schedule && <ScheduleDialog userId={schedule.userId} username={schedule.username} onClose={close} onSaved={() => void reload()} />}

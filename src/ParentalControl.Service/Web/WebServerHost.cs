@@ -18,6 +18,7 @@ using ParentalControl.Domain.Web;
 using ParentalControl.Domain.Requests;
 using ParentalControl.Domain.Sessions;
 using ParentalControl.Domain.Captures;
+using ParentalControl.Domain.Schedule;
 using ParentalControl.Domain.Messages;
 using ParentalControl.Domain.AdminAccess;
 using ParentalControl.Domain.Breaks;
@@ -830,7 +831,9 @@ public sealed class WebServerHost : BackgroundService
                     r.RequestedMinutes,
                     r.Reason,
                     r.Status,
-                    createdAt = r.CreatedAt.ToString("HH:mm:ss")
+                    createdAt = r.CreatedAt.ToString("HH:mm:ss"),
+                    // bedtime-extension, design D2: the Fitting End of a pending request for minutes of today, or null.
+                    fitEnd = r.Status == "PENDING" && TryFitEnd(r) is { } fit ? TodayEnd.Text(fit) : null
                 });
 
             // Hourly distribution for 24-hour timeline bar
@@ -1021,26 +1024,50 @@ public sealed class WebServerHost : BackgroundService
             var requestId = doc.RootElement.GetProperty("requestId").GetInt32();
             var action = doc.RootElement.GetProperty("action").GetString();
             var minutes = doc.RootElement.TryGetProperty("minutes", out var m) ? m.GetInt32() : 0;
+            // bedtime-extension, design D2: an approval with a later end carries the end of its button.
+            TimeOnly? extendEnd = null;
+            if (doc.RootElement.TryGetProperty("extendEnd", out var e) && e.ValueKind != JsonValueKind.Null)
+            {
+                extendEnd = e.ValueKind == JsonValueKind.String ? TodayEnd.Parse(e.GetString()) : null;
+                if (extendEnd is null)
+                    return Results.BadRequest(new { error = "Das Ende ist nicht gültig (Format HH:mm)." });
+            }
 
             var req = GraceRequestRepository.GetById(requestId);
             if (req == null) return Results.NotFound();
+            if (extendEnd is not null && (action != "approve" || req.Date != ControlTime.Current.Today))
+                return Results.Conflict(new { error = TodayTelegramTexts.DayOver });
 
             if (action == "approve")
             {
+                var endBefore = TodayNotices.EndToday(req.UserId);
                 GraceRequestRepository.Resolve(requestId, "APPROVED");
                 UsageRepository.AddBonusMinutes(req.UserId, req.Date, minutes);
+                if (extendEnd is { } end)
+                    TodayCommands.ExtendTo(req.UserId, end);
                 var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
                 if (user != null)
                 {
-                    EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin approved Request #{requestId} (+{minutes}m)");
+                    EventRepository.LogEvent(user.Sid, EventType.LOGIN, extendEnd is { } until
+                        ? $"Web Admin approved Request #{requestId} (+{minutes}m, today until {TodayEnd.Text(until)})"
+                        : $"Web Admin approved Request #{requestId} (+{minutes}m)");
+                    var laterEnd = TodayNotices.Take(req.UserId, endBefore);
                     var active = SessionManager.GetActiveSessions().FirstOrDefault(s => s.Sid == user.Sid);
                     if (active.Sid != null)
                     {
-                        var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
+                        if (laterEnd is not null)
                         {
-                            ["minutes"] = minutes.ToString()
-                        });
-                        NotificationManager.SendMessage(active.SessionId, "Parental Control", msg, false, 15);
+                            var (title, body) = TodayNotices.BonusMessage(SessionTexts.For(SettingsRepository.GetLanguagePreset()), minutes, laterEnd);
+                            NotificationManager.SendMessage(active.SessionId, title, body, false, 20);
+                        }
+                        else
+                        {
+                            var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
+                            {
+                                ["minutes"] = minutes.ToString()
+                            });
+                            NotificationManager.SendMessage(active.SessionId, "Parental Control", msg, false, 15);
+                        }
                     }
                 }
             }
@@ -1758,6 +1785,52 @@ public sealed class WebServerHost : BackgroundService
                 : Results.Conflict(new { error = "Bei diesem Benutzer läuft keine Pause." });
         });
 
+        // ═══ Today (change bedtime-extension, design D6). The admin gate covers each route below /api/admin/; in Server
+        // Mode each of them answers 403. The Policy Server has the same request and response shapes. ═══
+        app.MapGet("/api/admin/today", (HttpContext ctx) =>
+            Results.Ok(UserRepository.GetAll().Where(u => u.IsRestricted)
+                .OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase)
+                .Select(u => TodayJson(TodayCommands.Item(u))).ToList()));
+
+        app.MapPost("/api/admin/today/{userId:int}/bedtime", async (HttpContext ctx, int userId) =>
+        {
+            var user = UserRepository.GetById(userId);
+            if (user is null || !user.IsRestricted)
+                return Results.NotFound(new { error = "Diesen eingeschränkten Benutzer gibt es nicht." });
+            JsonElement root;
+            try { root = (await JsonDocument.ParseAsync(ctx.Request.Body)).RootElement.Clone(); }
+            catch (JsonException) { return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." }); }
+            int? add = null;
+            var noEnd = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("noEnd", out var ne) && ne.ValueKind == JsonValueKind.True;
+            if (!noEnd)
+            {
+                if (!TryReadWholeNumber(root, "addMinutes", out var minutes) || !TodayEnd.IsValidAddMinutes(minutes))
+                    return Results.BadRequest(new { error = "Nötig ist addMinutes (30 oder 60) oder noEnd (true)." });
+                add = minutes;
+            }
+            var (item, refusal) = TodayCommands.Bedtime(user, add);
+            if (item is null)
+                return Results.Conflict(new { error = TodayCommands.Text(refusal) });
+            _logger.Information("Web Admin moved today's end of {Username} to {End}", user.Username, item.End?.ToString("HH:mm"));
+            return Results.Ok(TodayJson(item));
+        });
+
+        app.MapPost("/api/admin/today/{userId:int}/breaks", async (HttpContext ctx, int userId) =>
+        {
+            var user = UserRepository.GetById(userId);
+            if (user is null || !user.IsRestricted)
+                return Results.NotFound(new { error = "Diesen eingeschränkten Benutzer gibt es nicht." });
+            JsonElement root;
+            try { root = (await JsonDocument.ParseAsync(ctx.Request.Body)).RootElement.Clone(); }
+            catch (JsonException) { return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." }); }
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("off", out var offProp)
+                || offProp.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return Results.BadRequest(new { error = "Das Feld off (true oder false) ist nötig." });
+            var item = TodayCommands.SetBreaksOff(user, offProp.GetBoolean());
+            _logger.Information("Web Admin set Breaks Off Today of {Username} to {Off}", user.Username, item.BreaksOff);
+            return Results.Ok(TodayJson(item));
+        });
+
         // ═══ Category Breaks (category-breaks, design D11). The admin gate covers each route below /api/admin/; in Server
         // Mode each of them answers 403. The Policy Server has the same request and response shapes. ═══
         app.MapGet("/api/admin/category-breaks", (HttpContext ctx) =>
@@ -1770,6 +1843,7 @@ public sealed class WebServerHost : BackgroundService
                     userId = u.Id,
                     username = u.Username,
                     deviceSupported = true,
+                    offToday = BreakEnforcer.IsOffToday(u.Id),
                     categories = _categoryBreaks.GetStatus(u.Id).Select(s => CategoryBreakItem(s, now)).ToList(),
                 })
                 .ToList());
@@ -1852,6 +1926,26 @@ public sealed class WebServerHost : BackgroundService
         };
     }
 
+    /// <summary>An item of the today routes (change bedtime-extension, design D6). The PC enforces Breaks Off Today itself.</summary>
+    private static object TodayJson(TodayItem item) => new
+    {
+        userId = item.UserId,
+        username = item.Username,
+        date = item.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        scheduleStart = item.Start is { } start ? TodayEnd.Text(start) : null,
+        scheduleEnd = item.End is { } end ? TodayEnd.Text(end) : null,
+        normalEnd = item.NormalEnd is { } normal ? TodayEnd.Text(normal) : null,
+        extended = item.Extended,
+        breaksOff = item.BreaksOff,
+        breaksFeature = true,
+    };
+
+    private static TimeOnly? TryFitEnd(GraceRequest request)
+    {
+        try { return TodayCommands.FitEnd(request); }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>One item of <c>GET /api/admin/breaks</c>. <c>breakEndsAt</c> is a UTC time, or null if no Break runs.</summary>
     private static object BreakItem(BreakStatus s, DateTime nowUtc) => new
     {
@@ -1866,6 +1960,7 @@ public sealed class WebServerHost : BackgroundService
             : null,
         breakPointMinutes = s.Rule.Enabled ? s.BreakPoint : (int?)null,
         todayPlan = PlanItem(s.TodayPlan),
+        offToday = s.OffToday,
     };
 
     /// <summary>The field <c>todayPlan</c> of the break routes (even-break-pacing, design D8): null without a plan.</summary>

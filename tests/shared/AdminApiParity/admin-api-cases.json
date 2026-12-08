@@ -655,7 +655,15 @@
           "useMinutes": 45,
           "breakMinutes": 10,
           "continuousUseMinutes": 0,
-          "breakEndsAt": "2026-12-01T10:00:00Z", "breakPointMinutes": 40, "todayPlan": { "blocks": 3, "blockMinutes": 40, "breaks": 2, "playMinutes": 120 }
+          "breakEndsAt": "2026-12-01T10:00:00Z",
+          "breakPointMinutes": 40,
+          "todayPlan": {
+            "blocks": 3,
+            "blockMinutes": 40,
+            "breaks": 2,
+            "playMinutes": 120
+          },
+          "offToday": false
         }
       ]
     },
@@ -676,7 +684,15 @@
         "useMinutes": 50,
         "breakMinutes": 12,
         "continuousUseMinutes": 0,
-        "breakEndsAt": "2026-12-01T10:00:00Z", "breakPointMinutes": 40, "todayPlan": { "blocks": 3, "blockMinutes": 40, "breaks": 2, "playMinutes": 120 }
+        "breakEndsAt": "2026-12-01T10:00:00Z",
+        "breakPointMinutes": 40,
+        "todayPlan": {
+          "blocks": 3,
+          "blockMinutes": 40,
+          "breaks": 2,
+          "playMinutes": 120
+        },
+        "offToday": false
       },
       "capture": {
         "breakUse": "useMinutes",
@@ -745,9 +761,17 @@
               "useMinutes": 45,
               "breakMinutes": 10,
               "playMinutes": 0,
-              "breakEndsAt": "2026-12-01T10:00:00Z", "breakPointMinutes": 40, "todayPlan": { "blocks": 3, "blockMinutes": 40, "breaks": 2, "playMinutes": 120 }
+              "breakEndsAt": "2026-12-01T10:00:00Z",
+              "breakPointMinutes": 40,
+              "todayPlan": {
+                "blocks": 3,
+                "blockMinutes": 40,
+                "breaks": 2,
+                "playMinutes": 120
+              }
             }
-          ]
+          ],
+          "offToday": false
         }
       ]
     },
@@ -767,7 +791,14 @@
         "useMinutes": 50,
         "breakMinutes": 12,
         "playMinutes": 0,
-        "breakEndsAt": "2026-12-01T10:00:00Z", "breakPointMinutes": 40, "todayPlan": { "blocks": 3, "blockMinutes": 40, "breaks": 2, "playMinutes": 120 }
+        "breakEndsAt": "2026-12-01T10:00:00Z",
+        "breakPointMinutes": 40,
+        "todayPlan": {
+          "blocks": 3,
+          "blockMinutes": 40,
+          "breaks": 2,
+          "playMinutes": 120
+        }
       },
       "capture": {
         "cbUse": "useMinutes",
@@ -821,6 +852,114 @@
       }
     },
     {
+      "name": "today: read",
+      "method": "GET",
+      "path": "/today",
+      "status": 200,
+      "response": [
+        {
+          "userId": 1,
+          "username": "Kid",
+          "date": "2026-12-01",
+          "scheduleStart": "08:00",
+          "scheduleEnd": "22:00",
+          "normalEnd": "22:00",
+          "extended": false,
+          "breaksOff": false,
+          "breaksFeature": true
+        }
+      ]
+    },
+    {
+      "name": "today: bedtime +30",
+      "method": "POST",
+      "path": "/today/{userId}/bedtime",
+      "body": {
+        "addMinutes": 30
+      },
+      "hostDifference": "A user without a schedule today, or with the end 23:59, gets 409 on both hosts.",
+      "status": {
+        "pc": [
+          200,
+          409
+        ],
+        "server": [
+          200,
+          409
+        ]
+      },
+      "responses": {
+        "200": {
+          "userId": 1,
+          "username": "Kid",
+          "date": "2026-12-01",
+          "scheduleStart": "08:00",
+          "scheduleEnd": "22:00",
+          "normalEnd": "22:00",
+          "extended": false,
+          "breaksOff": false,
+          "breaksFeature": true
+        },
+        "409": {
+          "error": "text"
+        }
+      }
+    },
+    {
+      "name": "today: bedtime with a bad value",
+      "method": "POST",
+      "path": "/today/{userId}/bedtime",
+      "body": {
+        "addMinutes": 45
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "today: breaks on again",
+      "method": "POST",
+      "path": "/today/{userId}/breaks",
+      "body": {
+        "off": false
+      },
+      "status": 200,
+      "response": {
+        "userId": 1,
+        "username": "Kid",
+        "date": "2026-12-01",
+        "scheduleStart": "08:00",
+        "scheduleEnd": "22:00",
+        "normalEnd": "22:00",
+        "extended": false,
+        "breaksOff": false,
+        "breaksFeature": true
+      }
+    },
+    {
+      "name": "today: breaks without the field",
+      "method": "POST",
+      "path": "/today/{userId}/breaks",
+      "body": {},
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "today: an unknown user",
+      "method": "POST",
+      "path": "/today/999999/breaks",
+      "body": {
+        "off": false
+      },
+      "status": 404,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
       "name": "dashboard: one day",
       "method": "GET",
       "path": "/dashboard?user=all&date={today}&range=day",
@@ -847,7 +986,8 @@
             "requestedMinutes": 30,
             "reason": "text",
             "status": "PENDING",
-            "createdAt": "15:00:00"
+            "createdAt": "15:00:00",
+            "fitEnd": null
           }
         ],
         "managedUsers": [
@@ -926,7 +1066,8 @@
             "requestedMinutes": 30,
             "reason": "text",
             "status": "PENDING",
-            "createdAt": "15:00:00"
+            "createdAt": "15:00:00",
+            "fitEnd": null
           }
         ],
         "managedUsers": [

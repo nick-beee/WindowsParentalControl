@@ -93,6 +93,20 @@ using var host = builder.Build();
 host.Services.GetRequiredService<BreakEnforcer>().AttachTelegram();
 host.Services.GetRequiredService<CategoryBreakEnforcer>().AttachTelegram(host.Services.GetRequiredService<TelegramBotService>());
 
+// bedtime-extension (design D2, D5): the today commands of the web admin and the PC bot use the Pending Usage, and a
+// change of Breaks Off Today ends a running Break and Category Break at once (the tick checks it again each minute).
+{
+    var breaks = host.Services.GetRequiredService<BreakEnforcer>();
+    var categoryBreaks = host.Services.GetRequiredService<CategoryBreakEnforcer>();
+    TodayCommands.AllowanceUsed = (userId, day) => UsageLedger.Shared.AllowanceUsed(userId, day);
+    TodayCommands.BreaksOffChanged = userId =>
+    {
+        if (UserRepository.GetById(userId) is not { IsRestricted: true } user) return;
+        breaks.CheckOffToday(user);
+        categoryBreaks.CheckOffToday(user);
+    };
+}
+
 // The session tracker starts the Session Agent through the Agent Channel host. A late attach avoids a cycle of the
 // dependencies; StartupWorker reads the sessions only after the start gate.
 host.Services.GetRequiredService<AgentChannelHost>().Attach();

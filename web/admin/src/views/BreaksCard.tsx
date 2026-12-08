@@ -92,6 +92,7 @@ function BreakRow({ item, values, changed, failed, onField, reload }: RowProps) 
           <span className="badge badge-neutral">{t.breakOff}</span>
         )}
         {item.enabled && breakPlanText(item.todayPlan) !== null && <div className="muted">{breakPlanText(item.todayPlan)}</div>}
+        {item.offToday && <span className="badge badge-neutral">{t.offTodayBadge}</span>}
       </td>
       <td className="actions-cell min-w-0">
         {running && (

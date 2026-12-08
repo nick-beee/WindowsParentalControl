@@ -46,7 +46,9 @@ public static class RevisionBuilder
             PolicyRepository.GetBreakRule(db, u.Id),
             u.Removed,
             // category-breaks: each user has the field, also as an empty list (ADR 0017, decision 6).
-            PolicyRepository.CategoryBreakRules(db, u.Id))).ToList();
+            PolicyRepository.CategoryBreakRules(db, u.Id),
+            // bedtime-extension (design D4): only the day of today; a day before today is not in the revision.
+            PolicyRepository.GetBreaksOffDate(db, u.Id) is { } off && off == today ? off : null)).ToList();
 
         var limits = PolicyRepository.CategoryLimits(db);
         var categories = AppCategories.All

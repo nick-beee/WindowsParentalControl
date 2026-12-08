@@ -118,16 +118,19 @@ public sealed class TelegramSender(ServerDatabase database, TelegramBot bot, Tim
             var prepared = database.Write(db =>
             {
                 if (DeviceRepository.Get(db, request.DeviceId) is not { IsRemoved: false } device)
-                    return ((DeviceRow, long)?)null;
+                    return ((DeviceRow, long, GraceAnswers.ExtraChoice?)?)null;
+                // bedtime-extension (design D2): the extra choice is computed once, when the card is made.
+                var extra = GraceAnswers.Extra(db, device, request, now);
                 return (device, TelegramStore.InsertTicket(db, TelegramStore.TicketGrace, device.DeviceId, request.Sid,
-                    request.Id.ToString(CultureInfo.InvariantCulture), GraceAnswers.Options(request), now));
+                    request.Id.ToString(CultureInfo.InvariantCulture), GraceAnswers.Options(request, extra), now), extra);
             });
-            if (prepared is not var (device, ticketId))
+            if (prepared is not var (device, ticketId, extra))
             {
                 database.Write(db => GraceRequests.MarkCardSent(db, request.Id, now));
                 continue;
             }
-            var result = await bot.SendAsync(token, chatId, m => GraceAnswers.Card(m, device, request), GraceAnswers.CardKeyboard(ticketId, request), ct);
+            var result = await bot.SendAsync(token, chatId, m => GraceAnswers.Card(m, device, request, extra),
+                GraceAnswers.CardKeyboard(ticketId, request, extra), ct);
             if (!Settle(result, () => database.Write(db =>
                 {
                     GraceRequests.MarkCardSent(db, request.Id, time.GetUtcNow());

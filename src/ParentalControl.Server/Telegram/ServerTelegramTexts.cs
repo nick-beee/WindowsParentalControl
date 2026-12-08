@@ -43,6 +43,7 @@ public static class ServerTelegramTexts
         + "Befehle:\n"
         + "• " + m.Code("/status") + " — Stand jedes PCs: zuletzt gesehen, Richtlinie, Bildschirmzeit heute, offene Anfragen\n"
         + "• " + m.Code("/break") + " — Laufende Pausen anzeigen und eine Pause beenden\n"
+        + Domain.Schedule.TodayTelegramTexts.HelpLine(m) + "\n"
         + "• " + m.Code("/capture") + " und " + m.Code("/ask") + " — Für einen PC im Server-Modus noch nicht verfügbar\n"
         + "• " + m.Code("/help") + " — Diese Hilfe anzeigen\n\n"
         + "Die Anfragen der Kinder und die Meldungen der PCs kommen von selbst in diesen Chat.";

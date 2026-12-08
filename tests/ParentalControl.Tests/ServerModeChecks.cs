@@ -427,7 +427,7 @@ static class ServerModeChecks
         server.Poll = _ => Answer(204, clock.System);
         Debug.Assert(await session.PollOnceAsync(CancellationToken.None) == ServerPollOutcome.Ok, "6.3: a 204 answer should be a valid answer");
         var first = server.Requests.Last();
-        Debug.Assert(first.SignatureValid && first.Path == $"/api/device/poll?after={applied}&features=category_breaks",
+        Debug.Assert(first.SignatureValid && first.Path == $"/api/device/poll?after={applied}&features=breaks_off_today%2Ccategory_breaks",
             "6.3 and category-breaks 4.7: the poll should be signed and name the features of the PC: " + first.Path);
         Debug.Assert(first.Auth!.UnixSeconds == clock.System.ToUnixTimeSeconds(), "6.3: before the first answer the request time is the system clock");
 

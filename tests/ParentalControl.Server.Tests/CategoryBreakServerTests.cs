@@ -213,7 +213,7 @@ public class CategoryBreakServerTests
 
         var list = await AdminSide.GetJsonAsync(admin, AdminSide.DevicePath(pc, "/category-breaks"));
         var item = Assert.Single(list.EnumerateArray());
-        Assert.Equal(["userId", "username", "deviceSupported", "categories"], item.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["userId", "username", "deviceSupported", "categories", "offToday"], item.EnumerateObject().Select(p => p.Name));
         Assert.True(item.GetProperty("deviceSupported").GetBoolean());
         var categories = item.GetProperty("categories").EnumerateArray().ToList();
         Assert.Equal(CategoryBreakRule.AllowedCategories.Select(c => c.ToString()), categories.Select(c => c.GetProperty("category").GetString()));

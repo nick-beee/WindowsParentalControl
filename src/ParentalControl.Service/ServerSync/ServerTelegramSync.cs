@@ -1,6 +1,7 @@
 using System.Globalization;
 using ParentalControl.Core;
 using ParentalControl.Core.Data;
+using ParentalControl.Core.Services;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
 using ParentalControl.Core.ServerSync;
@@ -263,10 +264,26 @@ public sealed class ServerTelegramSync(Serilog.ILogger logger, IChildNotifier? n
         if (plan.ShowChildMessage && user is not null)
         {
             var (title, body, warning) = Message(texts, decision, reason);
+            // bedtime-extension, design D7: an approval with a later end gives one message with both values; an approved
+            // exception names its end itself. Either way the tick does not show the end again.
+            if (decision.Kind == RequestDecisionKinds.ApprovedMinutes && TakeLaterEnd(user.Id) is { } laterEnd)
+                (title, body) = TodayNotices.BonusMessage(texts, decision.Minutes ?? 0, laterEnd);
+            else if (decision.Kind is RequestDecisionKinds.ApprovedException or RequestDecisionKinds.ApprovedWeekly)
+                TakeLaterEnd(user.Id);
             _notifier.Show(user.Sid, title, body, warning);
         }
         logger.Information("Request Decision {Id} ({Kind}) applied to request {Request}", decision.DecisionId, decision.Kind, local.Id);
         return true;
+    }
+
+    private TimeOnly? TakeLaterEnd(int userId)
+    {
+        try { return TodayNotices.Take(userId); }
+        catch (Exception ex)
+        {
+            logger.Warning(ex, "The later end of today of user {UserId} could not be read", userId);
+            return null;
+        }
     }
 
     /// <summary>The reason of a decline in the Language Preset of the PC: a preset text, the custom text of the parent as it is, or the default.</summary>

@@ -31,7 +31,9 @@ public static class PolicyContentReader
                 CategoryBreakRules: CategoryBreakRepository.GetRules(connection, id)
                     .OrderBy(e => e.Key)
                     .Select(e => new PolicyCategoryBreakRule(e.Key.ToString(), e.Value.Enabled, e.Value.UseMinutes, e.Value.BreakMinutes))
-                    .ToList()));
+                    .ToList(),
+                // bedtime-extension: the day off of today only; an older day has no effect, so it is not sent.
+                BreaksOffDate: TodayOverrideRepository.GetBreaksOffDate(connection, id) is { } off && off >= today ? off : null));
         }
 
         // The limit of each App Category as the enforcement reads it: a category without a row has no limit. The apply

@@ -76,4 +76,8 @@ public static class ServerTexts
         $"Die Nutzungszeit muss {minUse} bis {maxUse} Minuten haben, die Pause {minBreak} bis {maxBreak} Minuten.";
 
     public const string TimeZoneMissing = "Der PC hat noch keine Kontroll-Zeitzone gemeldet. Der Server rechnet die Tage in UTC.";
+
+    // bedtime-extension (design D6).
+    public const string BedtimeFieldsRequired = "Nötig ist addMinutes (30 oder 60) oder noEnd (true).";
+    public const string BreaksOffFieldRequired = "Das Feld off (true oder false) ist nötig.";
 }

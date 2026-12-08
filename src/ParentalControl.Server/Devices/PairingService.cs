@@ -161,6 +161,9 @@ public sealed class PairingService(ServerDatabase database, PolicyService policy
                 PolicyRepository.UpsertScheduleException(db, userId, exception, now);
             if (user.BreakRule is { } rule)
                 PolicyRepository.SetBreakRule(db, userId, rule, now);
+            // bedtime-extension: the day of Breaks Off Today of the PC (only if the PC sends one).
+            if (user.BreaksOffDate is { } off)
+                PolicyRepository.SetBreaksOffDate(db, userId, off);
             // category-breaks: the Category Break Rules of the PC (the validator checked them; an older PC sends none).
             foreach (var cbr in user.CategoryBreakRules ?? [])
             {
