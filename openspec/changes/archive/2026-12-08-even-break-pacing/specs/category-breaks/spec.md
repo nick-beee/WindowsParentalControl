@@ -67,7 +67,7 @@ Bonus Minutes, a Bonus Grant of the Policy Server and an approved Grace Request 
 - **THEN** the Games Category Break still ends at 15:15 and the game stays suspended until then
 
 ### Requirement: Change of a Category Break Rule
-When the parent turns a Category Break Rule off or removes it, the system SHALL stop the count of that category and SHALL end its running Category Break at once, with the resume of its processes. When the parent turns it on, the Category Play Time SHALL start at 0. A change of M SHALL NOT change the end of a running Category Break. After a change of N, the Category Play Time SHALL be at most N − 5, so that the 5-minute warning comes before the Category Break, and the system SHALL compute the Break Point again.
+When the parent turns a Category Break Rule off or removes it, the system SHALL stop the count of that category and SHALL end its running Category Break at once, with the resume of its processes. When the parent turns it on, the Category Play Time SHALL start at 0. A change of M SHALL NOT change the end of a running Category Break. After a change of N, the Category Play Time SHALL be at most N − 5 (the 5-minute warning comes first), and the system SHALL compute the Break Point again.
 
 #### Scenario: Rule off during a break
 - **WHEN** a Games Category Break runs and the parent turns the Games rule off
