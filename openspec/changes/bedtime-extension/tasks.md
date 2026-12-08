@@ -9,13 +9,13 @@
 
 ## 2. PC (Core and Service)
 
-- [ ] 2.1 Table `today_overrides` in `DatabaseManager`; `TodayOverrideRepository`; `PolicyContentReader` and `PolicyRevisionStore` read and write `breaksOffDate`.
-- [ ] 2.2 `TodayCommands` in Core: `Bedtime(userId, addMinutes|noEnd)`, `SetBreaksOff(userId, off)`, `Today(userId)` item, `FitEnd(request)` (design D2, D3).
-- [ ] 2.3 `BreakEnforcer` and `CategoryBreakEnforcer`: the effective rule in each deciding read, the transitions of design D5 at the tick, at the command and after a revision apply; `offToday` in the status. The breaks-off messages (design D8).
-- [ ] 2.4 `TodayEndNotice` service: `Observe` in the tick of `UsageMonitorWorker`; `Take` in the approvals (PC bot `approve` and `apx`, web admin `resolve-request`, `ServerTelegramSync.Apply` for `approved_minutes` and `approved_exception`, PC bot `app_exc`).
-- [ ] 2.5 Routes `GET /api/admin/today`, `POST /api/admin/today/{userId}/bedtime`, `POST /api/admin/today/{userId}/breaks`; `extendEnd` in `resolve-request`; `fitEnd` in the dashboard request items; `offToday` in the breaks routes.
-- [ ] 2.6 PC bot (Local Mode): the extra row `apx:` on the Grace Request card with the card line; `/heute` and the `tday:` callbacks before the generic request lookup; `/help` text.
-- [ ] 2.7 Windows tests in `tests/ParentalControl.Tests`: the migration creates `today_overrides`; a revision with `breaksOffDate` stores it and a revision without it clears it; `TodayCommands.Bedtime` keeps the minutes and the start of an existing exception and copies the day schedule without one.
+- [x] 2.1 Table `today_overrides` in `DatabaseManager`; `TodayOverrideRepository`; `PolicyContentReader` and `PolicyRevisionStore` read and write `breaksOffDate`.
+- [x] 2.2 `TodayCommands` in Core: `Bedtime(userId, addMinutes|noEnd)`, `SetBreaksOff(userId, off)`, `Today(userId)` item, `FitEnd(request)` (design D2, D3).
+- [x] 2.3 `BreakEnforcer` and `CategoryBreakEnforcer`: the effective rule in each deciding read, the transitions of design D5 at the tick, at the command and after a revision apply; `offToday` in the status. The breaks-off messages (design D8).
+- [x] 2.4 `TodayEndNotice` service: `Observe` in the tick of `UsageMonitorWorker`; `Take` in the approvals (PC bot `approve` and `apx`, web admin `resolve-request`, `ServerTelegramSync.Apply` for `approved_minutes` and `approved_exception`, PC bot `app_exc`).
+- [x] 2.5 Routes `GET /api/admin/today`, `POST /api/admin/today/{userId}/bedtime`, `POST /api/admin/today/{userId}/breaks`; `extendEnd` in `resolve-request`; `fitEnd` in the dashboard request items; `offToday` in the breaks routes.
+- [x] 2.6 PC bot (Local Mode): the extra row `apx:` on the Grace Request card with the card line; `/heute` and the `tday:` callbacks before the generic request lookup; `/help` text.
+- [x] 2.7 Windows tests in `tests/ParentalControl.Tests`: the migration creates `today_overrides`; a revision with `breaksOffDate` stores it and a revision without it clears it; `TodayCommands.Bedtime` keeps the minutes and the start of an existing exception and copies the day schedule without one.
 
 ## 3. Policy Server
 

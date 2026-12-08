@@ -4,6 +4,7 @@ using ParentalControl.Core;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
+using ParentalControl.Core.Services;
 using ParentalControl.Domain.DataFolder;
 using ParentalControl.Domain.Messages;
 
@@ -215,6 +216,23 @@ public sealed class UsageMonitorWorker : BackgroundService
             catch (Exception ex)
             {
                 _logger.Error(ex, "Error during the break check");
+            }
+
+            // bedtime-extension (design D7): the message of a later end of today. A path that shows its own message took
+            // the end before, so the child sees each later end once.
+            try
+            {
+                foreach (var user in UserRepository.GetAll().Where(u => u.IsRestricted))
+                {
+                    if (TodayNotices.Observe(user.Id) is not { } laterEnd) continue;
+                    var (title, body) = TodayNotices.BedtimeMessage(SessionTexts.For(SettingsRepository.GetLanguagePreset()), laterEnd);
+                    TodayNotices.ShowInSessions(user.Sid, title, body);
+                    _logger.Information("Today's end of {Username} moved to {End}; message sent", user.Username, laterEnd);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning(ex, "Error during the check of a later end of today");
             }
 
             // Category Breaks (category-breaks, design D5): after the session Break, before the category check, so that a

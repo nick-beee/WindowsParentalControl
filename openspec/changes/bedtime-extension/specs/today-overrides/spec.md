@@ -120,7 +120,7 @@ A Grace Request card with the extra choice SHALL contain one German line that to
 - **THEN** the card says "⏰ Heute ist um 20:00 Uhr Schluss. Damit die Zeit reicht, braucht es bis 20:15 Uhr."
 
 ### Requirement: The child hears of a later end
-When today's Schedule Window end of a Restricted User moves later than the end that the service saw before on the same day, the service SHALL show a message in each unlocked session of the user with the new end, in the Language Preset. The first end that the service sees on a day, also after a restart, gives no message. An earlier end gives no message.
+When today's Schedule Window end of a Restricted User moves later than the end that the service saw before on the same day, the service SHALL show a message in each active session of the user with the new end, in the Language Preset. The first end that the service sees on a day, also after a restart, gives no message. An earlier end gives no message.
 
 #### Scenario: Bedtime Extension
 - **WHEN** the parent moves today's end from 20:00 to 20:30 and the child uses the PC
@@ -135,7 +135,7 @@ When today's Schedule Window end of a Restricted User moves later than the end t
 - **THEN** the child sees only the existing exception message, which names the end
 
 ### Requirement: The child hears of Breaks Off Today
-When Breaks Off Today starts or ends by the parent, the service SHALL show a message in each unlocked session of the user, in the Language Preset. The day change gives no message.
+When Breaks Off Today starts or ends by the parent, the service SHALL show a message in each active session of the user, in the Language Preset. The day change gives no message.
 
 #### Scenario: Off
 - **WHEN** the parent sends "Pausen heute aus"

@@ -7,6 +7,7 @@ using ParentalControl.Core.Platform;
 using ParentalControl.Domain.Breaks;
 using ParentalControl.Domain.Messages;
 using ParentalControl.Domain.PolicySync;
+using ParentalControl.Domain.Schedule;
 
 namespace ParentalControl.Core.Services;
 
@@ -123,6 +124,13 @@ public sealed class TelegramBotService
         {
             text = ParentTelegramTexts.GraceRequestExtension(username, request.RequestedMinutes, request.Reason, request.CreatedAt);
 
+            // bedtime-extension, design D2: the extra choice with the Fitting End, for the requested minutes only.
+            TimeOnly? fitEnd = null;
+            try { fitEnd = TodayCommands.FitEnd(request); }
+            catch (Exception ex) { _logger.Warning(ex, "Fitting End of request {RequestId} failed", request.Id); }
+            if (fitEnd is { } fit && TodayNotices.EndToday(request.UserId) is { } todayEnd)
+                text += "\n\n" + TodayTelegramTexts.CardLine(todayEnd, fit);
+
             var allButtons = ParentTelegramTexts.ApproveMinuteOptions(request.RequestedMinutes)
                 .Select(m => (object)new { text = ParentTelegramTexts.ApproveMinutesButton(m), callback_data = $"approve:{request.Id}:{m}" })
                 .ToList();
@@ -141,6 +149,16 @@ public sealed class TelegramBotService
                     .Select(g => g.Select(x => x.btn).ToArray())
                     .ToArray();
             }
+
+            if (fitEnd is { } end)
+                buttonRows = buttonRows.Append(new object[]
+                {
+                    new
+                    {
+                        text = TodayTelegramTexts.ExtendButton(request.RequestedMinutes, end),
+                        callback_data = $"apx:{request.Id}:{request.RequestedMinutes}:{TodayEnd.Compact(end)}",
+                    },
+                }).ToArray();
 
             inlineKeyboard = new
             {
@@ -371,6 +389,12 @@ public sealed class TelegramBotService
         }
 
 
+        if (action == TodayCallback)
+        {
+            await HandleTodayCallbackAsync(botToken, configuredChatId, callbackId, messageId, parts);
+            return;
+        }
+
         if (!int.TryParse(parts[1], out var requestId))
         {
             await AnswerCallbackQueryAsync(botToken, callbackId, "Ungültige Daten.");
@@ -391,30 +415,60 @@ public sealed class TelegramBotService
             return;
         }
 
-        if (action == "approve")
+        if (action == "approve" || action == "apx")
         {
+            // bedtime-extension, design D2: "apx" carries the end of its button; a request of another day gets no later end.
+            TimeOnly? extendEnd = null;
+            if (action == "apx")
+            {
+                extendEnd = parts.Length > 3 ? TodayEnd.Parse(parts[3]) : null;
+                if (extendEnd is null)
+                {
+                    await AnswerCallbackQueryAsync(botToken, callbackId, "Ungültige Daten.");
+                    return;
+                }
+                if (req.Date != ControlTime.Current.Today)
+                {
+                    await AnswerCallbackQueryAsync(botToken, callbackId, TodayTelegramTexts.DayOver);
+                    return;
+                }
+            }
+
+            var endBefore = TodayNotices.EndToday(req.UserId);
             GraceRequestRepository.Resolve(requestId, "APPROVED");
             UsageRepository.AddBonusMinutes(req.UserId, req.Date, bonusMins);
+            if (extendEnd is { } until)
+                TodayCommands.ExtendTo(req.UserId, until);
 
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
             if (user != null)
             {
-                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Grace granted: +{bonusMins}m by Admin (Request #{requestId})");
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, extendEnd is { } e
+                    ? $"Grace granted: +{bonusMins}m and today until {TodayEnd.Text(e)} by Admin (Request #{requestId})"
+                    : $"Grace granted: +{bonusMins}m by Admin (Request #{requestId})");
 
+                var laterEnd = TodayNotices.Take(req.UserId, endBefore);
                 var activeSessions = SessionManager.GetActiveSessions();
                 var userSession = activeSessions.FirstOrDefault(s => s.Sid == user.Sid);
                 if (userSession.Sid != null)
                 {
-                    var texts = ChildTexts();
-                    NotificationManager.SendMessage(userSession.SessionId, texts["bonus_title"],
-                        texts.Format("bonus_body", ("minutes", bonusMins)),
-                        isWarning: false, timeoutSeconds: 20);
+                    var (title, body) = TodayNotices.BonusMessage(ChildTexts(), bonusMins, laterEnd);
+                    NotificationManager.SendMessage(userSession.SessionId, title, body, isWarning: false, timeoutSeconds: 20);
                 }
             }
 
-            await AnswerCallbackQueryAsync(botToken, callbackId, $"+{bonusMins} Min. erlaubt!");
-            await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                $"✅ *Anfrage #{requestId} erlaubt* (+{bonusMins} Min.)\nBeantwortet um {DateTime.Now:HH:mm:ss}");
+            if (extendEnd is { } shown)
+            {
+                await AnswerCallbackQueryAsync(botToken, callbackId, TodayTelegramTexts.ApprovedUntilShort(bonusMins, shown));
+                await EditMessageTextAsync(botToken, configuredChatId, messageId,
+                    $"✅ *Anfrage #{requestId} erlaubt* (+{bonusMins} Min. und heute bis {TodayEnd.Text(TodayNotices.EndToday(req.UserId) ?? shown)} Uhr)\nBeantwortet um {DateTime.Now:HH:mm:ss}");
+            }
+            else
+            {
+                await AnswerCallbackQueryAsync(botToken, callbackId, $"+{bonusMins} Min. erlaubt!");
+                await EditMessageTextAsync(botToken, configuredChatId, messageId,
+                    $"✅ *Anfrage #{requestId} erlaubt* (+{bonusMins} Min.)\nBeantwortet um {DateTime.Now:HH:mm:ss}");
+            }
         }
         else if (action == "app_exc" || action == "app_perm")
         {
@@ -427,6 +481,10 @@ public sealed class TelegramBotService
                 await AnswerCallbackQueryAsync(botToken, callbackId, ServerModeTexts.BotOnServer);
                 return;
             }
+
+            // bedtime-extension, design D7: the exception message names the end; the tick must not show it again.
+            try { TodayNotices.Take(req.UserId); }
+            catch (Exception ex) { _logger.Warning(ex, "Later end of user {UserId} not read", req.UserId); }
 
             var targetDate = change.TargetDate;
             var targetDayOfWeek = change.DayOfWeek;
@@ -654,6 +712,86 @@ public sealed class TelegramBotService
     }
 
     /// <summary>Telegram <c>/break</c>: one line per Restricted User, and a button for each running Break.</summary>
+    // ═══ /heute (change bedtime-extension, design D10) ═══
+
+    private const string TodayCallback = "tday";
+
+    /// <summary>The buttons of one user in <c>/heute</c>.</summary>
+    private static object TodayKeyboard(TodayItem item) => new
+    {
+        inline_keyboard = new object[][]
+        {
+            new object[]
+            {
+                new { text = TodayTelegramTexts.Plus30Button, callback_data = $"{TodayCallback}:{item.UserId}:b30" },
+                new { text = TodayTelegramTexts.Plus60Button, callback_data = $"{TodayCallback}:{item.UserId}:b60" },
+            },
+            new object[] { new { text = TodayTelegramTexts.NoEndButton, callback_data = $"{TodayCallback}:{item.UserId}:bx" } },
+            new object[]
+            {
+                item.BreaksOff
+                    ? new { text = TodayTelegramTexts.BreaksOnButton, callback_data = $"{TodayCallback}:{item.UserId}:p0" }
+                    : new { text = TodayTelegramTexts.BreaksOffButton, callback_data = $"{TodayCallback}:{item.UserId}:p1" },
+            },
+        },
+    };
+
+    private static string TodayText(TodayItem item) =>
+        TodayTelegramTexts.Header(TelegramMarkup.Markdown) + "\n"
+        + TodayTelegramTexts.UserLine(TelegramMarkup.Markdown, item.Username, item.End, item.Extended, item.BreaksOff);
+
+    /// <summary>Answers <c>/heute</c>: one message with buttons for each Restricted User.</summary>
+    private async Task SendTodayAsync(string chatId)
+    {
+        var users = UserRepository.GetAll().Where(u => u.IsRestricted).OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase).ToList();
+        if (users.Count == 0)
+        {
+            await SendTextMessageAsync(chatId, TodayTelegramTexts.NoUsers);
+            return;
+        }
+        foreach (var user in users)
+        {
+            var item = TodayCommands.Item(user);
+            await SendTextMessageWithKeyboardAsync(chatId, TodayText(item), TodayKeyboard(item));
+        }
+    }
+
+    /// <summary>A button of <c>/heute</c>: <c>tday:&lt;userId&gt;:b30|b60|bx|p1|p0</c>.</summary>
+    private async Task HandleTodayCallbackAsync(string botToken, string chatId, string callbackId, long messageId, string[] parts)
+    {
+        if (!int.TryParse(parts[1], out var userId) || UserRepository.GetById(userId) is not { IsRestricted: true } user)
+        {
+            await AnswerCallbackQueryAsync(botToken, callbackId, "Diesen Benutzer gibt es nicht mehr.");
+            return;
+        }
+        TodayItem? item;
+        string answer;
+        switch (parts[2])
+        {
+            case "b30" or "b60" or "bx":
+                var (result, refusal) = TodayCommands.Bedtime(user, parts[2] switch { "b30" => 30, "b60" => 60, _ => (int?)null });
+                if (result is null)
+                {
+                    await AnswerCallbackQueryAsync(botToken, callbackId, TodayCommands.Text(refusal));
+                    return;
+                }
+                item = result;
+                answer = TodayTelegramTexts.EndText(result.End!.Value);
+                _logger.Information("Telegram moved today's end of {Username} to {End}", user.Username, result.End);
+                break;
+            case "p1" or "p0":
+                item = TodayCommands.SetBreaksOff(user, parts[2] == "p1");
+                answer = item.BreaksOff ? TodayTelegramTexts.BreaksOffDone : TodayTelegramTexts.BreaksOnDone;
+                _logger.Information("Telegram set Breaks Off Today of {Username} to {Off}", user.Username, item.BreaksOff);
+                break;
+            default:
+                await AnswerCallbackQueryAsync(botToken, callbackId, "Ungültiger Befehl.");
+                return;
+        }
+        await AnswerCallbackQueryAsync(botToken, callbackId, answer);
+        await EditMessageTextAndKeyboardAsync(botToken, chatId, messageId, TodayText(item) + "\n✅ " + answer, TodayKeyboard(item));
+    }
+
     private async Task SendBreakStatusAsync(string chatId)
     {
         if (OnBreakStatusRequested == null)
@@ -840,6 +978,10 @@ public sealed class TelegramBotService
         else if (text.StartsWith("/break", StringComparison.OrdinalIgnoreCase))
         {
             await SendBreakStatusAsync(chatId);
+        }
+        else if (text.StartsWith(TodayTelegramTexts.Command, StringComparison.OrdinalIgnoreCase))
+        {
+            await SendTodayAsync(chatId);
         }
         else if (text.StartsWith("/status", StringComparison.OrdinalIgnoreCase))
         {

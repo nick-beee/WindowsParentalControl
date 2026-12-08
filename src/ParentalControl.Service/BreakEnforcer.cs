@@ -60,13 +60,15 @@ public sealed class BreakEnforcer
         var list = new List<BreakStatus>();
         foreach (var user in UserRepository.GetAll().Where(u => u.IsRestricted).OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase))
         {
-            var (result, rule) = Apply(user.Id, (r, state, now) => (new BreakResult(state, Array.Empty<BreakAction>()), r));
+            var (result, effective) = Apply(user.Id, (r, state, now) => (new BreakResult(state, Array.Empty<BreakAction>()), r));
             var s = result.State;
+            // bedtime-extension, design D5: the admin sees the stored rule and the day off as its own flag.
+            var rule = BreakRepository.GetRule(user.Id);
             BreakPace? plan = null;
-            try { plan = TodayPlan(user.Id, rule, ControlTime.Current); }
+            try { plan = TodayPlan(user.Id, effective, ControlTime.Current); }
             catch (Exception ex) { _logger.Warning(ex, "Break Plan of {Username} for the web admin failed", user.Username); }
             list.Add(new BreakStatus(user.Id, user.Username, rule, s.ContinuousUseMinutes, s.BreakStartedUtc, s.BreakEndsUtc,
-                s.PlannedUseMinutes, plan));
+                s.PlannedUseMinutes, plan, IsOffToday(user.Id)));
         }
         return list;
     }
@@ -89,7 +91,7 @@ public sealed class BreakEnforcer
         var result = Apply(user.Id, (oldRule, state, now) =>
         {
             BreakRepository.SetRule(user.Id, newRule);
-            return BreakPlanner.ChangeRule(oldRule, newRule, state, now);
+            return BreakPlanner.ChangeRule(oldRule, Effective(user.Id, newRule), state, now);
         });
         lock (_gate)
             _seenRules[user.Id] = newRule;
@@ -184,7 +186,7 @@ public sealed class BreakEnforcer
     public int? MinutesUntilNextBreak(int userId)
     {
         // A read only: the tick of the Breaks runs first and ends a Break whose end time is past.
-        var rule = BreakRepository.GetRule(userId);
+        var rule = Effective(userId, BreakRepository.GetRule(userId));
         var state = ReadState(userId);
         if (!rule.Enabled || state.IsBreakRunning(DateTime.UtcNow)) return null;
         // even-break-pacing, design D7: the Break Point of the plan, not N.
@@ -217,6 +219,7 @@ public sealed class BreakEnforcer
 
     private void TickUser(SessionTracker tracker, User user, Domain.Time.ControlClock clock)
     {
+        CheckOffToday(user);
         var unlockedSessions = tracker.ActiveSessions.Values
             .Where(s => s.UserSid == user.Sid && !s.IsLocked)
             .Select(s => s.SessionId)
@@ -400,6 +403,61 @@ public sealed class BreakEnforcer
         return _locker.Lock(sessionId, reason);
     }
 
+    // --- Breaks Off Today (change bedtime-extension, design D5, D8) ---
+
+    /// <summary>The last seen day-off state of each user in this process; null before the first look.</summary>
+    private readonly Dictionary<int, bool> _seenOffToday = new();
+
+    /// <summary>True if the user has Breaks Off Today on today of the Control Time Zone.</summary>
+    public static bool IsOffToday(int userId) =>
+        TodayOverrideRepository.GetBreaksOffDate(userId) == ControlTime.Current.Today;
+
+    /// <summary>The rule that applies today: <paramref name="stored"/>, or the same rule off on a day off.</summary>
+    private static BreakRule Effective(int userId, BreakRule stored) =>
+        stored.Enabled && IsOffToday(userId) ? stored with { Enabled = false } : stored;
+
+    /// <summary>
+    /// Applies a change of Breaks Off Today: the start ends a running Break and resets the cycle, the end starts a new
+    /// cycle at 0. The first look in this process changes nothing, but it ends a Break that still runs on a day off. The
+    /// parent's change (not the day change) shows a message to the child. The stored rule never changes.
+    /// </summary>
+    public void CheckOffToday(User user)
+    {
+        if (!user.IsRestricted) return;
+        var offDate = TodayOverrideRepository.GetBreaksOffDate(user.Id);
+        var off = offDate == ControlTime.Current.Today;
+        bool? seen;
+        lock (_gate)
+        {
+            seen = _seenOffToday.TryGetValue(user.Id, out var value) ? value : null;
+            _seenOffToday[user.Id] = off;
+        }
+        if (seen == off) return;
+        if (seen is null)
+        {
+            if (off && GetRunningBreakEnd(user.Id) is not null)
+                Run(user, Apply(user.Id, (rule, state, now) => BreakPlanner.ChangeRule(BreakRepository.GetRule(user.Id), rule, state, now)));
+            return;
+        }
+
+        var stored = BreakRepository.GetRule(user.Id);
+        var on = stored with { Enabled = true };
+        var result = off
+            ? Apply(user.Id, (_, state, now) => BreakPlanner.ChangeRule(on, on with { Enabled = false }, state, now))
+            : Apply(user.Id, (_, state, now) => BreakPlanner.ChangeRule(on with { Enabled = false }, stored, state, now));
+        Run(user, result);
+        _logger.Information("Breaks Off Today of {Username}: {State}", user.Username, off ? "off today" : "on again");
+
+        // The parent turned the Breaks off, or on again (the date is cleared). The day change keeps the old date: no message.
+        if (off || offDate is null)
+        {
+            var texts = SessionTexts.For(SettingsRepository.GetLanguagePreset());
+            var (title, body) = TodayNotices.BreaksMessage(texts, off);
+            try { TodayNotices.ShowInSessions(user.Sid, title, body); }
+            catch (Exception ex) { _logger.Warning(ex, "Breaks Off Today message to {Username} failed", user.Username); }
+        }
+    }
+
     // --- Core ---
 
     private BreakResult Apply(int userId, Func<BreakRule, BreakState, DateTime, BreakResult> step) =>
@@ -413,8 +471,9 @@ public sealed class BreakEnforcer
     {
         lock (_gate)
         {
-            var rule = BreakRepository.GetRule(userId);
-            _seenRules[userId] = rule;
+            var stored = BreakRepository.GetRule(userId);
+            _seenRules[userId] = stored;
+            var rule = Effective(userId, stored);
             var state = ReadState(userId);
             var (result, extra) = step(rule, state, DateTime.UtcNow);
             if (result.State != state || _unsaved.ContainsKey(userId))

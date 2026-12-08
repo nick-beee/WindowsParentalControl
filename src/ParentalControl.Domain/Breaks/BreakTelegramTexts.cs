@@ -14,7 +14,8 @@ public sealed record BreakStatus(
     DateTime? BreakStartedUtc,
     DateTime? BreakEndsUtc,
     int? BreakPointMinutes = null,
-    BreakPace? TodayPlan = null)
+    BreakPace? TodayPlan = null,
+    bool OffToday = false)
 {
     /// <summary>The Continuous Use at which the next Break starts.</summary>
     public int BreakPoint => BreakPointMinutes ?? Rule.UseMinutes;
