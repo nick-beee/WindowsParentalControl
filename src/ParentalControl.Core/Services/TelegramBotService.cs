@@ -777,7 +777,7 @@ public sealed class TelegramBotService
                 }
                 item = result;
                 answer = TodayTelegramTexts.EndText(result.End!.Value);
-                _logger.Information("Telegram moved today's end of {Username} to {End}", user.Username, result.End);
+                _logger.Information("Telegram moved today's end of {Username} to {End}", user.Username, result.End?.ToString("HH:mm"));
                 break;
             case "p1" or "p0":
                 item = TodayCommands.SetBreaksOff(user, parts[2] == "p1");

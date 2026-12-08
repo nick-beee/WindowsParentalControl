@@ -31,4 +31,4 @@ This text is the draft for two releases that ship together: the next server imag
 - No Schedule Window over midnight: the latest end is 23:59.
 - The Fitting End on the server uses the last usage that the PC sent (every few minutes), so it can be a few minutes off. The parent sees the time on the button.
 - The web admin of the server has no request list; in Server Mode the parent answers Grace Requests in Telegram.
-- `todayPlan` of the break routes is the plan of the whole day (daily minutes plus today's Bonus Minutes). A schedule exception that already contains a bonus and a Bonus Grant on top show a bigger plan (the case of 2026-12-08: 150 + 30 = 180). With the approval with a later end the parent no longer needs to put the bonus into the exception.
+- `todayPlan` of the break routes is the plan of the whole day (daily minutes plus today's Bonus Minutes). The used minutes are not subtracted. The case of 2026-12-08 (180 = 120 + 60 Bonus Minutes) is correct.

@@ -227,7 +227,7 @@ public sealed class UsageMonitorWorker : BackgroundService
                     if (TodayNotices.Observe(user.Id) is not { } laterEnd) continue;
                     var (title, body) = TodayNotices.BedtimeMessage(SessionTexts.For(SettingsRepository.GetLanguagePreset()), laterEnd);
                     TodayNotices.ShowInSessions(user.Sid, title, body);
-                    _logger.Information("Today's end of {Username} moved to {End}; message sent", user.Username, laterEnd);
+                    _logger.Information("Today's end of {Username} moved to {End}; message sent", user.Username, laterEnd.ToString("HH:mm"));
                 }
             }
             catch (Exception ex)

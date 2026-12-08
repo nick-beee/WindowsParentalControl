@@ -1811,7 +1811,7 @@ public sealed class WebServerHost : BackgroundService
             var (item, refusal) = TodayCommands.Bedtime(user, add);
             if (item is null)
                 return Results.Conflict(new { error = TodayCommands.Text(refusal) });
-            _logger.Information("Web Admin moved today's end of {Username} to {End}", user.Username, item.End);
+            _logger.Information("Web Admin moved today's end of {Username} to {End}", user.Username, item.End?.ToString("HH:mm"));
             return Results.Ok(TodayJson(item));
         });
 

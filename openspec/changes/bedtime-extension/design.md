@@ -119,7 +119,9 @@ A new command, not buttons in `/status`: `/status` is a text report and is sent 
 
 By design D8 of `even-break-pacing`, `todayPlan` is the plan of the whole day: daily minutes plus today's Bonus Minutes, not the remaining time. 180 = 150 + 30 fits the exception that the parent added by hand (daily minutes 150 = 120 + the bonus) plus the Bonus Grant of 30. The apply checks it on a local server container (120 minutes, a Bonus Grant of 30, no exception: expect 150; with an exception of 150: expect 180). If the server double counts, the fix goes into this change; else the test record names the cause. The real server (LXC 221) is not touched. With this change the parent no longer needs to put the bonus into the exception minutes.
 
-Result of the apply: the server xUnit test `TodayServerTests.The_plan_of_today_counts_the_daily_minutes_and_the_bonus_once` runs the server on a TestServer (the code of the container image) and gives 150 without the exception and 180 with the exception of 150. The server counts each value once; 180 is the sum of a hand-made exception that already had the bonus and the Bonus Grant. No defect, no fix.
+Result of the apply: the server xUnit test `TodayServerTests.The_plan_of_today_counts_the_daily_minutes_and_the_bonus_once` runs the server on a TestServer (the code of the container image) and gives 150 without the exception and 180 with the exception of 150. The server counts each value once.
+
+Correction of the cause (orchestrator, 2026-12-08): the real values were a daily allowance of 120 and 60 Bonus Minutes (30 through Telegram, 2 × 15 through the web admin), not a hand-made exception. 180 = 120 + 60, the allowance of the whole day. D8 of `even-break-pacing` defines `todayPlan` as the plan of the whole day (daily allowance plus today's Bonus Minutes; the used minutes are not subtracted), and the scenarios "Plan of today" and "Plan on the server" of `usage-breaks` agree. The shown plan does not contradict the spec. No defect, no fix.
 
 ## WinAPI
 
