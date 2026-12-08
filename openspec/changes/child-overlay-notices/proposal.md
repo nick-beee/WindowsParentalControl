@@ -16,7 +16,7 @@ The change also fixes issue #152 for the messages without a wait: a `WTSSendMess
 ## What Changes
 
 - **Child Notices.** The service sends each session message without a wait (`wait: false`) as a Child Notice to the Session Agent of the session, through the Agent Channel. The status answer carries the open Child Notices. The status poll of the agent confirms the notices that it took. All call sites stay the same: the routing is in `NotificationManager`, so a new message type of another change takes the same route.
-- **Fallback to the message box.** If the session has no Session Agent that polled in the last 12 seconds, or if the agent does not confirm a notice within 20 seconds, the service sends the message with `WTSSendMessageW` as before. The child gets each warning.
+- **Fallback to the message box.** If the session has no Session Agent that polled in the last 12 seconds, or if the agent does not confirm a notice within 20 seconds, the service sends the message with `WTSSendMessageW` as before. The child gets each warning. A message with a title over 100 or a text over 300 characters also stays a message box, so that the status answer fits in one frame and no text is lost.
 - **Notice Overlay.** The Session Agent shows a Child Notice in a small overlay at the top center of the monitor of the foreground window. The overlay is topmost, never takes the activation or the keyboard focus, lets each mouse click through to the window below it, has no button, and is not in the taskbar or in Alt+Tab.
 - **Display time by kind.** An information notice shows for 10 seconds, a warning for 15 seconds. A final warning (1 minute or less before a Break, the end of the Allowance Time or the Schedule Window end, and the countdown of a remote lock) stays until its event, at most 90 seconds. A warning and a final warning play a short system sound.
 - **One notice at a time.** The overlay shows one notice. Further notices wait in a queue of at most 3. A waiting notice shortens the shown notice to 5 seconds. A notice with the same title as a waiting notice replaces it. A notice that is older than 60 seconds does not show.
@@ -47,7 +47,7 @@ The change also fixes issue #152 for the messages without a wait: a `WTSSendMess
 
 ## Impact
 
-- `src/ParentalControl.Domain/Notices/` (new, pure, xUnit tests): `ChildNotice`, `ChildNoticeOutbox` (service side: queue, confirmation, fallback, cap), `NoticeDisplayQueue` (agent side: one notice at a time, display times, replacement, expiry, clear).
+- `src/ParentalControl.Domain/Notices/` (new, pure, xUnit tests): `ChildNotice`, `NoticeTiming`, `ChildNoticeOutbox` (service side: queue, confirmation, fallback, cap), `ChildNoticeRouter` (the route under one lock), `NoticeDisplayQueue` (agent side: one notice at a time, display times, replacement, expiry, clear).
 - `src/ParentalControl.Domain/Sessions/AgentChannelCodec.cs` and `AgentStatus.cs`: the optional field `noticeAck` of the status poll, and the field `notices` of the status answer with its caps.
 - `src/ParentalControl.Core/Platform/NotificationManager.cs` and a new `ChildNotices` class in Core: the routing, the fallback timer, the agent presence.
 - `src/ParentalControl.Service/AgentRequests.cs` and `AgentChannelHost.cs`: the notices in both paths of the status answer, the confirmation, the agent presence.

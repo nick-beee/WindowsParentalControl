@@ -5,6 +5,7 @@ using ParentalControl.Core.Platform;
 using ParentalControl.Core.Services;
 using ParentalControl.Domain.Breaks;
 using ParentalControl.Domain.Messages;
+using ParentalControl.Domain.Notices;
 
 namespace ParentalControl.Service;
 
@@ -326,7 +327,10 @@ public sealed class BreakEnforcer
         var message = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBreakWarn, BreakTexts.WarnValues(minutesLeft));
         foreach (var sessionId in sessions)
         {
-            NotificationManager.SendMessage(sessionId, title, message, isWarning: true, timeoutSeconds: 30);
+            // The warning of the last minute stays in the Notice Overlay until the Break (child-overlay-notices, D4).
+            var final = NoticeTiming.IsLastMinute(minutesLeft);
+            NotificationManager.SendMessage(sessionId, title, message, isWarning: true,
+                timeoutSeconds: final ? NoticeTiming.LastMinuteHoldSeconds : 30, final: final);
             _logger.Information("Dispatched the {Minutes}m break warning to {Username} on session {SessionId}",
                 minutesLeft, user.Username, sessionId);
         }

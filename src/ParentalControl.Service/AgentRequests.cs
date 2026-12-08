@@ -2,6 +2,7 @@ using ParentalControl.Domain.Breaks;
 using ParentalControl.Core;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
+using ParentalControl.Core.Platform;
 using ParentalControl.Core.Services;
 using ParentalControl.Domain.Captures;
 using ParentalControl.Domain.Messages;
@@ -66,9 +67,13 @@ public sealed class AgentRequests
     /// It clears a capture request only of that user.
     /// </summary>
     /// <param name="captureTaken">True if this status took the capture request of the parent.</param>
-    public AgentStatus Status(AgentLaunchRecord record, out bool captureTaken)
+    /// <param name="noticeAck">The highest number of a Child Notice that the agent took, from its poll.</param>
+    public AgentStatus Status(AgentLaunchRecord record, out bool captureTaken, long? noticeAck = null)
     {
         captureTaken = false;
+        // The Child Notices of the session of the channel, for each user (child-overlay-notices, design D3). The poll
+        // marks the agent live and confirms the notices that it took; the confirmation changes no limit (design D11).
+        var notices = AgentStatusLimits.Notices(ChildNotices.Poll(record.SessionId, noticeAck));
         var user = UserRepository.GetBySid(record.UserSid);
         // The Session Agent shows its texts in this Language Preset. The preset comes only from app_settings.
         var language = SettingsRepository.GetLanguagePreset();
@@ -93,7 +98,8 @@ public sealed class AgentRequests
                 suspendedApps: null,
                 suspendedAppsTotal: 0,
                 pendingApps: null,
-                pendingAppsTotal: 0);
+                pendingAppsTotal: 0,
+                notices: notices);
         }
 
         var moment = ControlTime.Current.Read(); // control-clock: the day of the Control Time Zone
@@ -186,7 +192,8 @@ public sealed class AgentRequests
             lockReason: LockReasons.ToWire(lockReason),
             // The running Category Breaks, from the state of the service (category-breaks, design D7).
             categoryBreaks: AgentStatusLimits.CategoryBreaks(_categoryEnforcer.CategoryBreaks.RunningBreaks(user.Id)
-                .Select(b => (b.Category, b.EndsUtc, BreakTexts.EndText(b.EndsUtc, ControlTime.Zone)))));
+                .Select(b => (b.Category, b.EndsUtc, BreakTexts.EndText(b.EndsUtc, ControlTime.Zone)))),
+            notices: notices);
     }
 
     /// <summary>Gives a capture request back after its status answer did not reach the agent.</summary>

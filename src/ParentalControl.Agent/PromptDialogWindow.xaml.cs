@@ -118,8 +118,8 @@ public partial class PromptDialogWindow : Window
             catch { }
         }
 
-        Activate();
-        Focus();
+        // The dialog shows over a game without the activation and without the keyboard focus. A click of the child
+        // activates it, so that the reason box takes keyboard input (child-overlay-notices, design D8).
     }
 
     private void PositionOnTargetMonitor()

@@ -63,7 +63,8 @@ Why 20 seconds: the agent confirms a notice in its next poll after it took it, s
 
 - Status poll: `{ "type": "status", "id": n, "noticeAck": m }`. The codec reads `noticeAck` with `TryGetInt64`. A missing, negative or non-number value gives no confirmation and is not an error, so the channel stays open (an earlier agent sends no field).
 - Status answer: the new field `notices` of `AgentStatus`, a list of `{ id, kind, title, text, holdSeconds, createdUtc }`. `kind` is `"info"`, `"warning"` or `"final"`. Both return paths of `AgentRequests.Status` set it.
-- Caps (`AgentStatusLimits`): at most 3 notices, the title at most 120 characters and the text at most 1000 characters. `System.Text.Json` writes each non-ASCII character as `\uXXXX` (6 bytes), so 3 notices take at most about 20 KB. The test `Largest_status_answer_fits_in_one_frame` gets 3 notices of the largest size; it proves that the frame stays at or below 64 KB.
+- Caps (`AgentStatusLimits`, `ChildNoticeOutbox`): at most 3 notices, the title at most 100 characters and the text at most 300 characters. `System.Text.Json` writes each non-ASCII character as `\uXXXX` (6 bytes). The largest status answer without notices has 57 419 bytes (measured in the apply with the test below), so 3 notices may add at most about 8 KB. 3 notices of 100 + 300 characters add about 7.6 KB. The test `Largest_status_answer_fits_in_one_frame` gets 3 notices of the largest size; it proves that the frame stays at or below 64 KB.
+- A message with a longer title or text stays a message box (`ChildNoticeOutbox.Fits`), so that no text is lost. The longest default text for the child has about 190 characters; only a long text of the parent (for example the message of a remote lock) can be longer. Rejected: a cut of the text, because the child would miss the end of a parent message.
 
 ### D4. The kinds and the display times (`NoticeTiming`, Domain)
 
@@ -83,7 +84,7 @@ The hold time of a final warning comes from `timeoutSeconds`. The warnings of a 
 
 ### D5. The display queue of the agent (`NoticeDisplayQueue`, Domain)
 
-A class without WinAPI and without a clock of its own: each call gets the time.
+A class without WinAPI and without a clock of its own: each call gets the time. `ChildNoticeRouter` (Domain) holds the outbox under one lock, with the message box sender and the clocks as parameters, so that the route and the fallback have xUnit tests on the Mac; `ChildNotices` (Core) only connects it to `WTSSendMessageW` and the timer.
 
 - `Add(notice, nowUtc)`: ignores a number that it already took, and a notice older than 60 seconds. A notice with the same title as a waiting notice replaces it at its place. With more than 3 waiting notices, it drops the oldest waiting `info` notice, else the oldest waiting notice.
 - `Tick(nowUtc)` returns the notice to show, or none. The shown notice ends at the end of its display time. If a notice waits, the shown notice ends after 5 seconds of display. The next waiting notice that is not older than 60 seconds then shows.

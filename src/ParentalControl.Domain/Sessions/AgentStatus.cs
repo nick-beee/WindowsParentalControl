@@ -1,3 +1,5 @@
+using ParentalControl.Domain.Notices;
+
 namespace ParentalControl.Domain.Sessions;
 
 // The wire names of the status answer are the JSON names that the Session Agent reads (AgentStatusResponse in the
@@ -13,6 +15,12 @@ public sealed record AgentStatusApp(int pid, DateTime startTimeUtc);
 /// Control Time Zone as "HH:mm". The service formats the time, so the time zone of the session does not change it.
 /// </summary>
 public sealed record AgentStatusCategoryBreak(string category, DateTime endsUtc, string endsLocal);
+
+/// <summary>
+/// An open Child Notice of the session in <see cref="AgentStatus.notices"/> (change <c>child-overlay-notices</c>, design
+/// D3). <paramref name="kind"/> is "info", "warning" or "final".
+/// </summary>
+public sealed record AgentStatusNotice(long id, string kind, string title, string text, int holdSeconds, DateTime createdUtc);
 
 /// <summary>The active Interactive Session Prompt in the status answer.</summary>
 public sealed record AgentStatusPrompt(int id, string message, string urgency, int targetDisplay, int timeoutSeconds,
@@ -43,7 +51,8 @@ public sealed record AgentStatus(
     IReadOnlyList<AgentStatusApp>? pendingApps,
     int pendingAppsTotal,
     string? lockReason = null, // LockReasons.ToWire: null if the session is not locked
-    IReadOnlyList<AgentStatusCategoryBreak>? categoryBreaks = null); // at most AgentStatusLimits.MaxCategoryBreaks
+    IReadOnlyList<AgentStatusCategoryBreak>? categoryBreaks = null, // at most AgentStatusLimits.MaxCategoryBreaks
+    IReadOnlyList<AgentStatusNotice>? notices = null); // at most AgentStatusLimits.MaxNotices, the oldest first
 
 #pragma warning restore IDE1006
 
@@ -65,6 +74,19 @@ public static class AgentStatusLimits
 
     /// <summary>One running Category Break per App Category except System (category-breaks, design D7).</summary>
     public const int MaxCategoryBreaks = 6;
+
+    /// <summary>The open Child Notices of the session in one status answer (child-overlay-notices, design D3).</summary>
+    public const int MaxNotices = ChildNoticeOutbox.MaxPerStatus;
+    public const int MaxNoticeTitleChars = ChildNoticeOutbox.MaxTitleChars;
+    public const int MaxNoticeTextChars = ChildNoticeOutbox.MaxTextChars;
+
+    /// <summary>The first <see cref="MaxNotices"/> notices, with the caps of the title and the text.</summary>
+    public static IReadOnlyList<AgentStatusNotice> Notices(IEnumerable<ChildNotice> notices) =>
+        notices.Take(MaxNotices)
+            .Select(n => new AgentStatusNotice(n.Id, NoticeTiming.ToWire(n.Kind),
+                Text(n.Title, MaxNoticeTitleChars) ?? "", Text(n.Text, MaxNoticeTextChars) ?? "", n.HoldSeconds,
+                DateTime.SpecifyKind(n.CreatedUtc, DateTimeKind.Utc)))
+            .ToList();
 
     /// <summary>The first <see cref="MaxCategoryBreaks"/> running Category Breaks, ordered by category.</summary>
     public static IReadOnlyList<AgentStatusCategoryBreak> CategoryBreaks(

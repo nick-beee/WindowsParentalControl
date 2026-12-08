@@ -7,7 +7,7 @@ Shows the session messages of the service to the user of a session without a cha
 ## ADDED Requirements
 
 ### Requirement: The service sends a message without a wait as a Child Notice
-For each session message without a wait, the service SHALL make a Child Notice for the Session Agent of that session, if that agent sent a status poll in the last 12 seconds. Else it SHALL send the message box of Windows at once, as before. A session message with a wait SHALL stay a message box of Windows.
+For each session message without a wait, the service SHALL make a Child Notice for the Session Agent of that session, if that agent sent a status poll in the last 12 seconds and the message has a title of at most 100 and a text of at most 300 characters. Else it SHALL send the message box of Windows at once, as before. A session message with a wait SHALL stay a message box.
 
 #### Scenario: Allowance warning during a game
 - **WHEN** the agent of the child polls every 5 seconds and 5 minutes of the Allowance Time remain
@@ -17,6 +17,10 @@ For each session message without a wait, the service SHALL make a Child Notice f
 #### Scenario: No agent in the session
 - **WHEN** the last status poll of the agent of the session is 30 seconds old and a Break warning is due
 - **THEN** the service sends the warning as a message box of Windows at once
+
+#### Scenario: Long parent message
+- **WHEN** the parent locks the session with a countdown and a message of 400 characters
+- **THEN** the child gets the whole message as a message box of Windows
 
 #### Scenario: Limit reached
 - **WHEN** the Allowance Time ends and the service sends its message before the lock

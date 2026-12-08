@@ -49,10 +49,11 @@ public sealed class ParentActions
         _logger.Information("Lock requested by {Source} for session {SessionId} ({Username}) with {Seconds}s countdown: {Message}",
             source, sessionId, sessionUser, seconds, message);
 
-        // 1. The message with the countdown in the session (WTSSendMessage through NotificationManager).
+        // 1. The message with the countdown in the session (a Child Notice or WTSSendMessage through NotificationManager).
         var lockTexts = SessionTexts.For(SettingsRepository.GetLanguagePreset());
         var popupText = $"{message}\n\n{lockTexts.Format("lock_countdown", ("seconds", seconds))}";
-        NotificationManager.SendMessage(sessionId, lockTexts["lock_title"], popupText, isWarning: true, timeoutSeconds: seconds);
+        // A final notice: the Notice Overlay keeps it for the countdown (child-overlay-notices, design D4).
+        NotificationManager.SendMessage(sessionId, lockTexts["lock_title"], popupText, isWarning: true, timeoutSeconds: seconds, final: true);
 
         // 2. The lock after the countdown, so the child has the time to save the work.
         var lockMessage = message;
