@@ -48,14 +48,13 @@ public sealed partial class TelegramBotService
         try
         {
             var commands = BotCommandList.Local.Select(c => new { command = c.Command, description = c.Description }).ToArray();
-            var set = await PostBotApiAsync(token, "setMyCommands", new { commands, scope = new { type = "chat", chat_id = chat } });
-            // setChatMenuButton takes only the number of a private chat.
-            var button = set && chat is long
-                ? await PostBotApiAsync(token, "setChatMenuButton", new { chat_id = chat, menu_button = new { type = "commands" } })
-                : set;
-            if (set && button)
+            if (await PostBotApiAsync(token, "setMyCommands", new { commands, scope = new { type = "chat", chat_id = chat } }))
             {
                 _commandsKey = key;
+                // The menu button is extra: Telegram takes it only for a private chat (a positive number). A refusal
+                // does not repeat the list.
+                if (numeric > 0 && !await PostBotApiAsync(token, "setChatMenuButton", new { chat_id = numeric, menu_button = new { type = "commands" } }))
+                    _logger.Warning("Telegram did not accept the menu button");
                 return;
             }
             _logger.Warning("Telegram did not accept the command list; next try in {Minutes} min", (int)CommandsRetryDelay.TotalMinutes);

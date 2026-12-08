@@ -117,14 +117,21 @@ public sealed class TelegramBot(
         try
         {
             var set = await api.SetMyCommandsAsync(bot.Token!, Domain.ParentMenu.BotCommandList.Server, chatId, ct);
-            var button = set.Ok ? await api.SetChatMenuButtonAsync(bot.Token!, chatId, ct) : set;
-            if (set.Ok && button.Ok)
+            if (set.Ok)
             {
                 _commandsFor = (botId, chatId);
+                // The menu button is extra: Telegram takes it only for a private chat (a positive id). A refusal does not
+                // repeat the list.
+                if (chatId > 0)
+                {
+                    var button = await api.SetChatMenuButtonAsync(bot.Token!, chatId, ct);
+                    if (!button.Ok)
+                        logger.LogWarning("Telegram: the menu button was not set ({Description})", button.Description);
+                }
                 return;
             }
             logger.LogWarning("Telegram: the command list was not set ({Description}); next try in {Minutes} min",
-                button.Description, (int)CommandsRetryDelay.TotalMinutes);
+                set.Description, (int)CommandsRetryDelay.TotalMinutes);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
