@@ -39,7 +39,7 @@ public class DeviceRequestSignatureTests
         // category-breaks 4.7 (ADR 0017, decision 2): the features are part of the signed target. An older server reads
         // only "after" and checks the raw target, so the signature still passes there.
         var target = DeviceRoutes.PollAfter(7, PolicyFeatures.PollQueryValue);
-        Assert.Equal("/api/device/poll?after=7&features=category_breaks", target);
+        Assert.Equal("/api/device/poll?after=7&features=breaks_off_today%2Ccategory_breaks", target);
         var header = DeviceRequestSignature.CreateAuthorization(_key, DeviceId, "GET", target, Now, [], FixedNonce);
         Assert.Equal(DeviceRequestVerdict.Valid, Verify(header, "GET", target, [], Now));
         // A changed list fails: the server can trust the features as the statement of the device.

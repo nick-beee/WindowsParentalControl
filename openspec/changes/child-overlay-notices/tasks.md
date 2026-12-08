@@ -35,7 +35,8 @@
   7. Let the Allowance Time end (the session locks). While it is locked, grant 15 Bonus Minutes in the web admin. Unlock. Expect: the bonus message as an overlay after the unlock, no message box.
   8. Start a Category Break with a fallback lock (as in `docs/test-runs/2026-12-03-vm102-category-break-messages.md`, step 2). Expect: the start message as an overlay, the overlay hides at the lock, and after the unlock after the end of the break the message does not show again (issue #152).
   9. Lock the session from the web admin with a countdown of 10 s, and then with 30 s. Expect: the 10 s countdown as a message box (as before), the 30 s countdown as an overlay that stays until the lock.
-  10. Expect in all steps: no closed or ended program of `Kid` (service log).
+  10. Bedtime Extension and Breaks Off Today (change `bedtime-extension`, merged before this change). While the session is locked, give "+30 Min." in the block "Heute" of the web admin; unlock. Expect: the message "Heute darfst du länger" as an overlay after the unlock, no message box. With a running Break, post "Pausen heute aus"; unlock. Expect: the breaks-off message as an overlay within about 65 s after the unlock (the hold of `bedtime-extension` sends it in the first tick with an unlocked session, design D10), exactly once, no message box.
+  11. Expect in all steps: no closed or ended program of `Kid` (service log).
   Record the run in `docs/test-runs/`.
 - [ ] 4.4 On VM 102 (Windows 10, snapshot `test-base-net10`, VM 103 stopped): repeat steps 2, 3, 5, 6 and 7 of 4.3. Expect the same results. Record the run in `docs/test-runs/`.
 

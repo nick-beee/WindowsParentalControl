@@ -232,5 +232,6 @@ public static class ParentTelegramTexts
         + "• `/capture [Benutzer]` — Unbemerkt einen Screenshot des Desktops machen\n"
         + "• `/status` — Restliche Bildschirmzeit und aktive Programme anzeigen\n"
         + Breaks.BreakTelegramTexts.HelpLine() + "\n"
+        + Schedule.TodayTelegramTexts.HelpLine(TelegramMarkup.Markdown) + "\n"
         + "• `/help` — Diese Hilfe anzeigen";
 }

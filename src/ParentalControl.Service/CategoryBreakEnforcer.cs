@@ -16,7 +16,7 @@ namespace ParentalControl.Service;
 /// D8), or null.</param>
 /// <param name="BreakPointMinutes">The Break Point of the current cycle, or null before its first tick.</param>
 public sealed record CategoryBreakStatus(AppCategory Category, CategoryBreakRule? Rule, int PlayMinutes, DateTime? BreakStartedUtc,
-    DateTime? BreakEndsUtc, BreakPace? TodayPlan = null, int? BreakPointMinutes = null);
+    DateTime? BreakEndsUtc, BreakPace? TodayPlan = null, int? BreakPointMinutes = null, bool OffToday = false);
 
 /// <summary>
 /// Runs the Category Breaks of the Restricted Users (change <c>category-breaks</c>, design D4, D5, D13). It stores the
@@ -165,13 +165,15 @@ public sealed class CategoryBreakEnforcer
         }
         foreach (var category in CategoryBreakRule.AllowedCategories)
         {
-            var (result, rule) = Apply(userId, category, (r, state, _) => (new CategoryBreakResult(state, []), r));
+            var (result, effective) = Apply(userId, category, (r, state, _) => (new CategoryBreakResult(state, []), r));
             // A rule that changed outside the enforcer runs its change step here; its actions (an end) must not get lost.
             RunActions(userId, category, result.Actions);
             var s = result.State;
-            var plan = rule is null ? null
-                : BreakPacing.CategoryDayPlan(rule.Enabled, rule.UseMinutes, rule.BreakMinutes, dayLimits?.CategoryLimit(category)?.LimitMinutes);
-            list.Add(new CategoryBreakStatus(category, rule, s.PlayMinutes, s.BreakStartedUtc, s.BreakEndsUtc, plan, s.PlannedPlayMinutes));
+            var plan = effective is null ? null
+                : BreakPacing.CategoryDayPlan(effective.Enabled, effective.UseMinutes, effective.BreakMinutes, dayLimits?.CategoryLimit(category)?.LimitMinutes);
+            // bedtime-extension, design D5: the admin sees the stored rule and the day off as its own flag.
+            list.Add(new CategoryBreakStatus(category, CategoryBreakRepository.GetRule(userId, category), s.PlayMinutes, s.BreakStartedUtc,
+                s.BreakEndsUtc, plan, s.PlannedPlayMinutes, BreakEnforcer.IsOffToday(userId)));
         }
         return list;
     }
@@ -286,6 +288,18 @@ public sealed class CategoryBreakEnforcer
         return outcome;
     }
 
+    /// <summary>
+    /// Applies a change of Breaks Off Today at once (change bedtime-extension, design D5): the step of each category sees
+    /// the effective rule, so the start ends a running Category Break and resumes its programs, and the end starts a new
+    /// cycle. Without a change it does nothing.
+    /// </summary>
+    public void CheckOffToday(User user)
+    {
+        if (!user.IsRestricted) return;
+        GetStatus(user.Id);
+        Changed?.Invoke();
+    }
+
     /// <summary>Stores a new rule (null removes it) and runs the change step (design D11 of the spec). The caller checks the range.</summary>
     public void ChangeRule(User user, AppCategory category, CategoryBreakRule? newRule)
     {
@@ -297,7 +311,7 @@ public sealed class CategoryBreakEnforcer
                 CategoryBreakRepository.DeleteRule(user.Id, category);
             else
                 CategoryBreakRepository.SetRule(user.Id, category, newRule);
-            return CategoryBreakPlanner.ChangeRule(oldRule, newRule, state, now);
+            return CategoryBreakPlanner.ChangeRule(oldRule, Effective(user.Id, newRule), state, now);
         }, ruleWritten: true);
         RunActions(user.Id, category, result.Actions);
         _logger.Information("Category Break Rule {Category} of {Username} changed to {Rule}", category, user.Username,
@@ -463,7 +477,10 @@ public sealed class CategoryBreakEnforcer
         {
             var key = (userId, category);
             var now = DateTime.UtcNow;
-            var rule = CategoryBreakRepository.GetRule(userId, category);
+            // bedtime-extension, design D5: the rule that applies today. The seen rule is the effective rule too, so the
+            // start or the end of Breaks Off Today runs the change step below (a running Category Break ends at the start,
+            // a new cycle starts at the end).
+            var rule = Effective(userId, CategoryBreakRepository.GetRule(userId, category));
             var before = ReadState(userId, category);
             var state = before;
             var actions = new List<CategoryBreakAction>();
@@ -480,7 +497,7 @@ public sealed class CategoryBreakEnforcer
             var (result, extra) = step(rule, state, now);
             actions.AddRange(result.Actions);
             // A step that stores a new rule (ChangeRule): the next step must not see it as a change from outside.
-            _seenRules[key] = ruleWritten ? CategoryBreakRepository.GetRule(userId, category) : rule;
+            _seenRules[key] = ruleWritten ? Effective(userId, CategoryBreakRepository.GetRule(userId, category)) : rule;
 
             if (result.State != before || _unsaved.ContainsKey(key))
             {
@@ -502,6 +519,10 @@ public sealed class CategoryBreakEnforcer
             return (result with { Actions = actions }, extra);
         }
     }
+
+    /// <summary>The rule that applies today: off on a day with Breaks Off Today (change bedtime-extension, design D5).</summary>
+    private static CategoryBreakRule? Effective(int userId, CategoryBreakRule? stored) =>
+        stored is { Enabled: true } && BreakEnforcer.IsOffToday(userId) ? stored with { Enabled = false } : stored;
 
     /// <summary>The state: the unsaved state of this process if one exists, else the stored state.</summary>
     private CategoryBreakState ReadState(int userId, AppCategory category)
@@ -575,7 +596,10 @@ public sealed class CategoryBreakEnforcer
                         "category break end event", _logger);
                     _logger.Information("Category Break {Category} of {Username} ended ({Reason}, suspended a process: {Any})", category,
                         user.Username, reason, end.SuspendedAny);
-                    if (end.SuspendedAny)
+                    // bedtime-extension, design D5: Breaks Off Today turns the rule off. The child then gets the message of
+                    // Breaks Off Today from BreakEnforcer, not the end message of the Category Break.
+                    var breaksOffToday = end.Reason == BreakEndReason.RuleOff && IsBreaksOffToday(user.Id);
+                    if (end.SuspendedAny && !breaksOffToday)
                     {
                         var message = CategoryBreakTexts.End(preset, category);
                         foreach (var sessionId in sessions)
@@ -584,6 +608,17 @@ public sealed class CategoryBreakEnforcer
                     break;
                 }
             }
+        }
+    }
+
+    /// <summary>True if the parent turned the Breaks off for today. A read error gives false, so the end message goes out.</summary>
+    private bool IsBreaksOffToday(int userId)
+    {
+        try { return TodayOverrideRepository.GetBreaksOffDate(userId) == ControlTime.Current.Today; }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Breaks Off Today of user {UserId} could not be read", userId);
+            return false;
         }
     }
 }

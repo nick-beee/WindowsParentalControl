@@ -4,6 +4,7 @@ using ParentalControl.Domain.Breaks;
 using ParentalControl.Domain.Categories;
 using ParentalControl.Domain.Messages;
 using ParentalControl.Domain.PolicySync;
+using ParentalControl.Domain.Schedule;
 using ParentalControl.Server.Admin;
 using ParentalControl.Server.Data;
 using ParentalControl.Server.Devices;
@@ -61,6 +62,11 @@ public static class AdminPolicyApi
         g.MapGet("/category-breaks", CategoryBreaks);
         g.MapPut("/category-breaks/{userId:long}/{category}", SetCategoryBreakRuleAsync);
         g.MapPost("/category-breaks/{userId:long}/{category}/end", EndCategoryBreak);
+
+        // bedtime-extension (design D6): the commands for today; the same shapes as on the PC.
+        g.MapGet("/today", Today);
+        g.MapPost("/today/{userId:long}/bedtime", BedtimeAsync);
+        g.MapPost("/today/{userId:long}/breaks", BreaksOffAsync);
     }
 
     // ── Helpers ──
@@ -810,7 +816,8 @@ public static class AdminPolicyApi
     // ── Breaks ──
 
     /// <param name="plan">The Break Plan of today (even-break-pacing, design D8), from the policy and the usage of today.</param>
-    private static object BreakItem(PolicyUserRow user, PolicyBreakRule rule, BreakPace? plan) => new
+    /// <param name="offToday">True on a day with Breaks Off Today (bedtime-extension, design D6).</param>
+    private static object BreakItem(PolicyUserRow user, PolicyBreakRule rule, BreakPace? plan, bool offToday) => new
     {
         userId = user.Id,
         username = user.DisplayName,
@@ -821,6 +828,7 @@ public static class AdminPolicyApi
         breakEndsAt = (string?)null,
         breakPointMinutes = (int?)null, // live state of the PC
         todayPlan = PlanItem(plan),
+        offToday,
     };
 
     /// <summary>The field <c>todayPlan</c>: the same shape as on the PC, null without a plan.</summary>
@@ -845,7 +853,7 @@ public static class AdminPolicyApi
             .Select(u =>
             {
                 var rule = PolicyRepository.EffectiveBreakRule(db, u.Id);
-                return BreakItem(u, rule, SessionPlan(db, deviceId, u, rule, today));
+                return BreakItem(u, rule, SessionPlan(db, deviceId, u, rule, today), ServerToday.IsBreaksOff(db, u.Id, today));
             })
             .ToList()));
     }
@@ -873,7 +881,8 @@ public static class AdminPolicyApi
             PolicyRepository.SetBreakRule(db, user.Id, stored, now);
             AuditLog.Write(db, now, Actor(ctx), "break_rule", deviceId, $"user {user.Id}: {rule}");
             var today = ZoneOf(device).Today(now);
-            return PolicyChange.ForDevice(deviceId, Results.Ok(BreakItem(user, stored, SessionPlan(db, deviceId, user, stored, today))));
+            return PolicyChange.ForDevice(deviceId,
+                Results.Ok(BreakItem(user, stored, SessionPlan(db, deviceId, user, stored, today), ServerToday.IsBreaksOff(db, user.Id, today))));
         });
     }
 
@@ -914,6 +923,7 @@ public static class AdminPolicyApi
                 var rule = rules.GetValueOrDefault(c);
                 return CategoryBreakItem(c, rule, CategoryPlan(db, deviceId, user, c, rule, today));
             }).ToList(),
+            offToday = ServerToday.IsBreaksOff(db, user.Id, today),
         };
     }
 
@@ -1026,5 +1036,100 @@ public static class AdminPolicyApi
         var command = commands.Send(deviceId, ServerCommandKind.EndBreak, user.Sid, null, Actor(ctx));
         return Results.Json(new { ended = false, queued = true, commandId = command.CommandId, state = command.State },
             statusCode: StatusCodes.Status202Accepted);
+    }
+
+    // ── Today (bedtime-extension, design D3, D4, D6) ──
+
+    /// <summary>One item of the today routes: the same shape as on the PC.</summary>
+    internal static object TodayJson(ServerTodayItem item) => new
+    {
+        userId = item.UserId,
+        username = item.Username,
+        date = PolicyRepository.Date(item.Date),
+        scheduleStart = item.Start is { } start ? TodayEnd.Text(start) : null,
+        scheduleEnd = item.End is { } end ? TodayEnd.Text(end) : null,
+        normalEnd = item.NormalEnd is { } normal ? TodayEnd.Text(normal) : null,
+        extended = item.Extended,
+        breaksOff = item.BreaksOff,
+        breaksFeature = item.BreaksFeature,
+    };
+
+    private static IResult Today(string deviceId, ServerDatabase database, TimeProvider time)
+    {
+        if (Find(database, deviceId) is not { } device)
+            return DeviceNotFound();
+        var today = ZoneOf(device).Today(time.GetUtcNow());
+        return database.Read(db => Results.Ok(PolicyRepository.Users(db, deviceId)
+            .Where(u => u.IsRestricted && !u.Removed)
+            .OrderBy(u => u.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Select(u => TodayJson(ServerToday.Item(db, deviceId, u, today)))
+            .ToList()));
+    }
+
+    /// <summary>
+    /// The Bedtime Extension: <c>{"addMinutes":30|60}</c> or <c>{"noEnd":true}</c>. It writes the exception of today and
+    /// makes a revision for this device; a refusal (no schedule, already 23:59) answers 409 and changes nothing.
+    /// </summary>
+    private static async Task<IResult> BedtimeAsync(HttpContext ctx, string deviceId, long userId, ServerDatabase database, PolicyService policy)
+    {
+        if (Find(database, deviceId) is not { } device)
+            return DeviceNotFound();
+        if (device.IsRemoved)
+            return DeviceGone();
+        if (database.Read(db => UserOf(db, deviceId, userId)) is not { IsRestricted: true })
+            return Error(StatusCodes.Status404NotFound, ServerTexts.NoRestrictedUser);
+        if (await ReadObjectAsync(ctx) is not { } root)
+            return InvalidBody();
+        int? add = null;
+        if (!(root.TryGetProperty("noEnd", out var noEnd) && noEnd.ValueKind == JsonValueKind.True))
+        {
+            if (!TryInt(root, "addMinutes", out var minutes) || !TodayEnd.IsValidAddMinutes(minutes))
+                return Error(StatusCodes.Status400BadRequest, ServerTexts.BedtimeFieldsRequired);
+            add = minutes;
+        }
+
+        return Run(policy, (db, now) =>
+        {
+            if (UserOf(db, deviceId, userId) is not { IsRestricted: true } user)
+                return PolicyChange.Refuse(Error(StatusCodes.Status404NotFound, ServerTexts.NoRestrictedUser));
+            var today = ZoneOf(device).Today(now);
+            var refusal = ServerToday.Bedtime(db, user, today, add, now);
+            if (refusal != ServerTodayRefusal.None)
+                return PolicyChange.Refuse(Error(StatusCodes.Status409Conflict, ServerToday.Text(refusal)));
+            var item = ServerToday.Item(db, deviceId, user, today);
+            AuditLog.Write(db, now, Actor(ctx), "bedtime", deviceId,
+                $"user {user.Id}: end {PolicyRepository.Date(today)} {(item.End is { } e ? TodayEnd.Text(e) : "-")}");
+            return PolicyChange.ForDevice(deviceId, Results.Ok(TodayJson(item)));
+        });
+    }
+
+    /// <summary>
+    /// Breaks Off Today: <c>{"off":true|false}</c>. On needs a PC with the feature <c>breaks_off_today</c> (409 else);
+    /// the change makes a revision for this device.
+    /// </summary>
+    private static async Task<IResult> BreaksOffAsync(HttpContext ctx, string deviceId, long userId, ServerDatabase database, PolicyService policy)
+    {
+        if (Find(database, deviceId) is not { } device)
+            return DeviceNotFound();
+        if (device.IsRemoved)
+            return DeviceGone();
+        if (database.Read(db => UserOf(db, deviceId, userId)) is not { IsRestricted: true })
+            return Error(StatusCodes.Status404NotFound, ServerTexts.NoRestrictedUser);
+        if (await ReadObjectAsync(ctx) is not { } root || !root.TryGetProperty("off", out var offProp)
+            || offProp.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            return Error(StatusCodes.Status400BadRequest, ServerTexts.BreaksOffFieldRequired);
+        var off = offProp.GetBoolean();
+
+        return Run(policy, (db, now) =>
+        {
+            if (UserOf(db, deviceId, userId) is not { IsRestricted: true } user)
+                return PolicyChange.Refuse(Error(StatusCodes.Status404NotFound, ServerTexts.NoRestrictedUser));
+            var today = ZoneOf(device).Today(now);
+            var refusal = ServerToday.SetBreaksOff(db, deviceId, user, today, off);
+            if (refusal != ServerTodayRefusal.None)
+                return PolicyChange.Refuse(Error(StatusCodes.Status409Conflict, ServerToday.Text(refusal)));
+            AuditLog.Write(db, now, Actor(ctx), "breaks_off_today", deviceId, $"user {user.Id}: {(off ? "off" : "on")} {PolicyRepository.Date(today)}");
+            return PolicyChange.ForDevice(deviceId, Results.Ok(TodayJson(ServerToday.Item(db, deviceId, user, today))));
+        });
     }
 }

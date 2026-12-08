@@ -45,7 +45,7 @@ Rejected: a Fitting End without the Breaks. Since `even-break-pacing` a Break us
 
 The Grace Request card has one button per minute option (`ApproveMinuteOptions`, for example 60/30/15). The extra choice exists only for the requested minutes, as its own row "⏰ +30 Min. und bis 20:15 Uhr". Rejected: an extra button for each option; the card gets too long and a parent who gives less does not need a later end.
 
-The end is computed when the card is made and is written into the button (PC bot: callback `apx:<request>:<minutes>:<HHmm>`; server: ticket option `x<minutes>_<HHmm>`, in the allowed options of the ticket; PC web admin: `fitEnd` of the request item). A late tap applies the time of the label, not a new computation. If today's end is already the same or later at the tap, only the bonus applies (never an earlier end). A request of a past day gets no extra choice; at the tap a request whose day is no longer today in the Control Time Zone answers "Der Tag ist schon vorbei" for the extra choice.
+The end is computed when the card is made and is written into the button (PC bot: callback `apx:<request>:<minutes>:<HHmm>`; server: ticket option `x<HHmm>` for the requested minutes, in the allowed options of the ticket, and the marker `e<HHmm>` with today's end for the card line, which is not a button (a callback option of the server bot has at most 8 letters and digits; found in the apply); PC web admin: `fitEnd` of the request item). A late tap applies the time of the label, not a new computation. If today's end is already the same or later at the tap, only the bonus applies (never an earlier end). A request of a past day gets no extra choice; at the tap a request whose day is no longer today in the Control Time Zone answers "Der Tag ist schon vorbei" for the extra choice.
 
 The card line (one line, German, only with the extra choice): "⏰ Heute ist um 20:00 Uhr Schluss. Damit die Zeit reicht, braucht es bis 20:15 Uhr." Decided: yes, tell the parent; this was the real case. The line is part of the card, so the edit after an answer keeps it.
 
@@ -102,7 +102,7 @@ Rejected: a new Request Decision kind for minutes with an end. An older PC refus
 
 ### D8. The child message of Breaks Off Today
 
-The enforcer of D5 that sees the parent's change shows `breaks_off_title` with `breaks_off_body` ("Deine Eltern haben die Pausen für heute ausgeschaltet. Morgen gelten sie wieder.") or `breaks_on_body` ("Die Pausen gelten heute wieder."). Only `BreakEnforcer` sends it, one time per change, also if the user has only Category Break Rules. The day change sends nothing. The messages are fixed `SessionTexts` rows with German and English (preset "en").
+The enforcer of D5 that sees the parent's change shows `breaks_off_title` with `breaks_off_body` ("Deine Eltern haben die Pausen für heute ausgeschaltet. Morgen gelten sie wieder.") or `breaks_on_body` ("Die Pausen gelten heute wieder."). Only `BreakEnforcer` sends it, one time per change, also if the user has only Category Break Rules. The day change sends nothing. The messages are fixed `SessionTexts` rows with German and English (preset "en"). If a Break ran, the session stays locked after its end, and Windows does not show a session message in a locked session (found in the VM check 6.3: the message was lost with a timeout of 20 seconds and also with no timeout). So the message then waits in the enforcer and shows in the first tick with an unlocked session of the user, if the day off still applies (a message at the moment of the unlock did not show either).
 
 ### D9. No "Pausen heute aus" on the approval card
 
@@ -118,6 +118,10 @@ A new command, not buttons in `/status`: `/status` is a text report and is sent 
 ### D11. The Break Plan finding (`playMinutes` 180)
 
 By design D8 of `even-break-pacing`, `todayPlan` is the plan of the whole day: daily minutes plus today's Bonus Minutes, not the remaining time. 180 = 150 + 30 fits the exception that the parent added by hand (daily minutes 150 = 120 + the bonus) plus the Bonus Grant of 30. The apply checks it on a local server container (120 minutes, a Bonus Grant of 30, no exception: expect 150; with an exception of 150: expect 180). If the server double counts, the fix goes into this change; else the test record names the cause. The real server (LXC 221) is not touched. With this change the parent no longer needs to put the bonus into the exception minutes.
+
+Result of the apply: the server xUnit test `TodayServerTests.The_plan_of_today_counts_the_daily_minutes_and_the_bonus_once` runs the server on a TestServer (the code of the container image) and gives 150 without the exception and 180 with the exception of 150. The server counts each value once.
+
+Correction of the cause (orchestrator, 2026-12-08): the real values were a daily allowance of 120 and 60 Bonus Minutes (30 through Telegram, 2 × 15 through the web admin), not a hand-made exception. 180 = 120 + 60, the allowance of the whole day. D8 of `even-break-pacing` defines `todayPlan` as the plan of the whole day (daily allowance plus today's Bonus Minutes; the used minutes are not subtracted), and the scenarios "Plan of today" and "Plan on the server" of `usage-breaks` agree. The shown plan does not contradict the spec. No defect, no fix.
 
 ## WinAPI
 

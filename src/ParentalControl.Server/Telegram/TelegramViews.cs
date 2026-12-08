@@ -10,13 +10,14 @@ using ParentalControl.Server.Policy;
 namespace ParentalControl.Server.Telegram;
 
 /// <summary>
-/// <c>/status</c> and <c>/break</c> from the data of the server, and the device selection (server-telegram, design D9).
+/// <c>/status</c>, <c>/break</c> and <c>/heute</c> from the data of the server, and the device selection (server-telegram, design D9).
 /// No request goes to a device for them.
 /// </summary>
 internal static class TelegramViews
 {
     public const string CommandStatus = "status";
     public const string CommandBreak = "break";
+    public const string CommandToday = "today";
     public const string AllDevices = "all";
 
     public static void Pick(TelegramBot.UpdateContext c, TicketRow ticket, Tap tap)
@@ -47,6 +48,10 @@ internal static class TelegramViews
         else if (command == CommandBreak)
         {
             Breaks(c, chatId, devices);
+        }
+        else if (command == CommandToday)
+        {
+            TodayAnswers.Send(c, chatId, devices);
         }
     }
 

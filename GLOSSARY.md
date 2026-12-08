@@ -271,3 +271,12 @@ A session message of the service without a wait (a warning, a request answer, a 
 
 ## Notice Overlay
 The small window of the Session Agent at the top center of the monitor of the foreground window that shows one Child Notice at a time. It is topmost, never takes the activation or the keyboard focus, lets each mouse click through, has no button, and is not in the taskbar or in Alt+Tab. An information notice shows for 10 seconds, a warning for 15 seconds with a sound, and a final warning until its event (at most 90 seconds). At a lock of the session it hides and drops the warnings; it keeps the information notices and shows them after the unlock.
+
+## Bedtime Extension
+A parent command that moves today's Schedule Window end of one Restricted User later: +30 minutes, +60 minutes, or to 23:59 ("Kein Ende heute") (change `bedtime-extension`). It is the schedule exception of today: an existing exception keeps its daily minutes and its start, else the exception copies them from the day schedule or the base limit. It never changes the daily minutes, the start or another day, and the latest end is 23:59. The child gets a message with the new end.
+
+## Breaks Off Today
+A parent command that turns the Break Rule and the Category Break Rules of one Restricted User off for today in the Control Time Zone (change `bedtime-extension`). The stored rules do not change. A running Break or Category Break ends at once (the session stays locked until the child unlocks it, and suspended programs resume). The PC stores the day, so a restart keeps it; on the next day the rules apply again with no parent action. In Server Mode it is the field `breaksOffDate` of a user in the Policy Revision, with the Policy Feature `breaks_off_today`.
+
+## Fitting End
+The end of today that the time of an approval needs (change `bedtime-extension`): the later of now and today's start, plus the remaining Allowance Time with the approved minutes, plus the Breaks of the Break Plan of that time, rounded up to 5 minutes, at most 23:59. If it is later than today's end, the answer to a Grace Request offers the extra choice "+N Min. und bis HH:MM Uhr", which gives the Bonus Minutes and the Bedtime Extension to that time in one step.

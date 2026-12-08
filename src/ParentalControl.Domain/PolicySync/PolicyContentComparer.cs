@@ -8,7 +8,8 @@ namespace ParentalControl.Domain.PolicySync;
 /// The Pairing uses it: the first revision of the server must have the policy that the PC sent, so a server error never
 /// changes the enforcement at the Pairing. The compare ignores the order of each list, the letter case of SIDs and App
 /// Rule patterns, the display names, the Bonus Grants, a missing App Category (no limit, as the apply reads it), the
-/// guard key <see cref="PolicySettings.RequiresKey"/>, and a null list of Category Break Rules on one side (ADR 0017).
+/// guard key <see cref="PolicySettings.RequiresKey"/>, a null list of Category Break Rules on one side (ADR 0017), and the day of Breaks Off Today (change
+/// <c>bedtime-extension</c>: it only relaxes, and an older server drops it).
 /// </summary>
 public static class PolicyContentComparer
 {

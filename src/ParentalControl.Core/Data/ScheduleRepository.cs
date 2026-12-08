@@ -26,6 +26,15 @@ public static class ScheduleRepository
             };
         }
 
+        return GetRegularLimit(userId, day);
+    }
+
+    /// <summary>
+    /// The limit of a weekday without a schedule exception: the day schedule, else the base limit (change
+    /// <c>bedtime-extension</c>: the "normal end" of today and the basis of a new exception).
+    /// </summary>
+    public static LimitConfig? GetRegularLimit(int userId, DayOfWeek day)
+    {
         // 2. Weekly schedule override
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();

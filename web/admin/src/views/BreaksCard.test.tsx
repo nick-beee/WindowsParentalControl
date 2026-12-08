@@ -62,6 +62,14 @@ describe('BreaksCard', () => {
     expect(screen.getByRole('button', { name: t.breakEndLabel('Kid') })).toBeInTheDocument()
   })
 
+  it('marks a rule that is off for today only', async () => {
+    mockFetch({ 'GET /api/admin/breaks': [item({ offToday: true })] })
+    renderCard()
+    expect(await screen.findByText(t.offTodayBadge)).toBeInTheDocument()
+    // The stored rule stays on.
+    expect(screen.getByLabelText(t.breakOnLabel('Kid'))).toBeChecked()
+  })
+
   it('shows a rule that is off', async () => {
     mockFetch({ 'GET /api/admin/breaks': [item({ enabled: false })] })
     renderCard()

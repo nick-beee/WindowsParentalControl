@@ -38,6 +38,11 @@ export interface GraceRequest {
   reason: string | null
   status: GraceRequestStatus | string
   createdAt: string
+  /**
+   * The Fitting End ("HH:mm") of a pending request for minutes of today, if the granted time does not fit before
+   * today's end (bedtime-extension, design D2). Null or missing: no extra choice.
+   */
+  fitEnd?: string | null
 }
 
 export interface ManagedUser {
@@ -227,6 +232,8 @@ export interface BreakStatus {
   breakPointMinutes?: number | null
   /** The Break Plan of today, or null without a daily allowance below 1440 minutes. Missing on an older host. */
   todayPlan?: BreakPlan | null
+  /** True on a day with Breaks Off Today (bedtime-extension). Missing on an older host. */
+  offToday?: boolean
 }
 
 /**
@@ -280,7 +287,30 @@ export interface CategoryBreakUser {
   username: string
   deviceSupported: boolean
   categories: CategoryBreakItem[]
+  /** True on a day with Breaks Off Today (bedtime-extension). Missing on an older host. */
+  offToday?: boolean
 }
+
+/** The state of today of one Restricted User (bedtime-extension, design D6): `GET /today` and each today command. */
+export interface TodayItem {
+  userId: number
+  username: string
+  /** Today in the Control Time Zone, yyyy-MM-dd. */
+  date: string
+  /** Today's start and end ("HH:mm"), or null without a schedule. */
+  scheduleStart: string | null
+  scheduleEnd: string | null
+  /** The end of the day schedule or the base limit, without the exception of today. */
+  normalEnd: string | null
+  /** True if today's end is later than `normalEnd`. */
+  extended: boolean
+  breaksOff: boolean
+  /** False on the server for a PC without the Policy Feature breaks_off_today. Always true on the PC. */
+  breaksFeature: boolean
+}
+
+/** The body of a Bedtime Extension: +30 or +60 minutes, or no end today (23:59). */
+export type BedtimeCommand = { addMinutes: 30 | 60 } | { noEnd: true }
 
 export interface CategoryLimitRow {
   category: Category

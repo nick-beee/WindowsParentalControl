@@ -102,6 +102,12 @@ public sealed class ServerPolicySync(BreakEnforcer breakEnforcer, Serilog.ILogge
                 logger.Error(ex, "The break rule path after revision {Revision} failed for user {UserId}", revision.Revision, change.UserId);
             }
         }
+        // bedtime-extension (design D5): a changed day of Breaks Off Today applies at once.
+        foreach (var user in UserRepository.GetAll().Where(u => u.IsRestricted))
+        {
+            try { TodayCommands.BreaksOffChanged?.Invoke(user.Id); }
+            catch (Exception ex) { logger.Error(ex, "Breaks Off Today after revision {Revision} failed for user {UserId}", revision.Revision, user.Id); }
+        }
         foreach (var error in result.NoticeErrors)
             logger.Error("Revision {Revision} is applied, but a notice after the commit failed: {Error}", revision.Revision, error);
         if (result.SkippedGrants.Count > 0)

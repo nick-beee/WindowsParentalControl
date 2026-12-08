@@ -470,6 +470,43 @@ public static class ServerSchema
         ALTER TABLE telegram_tickets_v3 RENAME TO telegram_tickets;
         CREATE INDEX ix_telegram_tickets_state ON telegram_tickets (state);
         """,
+
+        // Version 4: bedtime-extension (design D4, D10). The day of Breaks Off Today of each user, and the ticket kind
+        // today of the command /heute. SQLite cannot change a CHECK, so the step rebuilds telegram_tickets again.
+        """
+        -- The day (yyyy-MM-dd in the Control Time Zone of the device) with Breaks Off Today, or NULL.
+        ALTER TABLE policy_users ADD COLUMN breaks_off_date TEXT NULL;
+
+        -- ref_id of a today ticket: the SID of the user.
+        CREATE TABLE telegram_tickets_v4 (
+            ticket_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id TEXT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            sid TEXT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('grace', 'break', 'admin_verify', 'device_pick', 'category_break', 'today')),
+            ref_id TEXT NULL,
+            options TEXT NOT NULL DEFAULT '[]',
+            state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'awaiting_reason', 'awaiting_command', 'done', 'expired')),
+            chat_id INTEGER NULL,
+            chat_message_id INTEGER NULL,
+            card_text TEXT NULL,
+            command_id TEXT NULL,
+            reason_until_utc TEXT NULL,
+            created_at_utc TEXT NOT NULL,
+            expires_at_utc TEXT NOT NULL,
+            result TEXT NULL
+        );
+        INSERT INTO telegram_tickets_v4 SELECT ticket_id, device_id, sid, kind, ref_id, options, state, chat_id, chat_message_id,
+            card_text, command_id, reason_until_utc, created_at_utc, expires_at_utc, result FROM telegram_tickets;
+        -- Keep the AUTOINCREMENT counter, as in version 3.
+        INSERT INTO sqlite_sequence (name, seq)
+            SELECT 'telegram_tickets_v4', seq FROM sqlite_sequence WHERE name = 'telegram_tickets'
+            AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'telegram_tickets_v4');
+        UPDATE sqlite_sequence SET seq = MAX(seq, IFNULL((SELECT seq FROM sqlite_sequence WHERE name = 'telegram_tickets'), 0))
+            WHERE name = 'telegram_tickets_v4';
+        DROP TABLE telegram_tickets;
+        ALTER TABLE telegram_tickets_v4 RENAME TO telegram_tickets;
+        CREATE INDEX ix_telegram_tickets_state ON telegram_tickets (state);
+        """,
     ];
 
     public static int CurrentVersion => Steps.Length;

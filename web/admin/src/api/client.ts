@@ -3,6 +3,7 @@ import type {
   AppRule,
   AppRuleInput,
   BlockedStarts,
+  BedtimeCommand,
   BreakRuleInput,
   BreakStatus,
   CategoryBreakItem,
@@ -20,6 +21,7 @@ import type {
   ScheduleSave,
   Settings,
   SettingsSave,
+  TodayItem,
   UpdateApply,
   UpdateCheck,
 } from './types'
@@ -164,8 +166,9 @@ export function createApi(base: string = PC_ADMIN_BASE) {
     lockSession: (sessionId: number, seconds: number) =>
       request<Success & { message?: string }>('POST', `${base}/lock-session`, { sessionId, seconds }),
     sendPrompt: (prompt: PromptSend) => request<Success & { promptId?: number }>('POST', `${base}/prompt/send`, prompt),
-    resolveRequest: (requestId: number, action: 'approve' | 'decline', minutes: number) =>
-      request<Success>('POST', `${base}/resolve-request`, { requestId, action, minutes }),
+    /** `extendEnd` ("HH:mm", only with approve) also moves today's end to that time (bedtime-extension, design D2). */
+    resolveRequest: (requestId: number, action: 'approve' | 'decline', minutes: number, extendEnd?: string) =>
+      request<Success>('POST', `${base}/resolve-request`, extendEnd ? { requestId, action, minutes, extendEnd } : { requestId, action, minutes }),
 
     // ── Screen captures ──
 
@@ -225,6 +228,16 @@ export function createApi(base: string = PC_ADMIN_BASE) {
         'POST',
         `${base}/category-breaks/${encodeURIComponent(String(userId))}/${encodeURIComponent(category)}/end`,
       ),
+
+    // ── Today (bedtime-extension, design D6): commands that act at once, not fields of the save bar ──
+
+    getToday: () => request<TodayItem[]>('GET', `${base}/today`),
+    /** Moves today's end. 409 without a schedule or at 23:59, with a German `error`. */
+    bedtime: (userId: number, command: BedtimeCommand) =>
+      request<TodayItem>('POST', `${base}/today/${encodeURIComponent(String(userId))}/bedtime`, command),
+    /** Breaks Off Today on or off. 409 on the server for a PC without the feature. */
+    setBreaksOff: (userId: number, off: boolean) =>
+      request<TodayItem>('POST', `${base}/today/${encodeURIComponent(String(userId))}/breaks`, { off }),
 
     // ── App Categories and App Rules ──
 
