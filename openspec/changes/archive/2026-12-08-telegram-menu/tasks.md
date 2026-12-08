@@ -30,8 +30,8 @@
 
 ## 5. Verification
 
-- [ ] 5.1 `dotnet test tests/ParentalControl.Domain.Tests` and `dotnet test tests/ParentalControl.Server.Tests` green on the Mac; CI green.
-- [ ] 5.2 `/opsx:verify`: the code against the spec delta. No test VM in this change (another delegate uses the VMs); the Windows-only parts (the lock with the countdown through the PC menu) get the manual check of group 6.
+- [x] 5.1 `dotnet test tests/ParentalControl.Domain.Tests` and `dotnet test tests/ParentalControl.Server.Tests` green on the Mac; CI green.
+- [x] 5.2 `/opsx:verify`: the code against the spec delta. No test VM in this change (another delegate uses the VMs); the Windows-only parts (the lock with the countdown through the PC menu) get the manual check of group 6.
 
 ## 6. Open checks for the orchestrator (after the release, with the parent)
 
