@@ -1,7 +1,7 @@
+import { Rocket, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { UpdateCheck } from '../api/types'
-import { Modal } from '../components/Modal'
 import { errorMessage, useNotify } from '../components/notices'
 import { t } from '../i18n'
 
@@ -15,12 +15,12 @@ export function releaseNoteLines(notes: string | null): string[] {
 }
 
 interface Props {
-  onClose: () => void
   /** Reports the result of the check to the header (update badge). */
   onChecked: (result: UpdateCheck) => void
 }
 
-export function UpdateDialog({ onClose, onChecked }: Props) {
+/** The page "Update" of the PC (ADR 0018): it checks for a new release at each visit and installs it. */
+export function UpdatePanel({ onChecked }: Props) {
   const notify = useNotify()
   const [data, setData] = useState<UpdateCheck | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -47,7 +47,6 @@ export function UpdateDialog({ onClose, onChecked }: Props) {
       const res = await api.applyUpdate()
       if (res.success) notify.ok(res.message || t.updateStarted)
       else notify.error(t.updateApplyFailed(res.message || ''))
-      onClose()
     } catch (e) {
       notify.error(t.updateApplyFailed(errorMessage(e)))
     } finally {
@@ -59,26 +58,15 @@ export function UpdateDialog({ onClose, onChecked }: Props) {
   const lines = releaseNoteLines(data?.releaseNotes ?? null)
 
   return (
-    <Modal
-      title={`🚀 ${t.updateTitle}`}
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            {t.close}
-          </button>
-          {data?.hasUpdate && !failure && (
-            <button type="button" className="btn btn-success" disabled={applying} onClick={() => void apply()}>
-              ⚡ {applying ? t.updateApplying : t.updateApply}
-            </button>
-          )}
-        </>
-      }
-    >
+    <section className="card" aria-labelledby="update-title">
+      <h2 id="update-title">
+        <Rocket aria-hidden="true" />
+        {t.updateTitle}
+      </h2>
       {failure ? (
         <div className="banner banner-error">{t.updateFailed(failure)}</div>
       ) : data === null ? (
-        <p className="modal-text">{t.updateChecking}</p>
+        <p className="muted">{t.updateChecking}</p>
       ) : data.hasUpdate ? (
         <>
           <span className="badge badge-approved">{t.updateNew}</span>
@@ -89,11 +77,19 @@ export function UpdateDialog({ onClose, onChecked }: Props) {
           <div className="notes">
             {lines.length === 0 ? <p>{t.updateNotesFallback}</p> : lines.map((line, i) => <p key={i}>{line}</p>)}
           </div>
-          <div className="banner banner-warn">⚠️ {t.updateWarning}</div>
+          <div className="banner banner-warn">{t.updateWarning}</div>
         </>
       ) : (
-        <div className="banner banner-ok">✅ {t.updateCurrent(data.currentVersion)}</div>
+        <div className="banner banner-ok">{t.updateCurrent(data.currentVersion)}</div>
       )}
-    </Modal>
+      {data?.hasUpdate && !failure && (
+        <div className="panel-foot">
+          <button type="button" className="btn btn-success" disabled={applying} onClick={() => void apply()}>
+            <Zap aria-hidden="true" />
+            {applying ? t.updateApplying : t.updateApply}
+          </button>
+        </div>
+      )}
+    </section>
   )
 }

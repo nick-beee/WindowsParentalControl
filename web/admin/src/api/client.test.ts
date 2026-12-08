@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockFetch, json } from '../test/fetchMock'
-import { ApiError, api, captureImageUrl, createApi, deviceBase, setUnauthorizedHandler } from './client'
+import { ApiError, api, captureImageUrl, createApi, deviceBase, reloadAdminPage, setUnauthorizedHandler } from './client'
 
 function redirectResponse(): Response {
   // fetch with redirect: 'manual' gives an opaque redirect (status 0) in a browser.
@@ -135,5 +135,25 @@ describe('createApi (one client, a base path per host)', () => {
     const calls = mockFetch({ 'POST /api/admin/logout': () => new Response('', { status: 200 }) })
     await createApi(deviceBase('dev-1')).logout()
     expect(calls.map((c) => c.path)).toEqual(['/api/admin/logout'])
+  })
+})
+
+describe('reloadAdminPage (ADR 0018)', () => {
+  it('reloads /admin with the hash of the page, so the page stays after the login', () => {
+    const reload = vi.fn()
+    const assign = vi.fn()
+    vi.stubGlobal('location', { pathname: '/admin', hash: '#/zeiten', reload, assign })
+    reloadAdminPage()
+    expect(reload).toHaveBeenCalledOnce()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('opens /admin without a hash', () => {
+    const reload = vi.fn()
+    const assign = vi.fn()
+    vi.stubGlobal('location', { pathname: '/admin', hash: '', reload, assign })
+    reloadAdminPage()
+    expect(assign).toHaveBeenCalledWith('/admin')
+    expect(reload).not.toHaveBeenCalled()
   })
 })

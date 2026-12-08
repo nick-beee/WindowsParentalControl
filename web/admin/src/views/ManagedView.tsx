@@ -1,3 +1,4 @@
+import { ShieldCheck } from 'lucide-react'
 import { t } from '../i18n'
 
 /**
@@ -23,7 +24,10 @@ export function ManagedView({ serverUrl }: { serverUrl: string }) {
   return (
     <main className="center-page">
       <div className="auth-card">
-        <h1 className="accent">🛡️ {t.managedTitle}</h1>
+        <span className="auth-mark">
+          <ShieldCheck aria-hidden="true" />
+        </span>
+        <h1>{t.managedTitle}</h1>
         <p>{serverUrl ? t.managedText(serverUrl) : t.managedTextNoAddress}</p>
         {link && (
           <p>

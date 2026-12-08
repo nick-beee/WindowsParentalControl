@@ -1,5 +1,6 @@
+import { ShieldCheck } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { ADMIN_PAGE, api } from '../api/client'
+import { api, reloadAdminPage } from '../api/client'
 import type { LoginOutcome } from '../api/types'
 import { t } from '../i18n'
 
@@ -13,11 +14,11 @@ const MESSAGES: Record<Exclude<LoginOutcome, 'ok'>, string> = {
 interface Props {
   /** The service refused this Windows account (#21): show the text, the form stays for another try. */
   refused?: boolean
-  /** Called after a successful login. Default: reload /admin, so the service serves the app view. */
+  /** Called after a successful login. Default: reload /admin (with the hash of the page), so the service serves the app view. */
   onSignedIn?: () => void
 }
 
-export function LoginView({ refused = false, onSignedIn = () => window.location.assign(ADMIN_PAGE) }: Props) {
+export function LoginView({ refused = false, onSignedIn = reloadAdminPage }: Props) {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(refused ? t.loginRefused : null)
@@ -48,7 +49,10 @@ export function LoginView({ refused = false, onSignedIn = () => window.location.
   return (
     <main className="center-page">
       <form className="auth-card" onSubmit={submit} noValidate>
-        <h1 className="accent">🛡️ {t.loginTitle}</h1>
+        <span className="auth-mark">
+          <ShieldCheck aria-hidden="true" />
+        </span>
+        <h1>{t.loginTitle}</h1>
         <p>{t.loginText}</p>
         {error && (
           <div className="banner banner-error" role="alert">

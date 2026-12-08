@@ -15,7 +15,7 @@ export function LockDialog({ username, onConfirm, onClose }: Props) {
   const [seconds, setSeconds] = useState<number>(15)
   return (
     <Modal
-      title={`🔒 ${t.lockTitle}`}
+      title={`${t.lockTitle}`}
       onClose={onClose}
       footer={
         <>

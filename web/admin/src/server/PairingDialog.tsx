@@ -51,7 +51,7 @@ export function PairingDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      title={`➕ ${t.pairingTitle}`}
+      title={`${t.pairingTitle}`}
       onClose={onClose}
       size="wide"
       footer={

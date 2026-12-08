@@ -23,7 +23,7 @@ export function ServerLockDialog({ username, onConfirm, onClose }: Props) {
 
   return (
     <Modal
-      title={`🔒 ${t.lockTitle}`}
+      title={`${t.lockTitle}`}
       onClose={onClose}
       footer={
         <>

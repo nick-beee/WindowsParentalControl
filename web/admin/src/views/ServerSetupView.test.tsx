@@ -112,12 +112,12 @@ describe('App on the server host', () => {
     })
     const onSignedOut = vi.fn()
     render(<ServerApp version="Server v0.1.0" onSignedOut={onSignedOut} />)
-    expect(await screen.findByText(t.devicesEmpty)).toBeInTheDocument()
+    expect(await screen.findByText(t.overviewNoDevices)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: new RegExp(t.logout) }))
 
     expect(onSignedOut).toHaveBeenCalledOnce()
-    // The Telegram card (server-telegram) reads its state; the order of the two reads is not fixed.
-    expect(calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual(['GET /api/admin/devices', 'GET /api/admin/telegram', 'POST /api/admin/logout'])
+    // The overview without a PC reads only the device list (ADR 0018: the Telegram card is on its own page).
+    expect(calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual(['GET /api/admin/devices', 'POST /api/admin/logout'])
   })
 })

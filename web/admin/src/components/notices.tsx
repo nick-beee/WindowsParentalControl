@@ -1,3 +1,4 @@
+import { CircleAlert, CircleCheck, X } from 'lucide-react'
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../api/client'
 import { t } from '../i18n'
@@ -16,7 +17,7 @@ interface Notify {
 
 const NoticeContext = createContext<Notify>({ ok: () => {}, error: () => {} })
 
-/** Short messages in the corner of the page. They replace the alert() calls of the old page. */
+/** Short messages (toasts) at the bottom of the page. They replace the alert() calls of the old page. */
 export function NoticeProvider({ children }: { children: ReactNode }) {
   const [notices, setNotices] = useState<Notice[]>([])
   const nextId = useRef(1)
@@ -37,10 +38,11 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="notices" aria-live="polite">
         {notices.map((n) => (
-          <div key={n.id} className={`banner banner-${n.kind}`} role={n.kind === 'error' ? 'alert' : 'status'}>
-            <span>{n.text}</span>
-            <button type="button" className="btn btn-link" aria-label={t.close} onClick={() => dismiss(n.id)}>
-              ✕
+          <div key={n.id} className={`toast toast-${n.kind}`} role={n.kind === 'error' ? 'alert' : 'status'}>
+            {n.kind === 'ok' ? <CircleCheck className="toast-icon" aria-hidden="true" /> : <CircleAlert className="toast-icon" aria-hidden="true" />}
+            <span className="toast-text">{n.text}</span>
+            <button type="button" className="btn btn-link btn-sm" aria-label={t.close} onClick={() => dismiss(n.id)}>
+              <X aria-hidden="true" />
             </button>
           </div>
         ))}

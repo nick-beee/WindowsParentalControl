@@ -1,33 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ADMIN_PAGE, api } from '../api/client'
-import type { AppRule, Categories, Dashboard, DashboardQuery, GraceRequest, PromptSend, UpdateCheck } from '../api/types'
+import { AppWindow, Camera, ChartColumn, Clock, LayoutDashboard, LogOut, RefreshCw, Rocket, Settings, Users } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ADMIN_PAGE, ApiError, api } from '../api/client'
+import type { BreakStatus, GraceRequest, PromptSend, UpdateCheck } from '../api/types'
+import { AppShell, Page, type NavItem } from '../components/AppShell'
 import { NoticeProvider, errorMessage, useNotify } from '../components/notices'
 import { LockDialog } from '../dialogs/LockDialog'
 import { PromptDialog } from '../dialogs/PromptDialog'
 import { ScheduleDialog } from '../dialogs/ScheduleDialog'
-import { SettingsDialog } from '../dialogs/SettingsDialog'
-import { UpdateDialog } from '../dialogs/UpdateDialog'
 import { t } from '../i18n'
-import { ActivityPanel, presetQuery, type DatePreset } from './ActivityPanel'
-import { BlockedStartsPanel } from './BlockedStartsPanel'
-import { BreaksCard } from './BreaksCard'
+import { navigate, routeHref, useHashRoute } from '../router'
+import { confirmLeave } from '../save/guard'
 import { CapturePanel } from './CapturePanel'
-import { CategoriesPanel } from './CategoriesPanel'
+import { ChildTile } from './ChildTile'
+import { pcChildTiles } from './overview'
+import { AppsPage, TimesPage, UsagePage, initialUsageFilter, type UsageFilter } from './pages'
 import { RequestsCard } from './RequestsCard'
 import { SessionsCard, type SessionActions } from './SessionsCard'
-import { UsersCard } from './UsersCard'
+import { SettingsPanel } from './SettingsPanel'
+import { UpdatePanel } from './UpdatePanel'
+import { todayQuery, useDashboard } from './usePageData'
 import { useCaptures } from './useCaptures'
 
-/** The dashboard reloads every 10 seconds, as on the old page. */
-export const DASHBOARD_REFRESH_MS = 10_000
+export { DASHBOARD_REFRESH_MS } from './usePageData'
 
-type Dialog =
-  | { kind: 'lock'; sessionId: number; username: string }
-  | { kind: 'prompt'; username: string }
-  | { kind: 'schedule'; userId: number; username: string }
-  | { kind: 'update' }
-  | { kind: 'settings' }
-  | null
+/** The pages of the PC (ADR 0018), in the order of the sidebar. */
+export const PC_ROUTES = ['uebersicht', 'zeiten', 'bildschirm', 'apps', 'nutzung', 'einstellungen', 'update'] as const
+export type PcRoute = (typeof PC_ROUTES)[number]
 
 export function AdminApp({ version }: { version: string }) {
   return (
@@ -37,53 +35,132 @@ export function AdminApp({ version }: { version: string }) {
   )
 }
 
+/**
+ * The signed-in page of the PC. The frame (AppShell, ADR 0018) has one page for each item of the sidebar; only the page
+ * of the route mounts, loads and refreshes its data.
+ */
 function AdminPage({ version }: { version: string }) {
-  const notify = useNotify()
-  const [query, setQuery] = useState<DashboardQuery>(() => ({ user: 'all', ...presetQuery('today') }))
-  const [preset, setPreset] = useState<DatePreset>('today')
-  const [data, setData] = useState<Dashboard | null>(null)
-  const [tick, setTick] = useState(0)
-  const [categories, setCategories] = useState<Categories | null>(null)
-  const [rules, setRules] = useState<AppRule[] | null>(null)
-  const [categoriesError, setCategoriesError] = useState<string | null>(null)
-  const [dialog, setDialog] = useState<Dialog>(null)
+  const route = useHashRoute(PC_ROUTES, 'uebersicht')
+  // The refresh button and each action of a page count up; the page of the route then loads again.
+  const [refresh, setRefresh] = useState(0)
+  const bump = useCallback(() => setRefresh((n) => n + 1), [])
+  const [usageFilter, setUsageFilter] = useState<UsageFilter>(initialUsageFilter)
   const [update, setUpdate] = useState<UpdateCheck | null>(null)
+  // A capture that the parent asked for on the overview: the page "Bildschirm" sends it and shows the result.
+  const [captureFor, setCaptureFor] = useState<string | null>(null)
 
-  const loadDashboard = useCallback(async () => {
+  async function logout() {
+    if (!confirmLeave()) return
     try {
-      setData(await api.getDashboard(query))
-      setTick((n) => n + 1)
-    } catch {
-      // The next refresh tries again. A 401 reloads the page (client.ts).
+      await api.logout()
+    } finally {
+      window.location.assign(ADMIN_PAGE)
     }
-  }, [query])
+  }
 
-  useEffect(() => {
-    void loadDashboard()
-    const id = window.setInterval(() => void loadDashboard(), DASHBOARD_REFRESH_MS)
-    return () => window.clearInterval(id)
-  }, [loadDashboard])
+  const nav: NavItem[] = [
+    { id: 'uebersicht', label: t.navOverview, icon: LayoutDashboard },
+    { id: 'zeiten', label: t.navTimes, icon: Clock },
+    { id: 'bildschirm', label: t.navScreen, icon: Camera },
+    { id: 'apps', label: t.navApps, icon: AppWindow },
+    { id: 'nutzung', label: t.navUsage, icon: ChartColumn },
+    { id: 'einstellungen', label: t.navSettings, icon: Settings },
+    { id: 'update', label: t.navUpdate, icon: Rocket },
+  ]
 
-  const loadCategories = useCallback(async () => {
-    try {
-      const [cats, ruleList] = await Promise.all([api.getCategories(), api.getAppRules()])
-      setCategories(cats)
-      setRules(ruleList.rules)
-      setCategoriesError(null)
-    } catch (e) {
-      setCategoriesError(errorMessage(e))
-    }
-  }, [])
+  let content: ReactNode
+  switch (route) {
+    case 'zeiten':
+      content = <TimesPage refresh={refresh} />
+      break
+    case 'bildschirm':
+      content = <ScreenPage refresh={refresh} captureFor={captureFor} onCaptureSent={() => setCaptureFor(null)} />
+      break
+    case 'apps':
+      content = <AppsPage refresh={refresh} />
+      break
+    case 'nutzung':
+      content = <UsagePage filter={usageFilter} onFilter={setUsageFilter} refresh={refresh} />
+      break
+    case 'einstellungen':
+      content = <SettingsPanel />
+      break
+    case 'update':
+      content = <UpdatePanel onChecked={setUpdate} />
+      break
+    default:
+      content = (
+        <OverviewPage
+          refresh={refresh}
+          onChanged={bump}
+          onCapture={(username) => {
+            setCaptureFor(username)
+            navigate('bildschirm')
+          }}
+        />
+      )
+  }
 
-  useEffect(() => {
-    void loadCategories()
-  }, [loadCategories])
-
-  const activeChildren = useMemo(
-    () => (data?.sessions ?? []).filter((s) => s.isRestricted && !s.isLocked).map((s) => s.username),
-    [data],
+  return (
+    <AppShell
+      subtitle={t.shellPc}
+      version={version}
+      nav={nav}
+      active={route}
+      badges={
+        update?.hasUpdate &&
+        route !== 'update' && (
+          <a href={routeHref('update')} className="badge badge-approved" title={t.updateAvailableLink}>
+            <Rocket aria-hidden="true" className="size-3.5" /> {t.updateAvailableBadge(`v${update.latestVersion ?? ''}`)}
+          </a>
+        )
+      }
+      actions={
+        <>
+          <button type="button" className="btn btn-icon" aria-label={t.refresh} title={t.refresh} onClick={bump}>
+            <RefreshCw aria-hidden="true" />
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void logout()}>
+            <LogOut aria-hidden="true" />
+            <span className="max-sm:sr-only">{t.logout}</span>
+          </button>
+        </>
+      }
+    >
+      <Page>{content}</Page>
+    </AppShell>
   )
-  const captures = useCaptures(query.user, activeChildren, tick)
+}
+
+type Dialog =
+  | { kind: 'lock'; sessionId: number; username: string }
+  | { kind: 'prompt'; username: string }
+  | { kind: 'schedule'; userId: number; username: string }
+  | null
+
+/**
+ * The page "Übersicht" of the PC: one tile for each child (the minutes of today, the state, the next Break and the
+ * quick actions), the live sessions with all their actions, and the Grace Requests.
+ */
+function OverviewPage({ refresh, onChanged, onCapture }: { refresh: number; onChanged: () => void; onCapture: (username: string) => void }) {
+  const notify = useNotify()
+  const query = useMemo(() => todayQuery(), [])
+  const { data, tick, reload } = useDashboard(query, refresh)
+  const [breaks, setBreaks] = useState<BreakStatus[]>([])
+  const [dialog, setDialog] = useState<Dialog>(null)
+
+  // The Break state reloads with each load of the dashboard (tick 0: no dashboard yet).
+  useEffect(() => {
+    if (tick === 0) return
+    let live = true
+    api
+      .getBreaks()
+      .then((items) => live && setBreaks(items))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [tick])
 
   const run = useCallback(
     async (action: () => Promise<unknown>, success?: string) => {
@@ -93,19 +170,35 @@ function AdminPage({ version }: { version: string }) {
       } catch (e) {
         notify.error(errorMessage(e))
       }
-      void loadDashboard()
+      void reload()
+      onChanged()
     },
-    [notify, loadDashboard],
+    [notify, reload, onChanged],
   )
+
+  function grant(userId: number, username: string, minutes: number) {
+    if (window.confirm(t.confirmGrant(minutes, username))) void run(() => api.grantMinutes(userId, minutes))
+  }
+
+  function endBreak(userId: number, username: string) {
+    if (!window.confirm(t.confirmEndBreak(username))) return
+    void (async () => {
+      try {
+        await api.endBreak(userId)
+        notify.ok(t.breakEnded(username))
+      } catch (e) {
+        notify.error(e instanceof ApiError && e.status === 409 ? t.breakNotRunning : errorMessage(e))
+      }
+      void reload()
+    })()
+  }
 
   const sessionActions: SessionActions = {
     prompt: (username) => setDialog({ kind: 'prompt', username }),
-    capture: (username) => void captures.captureNow(username),
+    capture: onCapture,
     schedule: (userId, username) => setDialog({ kind: 'schedule', userId, username }),
     lock: (sessionId, username) => setDialog({ kind: 'lock', sessionId, username }),
-    grant: (userId, username, minutes) => {
-      if (window.confirm(t.confirmGrant(minutes, username))) void run(() => api.grantMinutes(userId, minutes))
-    },
+    grant,
     logoff: (sessionId) => {
       if (window.confirm(t.confirmLogoff(sessionId))) void run(() => api.forceLogoff(sessionId))
     },
@@ -121,7 +214,7 @@ function AdminPage({ version }: { version: string }) {
       try {
         await api.sendPrompt(prompt)
         notify.ok(t.promptSent(prompt.username))
-        void loadDashboard()
+        void reload()
       } catch (e) {
         notify.error(t.promptFailed(errorMessage(e)))
       }
@@ -136,90 +229,75 @@ function AdminPage({ version }: { version: string }) {
     })
   }
 
-  async function logout() {
-    try {
-      await api.logout()
-    } finally {
-      window.location.assign(ADMIN_PAGE)
-    }
-  }
-
-  function choosePreset(next: Exclude<DatePreset, 'custom'>) {
-    setPreset(next)
-    setQuery((q) => ({ ...q, ...presetQuery(next) }))
-  }
-
   const closeDialog = useCallback(() => setDialog(null), [])
+  const tiles = data ? pcChildTiles(data.sessions, data.managedUsers, breaks) : null
 
   return (
-    <div className="page">
-      <header className="top">
-        <div className="brand">
-          <h1>🛡️ {t.headerTitle}</h1>
-          {version && <span className="badge badge-neutral">{version}</span>}
-          {update?.hasUpdate && (
-            <button type="button" className="badge badge-approved" onClick={() => setDialog({ kind: 'update' })}>
-              🚀 {t.updateAvailableBadge(`v${update.latestVersion ?? ''}`)}
-            </button>
-          )}
-        </div>
-        <nav className="actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: 'settings' })}>
-            ⚙️ {t.settings}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: 'update' })}>
-            🚀 {t.checkUpdate}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => void loadDashboard()}>
-            🔄 {t.refresh}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => void logout()}>
-            🚪 {t.logout}
-          </button>
-        </nav>
-      </header>
-
-      <main>
-        <div className="grid">
-          <SessionsCard sessions={data?.sessions ?? null} actions={sessionActions} />
-          <RequestsCard requests={data?.requests ?? null} onResolve={resolve} />
-        </div>
-        <UsersCard users={data?.managedUsers ?? null} onManage={(userId, username) => setDialog({ kind: 'schedule', userId, username })} />
-        <BreaksCard tick={tick} />
-        <CapturePanel state={captures} />
-        <CategoriesPanel
-          categories={categories}
-          rules={rules}
-          loadError={categoriesError}
-          reload={loadCategories}
-          reloadDashboard={() => void loadDashboard()}
-        />
-        <BlockedStartsPanel tick={tick} />
-        <ActivityPanel
-          data={data}
-          query={query}
-          preset={preset}
-          onUser={(user) => setQuery((q) => ({ ...q, user }))}
-          onPreset={choosePreset}
-          onDate={(date) => {
-            setPreset('custom')
-            setQuery((q) => ({ ...q, date, range: 'day' }))
-          }}
-          rules={rules}
-          reloadCategories={loadCategories}
-          reloadDashboard={() => void loadDashboard()}
-        />
-      </main>
+    <>
+      <section className="card" aria-labelledby="children-title">
+        <h2 id="children-title">
+          <Users aria-hidden="true" />
+          {t.overviewChildren}
+        </h2>
+        {tiles === null ? (
+          <div className="muted">{t.loading}</div>
+        ) : tiles.length === 0 ? (
+          <div className="empty">{t.overviewNoChildren}</div>
+        ) : (
+          <div className="tile-grid">
+            {tiles.map((tile) => (
+              <ChildTile
+                key={tile.userId}
+                tile={tile}
+                actions={{
+                  lock: () => tile.sessionId !== null && setDialog({ kind: 'lock', sessionId: tile.sessionId, username: tile.username }),
+                  grant: (minutes) => grant(tile.userId, tile.username, minutes),
+                  endBreak: () => endBreak(tile.userId, tile.username),
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+      <div className="card-grid">
+        <SessionsCard sessions={data?.sessions ?? null} actions={sessionActions} />
+        <RequestsCard requests={data?.requests ?? null} onResolve={resolve} />
+      </div>
 
       {dialog?.kind === 'lock' && (
         <LockDialog username={dialog.username} onClose={closeDialog} onConfirm={(seconds) => lock(dialog.sessionId, seconds)} />
       )}
       {dialog?.kind === 'prompt' && <PromptDialog username={dialog.username} onClose={closeDialog} onSend={sendPrompt} />}
       {dialog?.kind === 'schedule' && (
-        <ScheduleDialog userId={dialog.userId} username={dialog.username} onClose={closeDialog} onSaved={() => void loadDashboard()} />
+        <ScheduleDialog userId={dialog.userId} username={dialog.username} onClose={closeDialog} onSaved={() => void reload()} />
       )}
-      {dialog?.kind === 'update' && <UpdateDialog onClose={closeDialog} onChecked={setUpdate} />}
-      {dialog?.kind === 'settings' && <SettingsDialog onClose={closeDialog} />}
-    </div>
+    </>
   )
+}
+
+/** The page "Bildschirm": the screen captures of the active child, the watch mode and the send to Telegram. */
+function ScreenPage({ refresh, captureFor, onCaptureSent }: { refresh: number; captureFor: string | null; onCaptureSent: () => void }) {
+  const query = useMemo(() => todayQuery(), [])
+  const { data, tick } = useDashboard(query, refresh)
+  const activeChildren = useMemo(
+    () => (data?.sessions ?? []).filter((s) => s.isRestricted && !s.isLocked).map((s) => s.username),
+    [data],
+  )
+  const captures = useCaptures('all', activeChildren, tick)
+  const { captureNow } = captures
+
+  // A capture from the overview: send it once (also with the double effects of StrictMode).
+  const sent = useRef<string | null>(null)
+  useEffect(() => {
+    if (!captureFor) {
+      sent.current = null
+      return
+    }
+    if (sent.current === captureFor) return
+    sent.current = captureFor
+    void captureNow(captureFor)
+    onCaptureSent()
+  }, [captureFor, captureNow, onCaptureSent])
+
+  return <CapturePanel state={captures} />
 }

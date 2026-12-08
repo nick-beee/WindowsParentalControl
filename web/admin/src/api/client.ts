@@ -38,7 +38,16 @@ export class ApiError extends Error {
 /** The page path. A reload of it lets the service select the view (login or app) again. */
 export const ADMIN_PAGE = '/admin'
 
-let onUnauthorized: () => void = () => window.location.assign(ADMIN_PAGE)
+/**
+ * Loads /admin again, so the service selects the view. With the hash of a page (ADR 0018, `/admin#/zeiten`) a reload
+ * keeps the page for after the login; `assign('/admin')` would drop the hash.
+ */
+export function reloadAdminPage(): void {
+  if (window.location.pathname === ADMIN_PAGE && window.location.hash) window.location.reload()
+  else window.location.assign(ADMIN_PAGE)
+}
+
+let onUnauthorized: () => void = reloadAdminPage
 
 /** Sets what happens when an admin route answers 401 (default: reload /admin). Tests replace it. */
 export function setUnauthorizedHandler(handler: () => void): void {

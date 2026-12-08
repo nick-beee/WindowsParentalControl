@@ -1,3 +1,4 @@
+import { Camera, Send, Square, Video } from 'lucide-react'
 import { useState } from 'react'
 import { captureImageUrl } from '../api/client'
 import type { Capture } from '../api/types'
@@ -18,18 +19,19 @@ export function CapturePanel({ state }: { state: CaptureState }) {
     <section className="card section" aria-labelledby="capture-title">
       <div className="row-between">
         <div className="row">
-          <h2 id="capture-title">📸 {t.capturesTitle}</h2>
-          {state.watching && <span className="badge badge-live">● {t.watchActive}</span>}
+          <h2 id="capture-title"><Camera aria-hidden="true" />{t.capturesTitle}</h2>
+          {state.watching && <span className="badge badge-live"><span className="dot dot-live" />{t.watchActive}</span>}
         </div>
         <div className="row">
           <button type="button" className="btn btn-primary" disabled={state.capturing} onClick={() => void state.captureNow()}>
-            📸 {state.capturing ? t.captureBusy : t.captureNow}
+            <Camera aria-hidden="true" />{state.capturing ? t.captureBusy : t.captureNow}
           </button>
           <button type="button" className={`btn ${state.watching ? 'btn-danger' : 'btn-secondary'}`} onClick={() => void state.toggleWatch()}>
-            {state.watching ? `⏹ ${t.watchStop}` : `🎥 ${t.watchStart}`}
+            {state.watching ? <Square aria-hidden="true" /> : <Video aria-hidden="true" />}
+            {state.watching ? t.watchStop : t.watchStart}
           </button>
           <button type="button" className="btn btn-secondary" disabled={state.sending} onClick={() => void state.sendToTelegram()}>
-            📱 {state.sending ? t.sendingTelegram : t.sendTelegram}
+            <Send aria-hidden="true" />{state.sending ? t.sendingTelegram : t.sendTelegram}
           </button>
         </div>
       </div>
@@ -43,7 +45,7 @@ export function CapturePanel({ state }: { state: CaptureState }) {
               </button>
               <div className="meta-bar">
                 <span>
-                  <strong>👤 {selected.username}</strong> • ⏰ {selected.timestamp}
+                  <strong>{selected.username}</strong> · {selected.timestamp}
                 </span>
                 <span className="muted">{meta(selected)}</span>
               </div>

@@ -13,6 +13,20 @@ export const de = {
   close: 'Schließen',
   save: 'Speichern',
   saving: 'Speichert …',
+
+  // ── Save bar of a page (ADR 0018, decision 8) ──
+  saveBarLabel: 'Ungespeicherte Änderungen',
+  unsavedChanges: (count: number) => (count === 1 ? '1 ungespeicherte Änderung' : `${count} ungespeicherte Änderungen`),
+  discard: 'Verwerfen',
+  changesSaved: (count: number) => (count === 1 ? 'Die Änderung ist gespeichert.' : `${count} Änderungen sind gespeichert.`),
+  changesSavedPartly: (saved: number, total: number) =>
+    `${saved} von ${total} Änderungen sind gespeichert. Die anderen stehen in der Leiste unten.`,
+  unsavedLeaveConfirm: 'Es gibt ungespeicherte Änderungen. Wenn du die Seite verlässt, gehen sie verloren. Trotzdem verlassen?',
+  partBreak: (user: string) => `Pausen: ${user}`,
+  partCategoryBreak: (category: string, user: string) => `Pause ${category}: ${user}`,
+  partLimit: (category: string) => `Limit: ${category}`,
+  partRule: (pattern: string) => `Regel: ${pattern}`,
+  partSettings: (fields: number) => (fields === 1 ? 'Einstellungen: 1 Feld' : `Einstellungen: ${fields} Felder`),
   delete: 'Löschen',
   networkError: 'Netzwerkfehler. Ist der Dienst erreichbar?',
   errorPrefix: (message: string) => `Fehler: ${message}`,
@@ -256,7 +270,6 @@ export const de = {
   breakOnLabel: (user: string) => `Pausen für ${user} aktiv`,
   useMinutesLabel: (user: string) => `Nutzung N in Minuten für ${user}`,
   breakMinutesLabel: (user: string) => `Pause M in Minuten für ${user}`,
-  breakSave: (user: string) => `Pausen für ${user} speichern`,
   breakEnd: 'Pause beenden',
   breakEndLabel: (user: string) => `Pause von ${user} beenden`,
   breakRunning: (time: string) => `Pause bis ${time} Uhr`,
@@ -266,7 +279,6 @@ export const de = {
   breakPlan: (blocks: number, shortest: number, longest: number, breaks: number) =>
     `Heute: ${blocks} × ${shortest === longest ? longest : `${shortest}–${longest}`} Min., ` +
     (breaks === 0 ? 'keine Pause' : breaks === 1 ? '1 Pause' : `${breaks} Pausen`),
-  breakRuleSaved: (user: string) => `Die Pausen für ${user} sind gespeichert.`,
   breakRangeError: (useMin: number, useMax: number, breakMin: number, breakMax: number) =>
     `N muss zwischen ${useMin} und ${useMax} liegen, M zwischen ${breakMin} und ${breakMax}.`,
   confirmEndBreak: (user: string) =>
@@ -286,18 +298,16 @@ export const de = {
   categoryBreakOnLabel: (category: string, user: string) => `Pause für ${category} von ${user} aktiv`,
   categoryBreakUseLabel: (category: string, user: string) => `Spielzeit N in Minuten für ${category} von ${user}`,
   categoryBreakMinutesLabel: (category: string, user: string) => `Pause M in Minuten für ${category} von ${user}`,
-  categoryBreakSave: (category: string, user: string) => `Pause für ${category} von ${user} speichern`,
   // The visible text differs from the end button of the session Break (issue #136).
   categoryBreakEnd: (category: string) => `Pause für ${category} beenden`,
   categoryBreakEndLabel: (category: string, user: string) => `Pause für ${category} von ${user} beenden`,
   categoryBreakRunning: (time: string) => `Pause bis ${time} Uhr`,
   categoryBreakPlay: (used: number, total: number) => `${used} / ${total} Min. genutzt`,
-  categoryBreakSaved: (category: string, user: string) => `Die Pause für ${category} von ${user} ist gespeichert.`,
   confirmEndCategoryBreak: (category: string, user: string) =>
     `Die Pause für ${category} von ${user} jetzt beenden? Die Programme laufen dann weiter.`,
   categoryBreakEnded: (category: string, user: string) => `Die Pause für ${category} von ${user} ist beendet.`,
   categoryBreakNotRunning: 'Für diese Kategorie läuft keine Pause mehr.',
-  categoryBreakLockedOn: 'An, aber der PC kennt die Regel nicht. Speichern schaltet sie aus.',
+  categoryBreakLockedOn: 'An, aber der PC kennt die Regel nicht. Schalte sie aus und speichere.',
   colPlayMinutes: 'Spielzeit N (Min.)',
 
   // ── Screen captures ──
@@ -348,7 +358,6 @@ export const de = {
         Unknown: 'Unbekannt',
       } as const
     )[category],
-  notSaved: (message: string) => `Nicht gespeichert: ${message}`,
   categoriesLoadFailed: (message: string) => `Kategorien nicht geladen: ${message}`,
 
   // ── App Rules ──
@@ -373,7 +382,6 @@ export const de = {
   appLimitWeekdayPlaceholder: 'App-Limit Werktag',
   appLimitWeekendPlaceholder: 'App-Limit Wochenende',
   addRule: 'Regel hinzufügen',
-  saveRule: (pattern: string) => `Regel für ${pattern} speichern`,
   deleteRule: (pattern: string) => `Regel für ${pattern} löschen`,
   confirmDeleteRule: (pattern: string) => `Die Regel für ${pattern} löschen?`,
   notAdded: (message: string) => `Nicht hinzugefügt: ${message}`,
@@ -386,7 +394,6 @@ export const de = {
   blockedBadge: 'Gesperrt',
   defaultBrowserBadge: 'Standard-Browser',
   newRuleBlocked: 'Sperren',
-  blockRefused: (message: string) => `Sperre nicht geändert: ${message}`,
   blockHint:
     'Gesperrt: Parental Control schließt das Programm sofort beim Start, und das Kind bekommt eine Nachricht. Ein Programm, das schon läuft, pausiert. Die 15 Standard-Browser sind gesperrt. System-Regeln und Programme von Windows und Parental Control kann man nicht sperren.',
   edgePdfHint:
@@ -569,9 +576,54 @@ export const de = {
   telegramRejectOffer: 'Ablehnen',
   telegramOfferAccepted: 'Der Bot ist übernommen. Verbinde jetzt den Chat.',
   telegramOfferRejected: 'Das Angebot ist abgelehnt.',
-  settingsSaved: 'Die Einstellungen sind gespeichert.',
-  settingsSaveFailed: 'Die Einstellungen sind nicht gespeichert.',
   settingsLoadFailed: 'Die Einstellungen sind nicht geladen.',
+
+  // ── The frame of the page: sidebar, top bar, theme (web-admin-ui-kit, ADR 0018) ──
+  navLabel: 'Bereiche',
+  navOpen: 'Menü öffnen',
+  navClose: 'Menü schließen',
+  navOverview: 'Übersicht',
+  navPcs: 'PCs',
+  navTimes: 'Zeiten & Pausen',
+  navApps: 'Kategorien & Apps',
+  navUsage: 'Nutzung',
+  navTelegram: 'Telegram',
+  navScreen: 'Bildschirm',
+  shellServer: 'Server',
+  shellPc: 'Dieser PC',
+  themeToDark: 'Dunkles Design',
+  themeToLight: 'Helles Design',
+  deviceLastContact: (time: string) => `Letzter Kontakt: ${time}`,
+  navSettings: 'Einstellungen',
+  navUpdate: 'Update',
+  updateAvailableLink: 'Zum Update',
+
+  // ── The page "Übersicht": one tile for each child (ADR 0018) ──
+  overviewChildren: 'Kinder heute',
+  overviewUsed: (used: number) => `${used} Min. genutzt`,
+  overviewOf: (allowed: number) => `von ${allowed} Min.`,
+  overviewLeft: (left: number) => `noch ${left} Min.`,
+  overviewNoLimit: 'Ohne Zeitlimit',
+  overviewNoTime: 'Heute keine Zeit',
+  overviewMeter: (used: number, allowed: number) => `${used} von ${allowed} Minuten genutzt`,
+  stateActive: 'Aktiv',
+  stateLocked: 'Gesperrt',
+  stateBreak: (time: string) => `Pause bis ${time} Uhr`,
+  stateSignedOut: 'Nicht angemeldet',
+  stateTimeUp: 'Zeit aufgebraucht',
+  nextBreakIn: (minutes: number) => `Nächste Pause in ${minutes} Min. Nutzung`,
+  nextBreakRule: (use: number, pause: number) => `Pause nach ${use} Min. für ${pause} Min.`,
+  nextBreakNone: 'Keine Pausen-Regel',
+  overviewReported: (time: string) => `Stand vom PC: ${time} Uhr`,
+  overviewNotReported: 'Der PC hat heute noch keine Nutzung gesendet.',
+  overviewServerHint: 'Der Server sieht keine Live-Sitzungen. Die Minuten sendet der PC alle 5 Minuten; Befehle gehen beim nächsten Kontakt an den PC.',
+  overviewNoChildren: 'Dieser PC hat kein Kinderkonto.',
+  overviewNoDevices: 'Noch kein PC verbunden. Füge den PC des Kindes hinzu.',
+  overviewDevicePage: 'PCs verwalten',
+  pcOnline: 'Online',
+  pcOffline: 'Offline',
+  childActionsLabel: (user: string) => `Schnellaktionen für ${user}`,
+  overviewRefreshFailed: 'Die Übersicht ist nicht geladen.',
 }
 
 export type Strings = typeof de

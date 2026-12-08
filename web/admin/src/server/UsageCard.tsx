@@ -1,3 +1,4 @@
+import { ChartLine } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { USAGE_MAX_DAYS, serverApi } from '../api/server'
 import { CATEGORIES, type Category, type UsageDayItem, type UsageRange } from '../api/types'
@@ -132,7 +133,7 @@ export function UsageCard({ deviceId }: { deviceId: string }) {
   const days = [...(data?.days ?? [])].sort((a, b) => b.date.localeCompare(a.date) || a.username.localeCompare(b.username))
   return (
     <section className="card section" aria-labelledby="usage-title">
-      <h2 id="usage-title">📈 {t.usageTitle}</h2>
+      <h2 id="usage-title"><ChartLine aria-hidden="true" />{t.usageTitle}</h2>
       <p className="hint">{t.usageHint}</p>
       <div className="row">
         <label className="check">
@@ -145,7 +146,7 @@ export function UsageCard({ deviceId }: { deviceId: string }) {
         </label>
       </div>
       {!valid && <div className="banner banner-error">{t.usageRangeInvalid(USAGE_MAX_DAYS - 1)}</div>}
-      {data?.timeZoneWarning && <div className="banner banner-warn">⚠️ {data.timeZoneWarning}</div>}
+      {data?.timeZoneWarning && <div className="banner banner-warn">{data.timeZoneWarning}</div>}
       {loadError && <div className="banner banner-error">{t.usageLoadFailed(loadError)}</div>}
       {data === null ? (
         !loadError && valid && <div className="muted">{t.loading}</div>

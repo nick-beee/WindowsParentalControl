@@ -8,6 +8,7 @@ import { App } from '../App'
 import { XSS } from '../test/fixtures'
 import { json, mockFetch, type Call } from '../test/fetchMock'
 import { command, device, deviceRoutes, usage } from '../test/serverFixtures'
+import { isoDate } from '../format'
 import { COMMAND_REFRESH_MS, isOpenCommand } from '../server/CommandsCard'
 import { ServerApp } from './ServerApp'
 
@@ -38,11 +39,24 @@ async function usersCard() {
   return screen.findByRole('region', { name: named(t.deviceUsersTitle) })
 }
 
+/** Opens the page of a route before the render, as a deep link or a reload does (ADR 0018). */
+function openPage(route: string) {
+  window.history.replaceState(null, '', `/admin#/${route}`)
+}
+
+/** A link of the sidebar, as the parent clicks it. */
+async function clickNav(name: string) {
+  await userEvent.click(within(screen.getByRole('navigation', { name: t.navLabel })).getByRole('link', { name }))
+  // jsdom changes the hash at the click; the event of the browser comes later.
+  act(() => window.dispatchEvent(new HashChangeEvent('hashchange')))
+}
+
 describe('ServerApp (Policy Server host)', () => {
   beforeEach(() => setUnauthorizedHandler(vi.fn()))
   afterEach(() => vi.useRealTimers())
 
   it('lists each device with its last contact, revisions and warnings', async () => {
+    openPage('pcs')
     mockFetch(
       routes({
         'GET /api/admin/devices': {
@@ -77,13 +91,15 @@ describe('ServerApp (Policy Server host)', () => {
     const removed = within(list).getByText('Alter PC').closest('tr')!
     expect(within(removed).getByText(t.deviceRemovedBadge)).toBeInTheDocument()
     expect(within(removed).queryByRole('button')).toBeNull()
-    // The picker has only the devices that are not removed.
-    const picker = screen.getByLabelText(t.devicePickerLabel)
-    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['Kinder-PC', 'Laptop'])
     expect(screen.getByText('Server v1.7.0')).toBeInTheDocument()
+    // The picker of the pages of a PC has only the devices that are not removed.
+    await clickNav(t.navTimes)
+    const picker = await screen.findByLabelText(t.devicePickerLabel)
+    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['Kinder-PC', 'Laptop'])
   })
 
   it('hides the cards that need the live PC and calls no live route', async () => {
+    openPage('apps')
     const calls = mockFetch(routes())
     render(<ServerApp version="" />)
     await screen.findByRole('region', { name: named(t.categoriesTitle) })
@@ -101,11 +117,14 @@ describe('ServerApp (Policy Server host)', () => {
     expect(policy.length).toBeGreaterThan(0)
     expect(policy.every((p) => p.startsWith(`${DEV}/`))).toBe(true)
     // The Break state of the server has no live Continuous Use.
-    const breaks = screen.getByRole('region', { name: named(t.breaksTitle) })
+    await clickNav(t.navTimes)
+    const breaks = await screen.findByRole('region', { name: named(t.breaksTitle) })
     expect(await within(breaks).findByText(t.breakOnBadge)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: named(t.sessionsTitle) })).toBeNull()
   })
 
   it('shows the cards of the device that the parent selects', async () => {
+    openPage('apps')
     const calls = mockFetch(
       routes({
         'GET /api/admin/devices': { devices: [device(), device({ deviceId: 'dev-2', name: 'Laptop' })] },
@@ -118,10 +137,15 @@ describe('ServerApp (Policy Server host)', () => {
     expect(await screen.findByText(t.deviceSectionTitle('Laptop'))).toBeInTheDocument()
     expect(await screen.findByText(t.rulesEmpty)).toBeInTheDocument()
     expect(last(calls, 'GET /api/admin/devices/dev-2/categories')).toBeDefined()
-    expect(last(calls, 'GET /api/admin/devices/dev-2/commands')).toBeDefined()
+    // The selection stays on the next page of the PC.
+    await clickNav(t.navTimes)
+    expect(await screen.findByText(t.deviceSectionTitle('Laptop'))).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: named(t.breaksTitle) })).toBeInTheDocument()
+    expect(last(calls, 'GET /api/admin/devices/dev-2/breaks')).toBeDefined()
   })
 
   it('removes a device only after the confirmation', async () => {
+    openPage('pcs')
     const calls = mockFetch(routes({ [`DELETE ${DEV}`]: { removed: true } }))
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     render(<ServerApp version="" />)
@@ -135,6 +159,7 @@ describe('ServerApp (Policy Server host)', () => {
   })
 
   it('tells two devices with the same name apart in the list, the picker and the removal', async () => {
+    openPage('zeiten')
     const calls = mockFetch(
       routes({
         'GET /api/admin/devices': { devices: [device({ deviceId: 'aaaaaaaa-1111' }), device({ deviceId: 'bbbbbbbb-2222' }), device({ deviceId: 'cccc', name: 'Laptop' })] },
@@ -147,12 +172,14 @@ describe('ServerApp (Policy Server host)', () => {
     const picker = await screen.findByLabelText(t.devicePickerLabel)
     expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['Kinder-PC (aaaaaaaa)', 'Kinder-PC (bbbbbbbb)', 'Laptop'])
     expect(await screen.findByText(t.deviceSectionTitle('Kinder-PC (aaaaaaaa)'))).toBeInTheDocument()
+    await clickNav(t.navPcs)
     await userEvent.click(screen.getByRole('button', { name: `${t.removeDevice}: Kinder-PC (bbbbbbbb)` }))
     expect(confirm).toHaveBeenCalledWith(t.confirmRemoveDevice('Kinder-PC (bbbbbbbb)'))
     expect(last(calls, 'DELETE /api/admin/devices/bbbbbbbb-2222')).toBeDefined()
   })
 
   it('shows the Pairing Code with its countdown, the address and both fingerprints, and a new code after the expiry', async () => {
+    openPage('pcs')
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     let codes = 0
@@ -196,6 +223,7 @@ describe('ServerApp (Policy Server host)', () => {
   })
 
   it('sends a lock with the countdown and the message, and refuses a countdown out of range', async () => {
+    openPage('pcs')
     const calls = mockFetch(routes({ [`POST ${DEV}/commands`]: command() }))
     render(<ServerApp version="" />)
     await userEvent.click(within(await usersCard()).getByRole('button', { name: t.commandUserLabel(t.commandKind('lock'), 'Kid') }))
@@ -215,6 +243,7 @@ describe('ServerApp (Policy Server host)', () => {
   })
 
   it('sends a lock without a message field when the message is empty', async () => {
+    openPage('pcs')
     const calls = mockFetch(routes({ [`POST ${DEV}/commands`]: command() }))
     render(<ServerApp version="" />)
     await userEvent.click(within(await usersCard()).getByRole('button', { name: t.commandUserLabel(t.commandKind('lock'), 'Parent') }))
@@ -223,6 +252,7 @@ describe('ServerApp (Policy Server host)', () => {
   })
 
   it('sends a sign-out only after the confirmation', async () => {
+    openPage('pcs')
     const calls = mockFetch(routes({ [`POST ${DEV}/commands`]: command({ kind: 'sign_out' }) }))
     vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     render(<ServerApp version="" />)
@@ -234,6 +264,7 @@ describe('ServerApp (Policy Server host)', () => {
   })
 
   it('ends a Break through the PC route and shows the 202 answer as a sent command', async () => {
+    openPage('pcs')
     const calls = mockFetch(
       routes({
         [`POST ${DEV}/breaks/7/end`]: () => json({ ended: false, queued: true, commandId: 'c9', state: 'waiting' }, 202),
@@ -253,6 +284,7 @@ describe('ServerApp (Policy Server host)', () => {
   })
 
   it('grants Bonus Minutes per user on the server', async () => {
+    openPage('pcs')
     const calls = mockFetch(routes({ [`POST ${DEV}/grant`]: { success: true } }))
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<ServerApp version="" />)
@@ -372,6 +404,7 @@ describe('ServerApp (Policy Server host)', () => {
   })
 
   it('adds an App Rule for this PC only with the device scope option', async () => {
+    openPage('apps')
     const scoped = { id: 9, matchType: 'folder', pattern: 'E:\\Epic Games\\', category: 'Games', weekdayMinutes: null, weekendMinutes: null, isDefault: false, blocked: false, defaultBrowser: false, deviceScope: 'dev-1' }
     const calls = mockFetch(routes({ [`GET ${DEV}/app-rules`]: { rules: [scoped] }, [`POST ${DEV}/app-rules`]: { success: true, id: 10 } }))
     render(<ServerApp version="" />)
@@ -395,6 +428,7 @@ describe('ServerApp (Policy Server host)', () => {
   })
 
   it('shows the usage summaries as text only, also a name with markup', async () => {
+    openPage('nutzung')
     const day: UsageDayItem = {
       sid: 'S-1-5-21-1-1001',
       userId: 7,
@@ -435,6 +469,7 @@ describe('ServerApp (Policy Server host)', () => {
 
   // app-identity task 4.2: the usage card shows the App Name first, the exe name next to it and the path as a tooltip.
   it('shows the App Name with the exe name in the usage card, one row per App Name', async () => {
+    openPage('nutzung')
     const steam = 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Beach Buggy Racing 2\\Game_x64.exe'
     const day: UsageDayItem = {
       sid: 'S-1-5-21-1-1001',
@@ -473,6 +508,7 @@ describe('ServerApp (Policy Server host)', () => {
   })
 
   it('shows the hint of the server in the settings instead of the Telegram setup of the PC', async () => {
+    openPage('einstellungen')
     const settings = {
       telegramConfigured: false,
       telegramNotifySignIn: true,
@@ -495,8 +531,7 @@ describe('ServerApp (Policy Server host)', () => {
     }
     const calls = mockFetch(routes({ [`GET ${DEV}/settings`]: settings, [`POST ${DEV}/settings`]: { success: true } }))
     render(<ServerApp version="" />)
-    await userEvent.click(await screen.findByRole('button', { name: named(t.settings) }))
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('region', { name: t.settingsTitle })
     expect(await within(dialog).findByText(new RegExp(t.serverSettingsHint))).toBeInTheDocument()
     expect(within(dialog).queryByText(new RegExp(t.telegramMissing))).toBeNull()
     expect(within(dialog).queryByText(t.probeWouldLockEvents(0))).toBeNull()
@@ -507,13 +542,134 @@ describe('ServerApp (Policy Server host)', () => {
     await userEvent.clear(maxRequests)
     await userEvent.type(maxRequests, '2')
     await userEvent.selectOptions(within(dialog).getByLabelText(t.languagePresetLabel), 'en')
-    await userEvent.click(within(dialog).getByRole('button', { name: /Speichern/ }))
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(last(calls, `POST ${DEV}/settings`)?.body).toMatchObject({ maxDailyRequests: 2, alertIntervals: '15,5,1', languagePreset: 'en' })
   })
 
   it('serves the app view of the server host through App', async () => {
     mockFetch(routes())
     render(<App view="app" version="" host="server" />)
-    expect(await screen.findByRole('region', { name: named(t.devicesTitle) })).toBeInTheDocument()
+    expect(await screen.findByRole('article', { name: 'Kid' })).toBeInTheDocument()
+  })
+})
+
+describe('ServerApp pages (ADR 0018)', () => {
+  beforeEach(() => setUnauthorizedHandler(vi.fn()))
+  afterEach(() => vi.useRealTimers())
+
+  it('links each page from the sidebar and shows only the page of the route', async () => {
+    mockFetch(routes())
+    render(<ServerApp version="" />)
+    const nav = screen.getByRole('navigation', { name: t.navLabel })
+    expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      '#/uebersicht',
+      '#/zeiten',
+      '#/apps',
+      '#/nutzung',
+      '#/pcs',
+      '#/telegram',
+      '#/einstellungen',
+    ])
+    expect(await screen.findByRole('article', { name: 'Kid' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: named(t.devicesTitle) })).toBeNull()
+    expect(screen.queryByRole('region', { name: named(t.categoriesTitle) })).toBeNull()
+    await clickNav(t.navTelegram)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t.navTelegram)
+    expect(screen.queryByRole('article', { name: 'Kid' })).toBeNull()
+    expect(within(nav).getByRole('link', { name: t.navTelegram })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('shows each child with the minutes of today, the Break Rule and the quick actions on the overview', async () => {
+    const today = isoDate(new Date())
+    const day: UsageDayItem = {
+      sid: 'S-1-5-21-1-1001',
+      userId: 7,
+      username: 'Kid',
+      date: today,
+      minutesUsed: 50,
+      bonusMinutes: 15,
+      receivedAt: new Date().toISOString(),
+      summary: { categoryUsage: {}, appActivity: [], blockedStarts: [], graceRequests: [] },
+    }
+    const calls = mockFetch(routes({ [`GET ${DEV}/usage`]: usage({ days: [day] }), [`POST ${DEV}/commands`]: command() }))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<ServerApp version="" />)
+    const tile = await screen.findByRole('article', { name: 'Kid' })
+    // 120 minutes of the schedule plus 15 Bonus Minutes, 50 used.
+    expect(await within(tile).findByText(t.overviewLeft(85))).toBeInTheDocument()
+    expect(within(tile).getByText(new RegExp(t.overviewUsed(50)))).toBeInTheDocument()
+    expect(within(tile).getByText(t.nextBreakRule(45, 10))).toBeInTheDocument()
+    // The server has no live state of the child.
+    expect(within(tile).queryByText(t.stateActive)).toBeNull()
+    expect(screen.getByText(t.overviewServerHint)).toBeInTheDocument()
+    expect(screen.queryByRole('article', { name: 'Parent' })).toBeNull()
+    const usageQuery = last(calls, `GET ${DEV}/usage`)!.search
+    expect(usageQuery.get('from')).toBe(today)
+    expect(usageQuery.get('to')).toBe(today)
+
+    const actions = within(tile).getByRole('group', { name: t.childActionsLabel('Kid') })
+    await userEvent.click(within(actions).getByRole('button', { name: t.actionLock }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t.lockConfirm }))
+    expect(last(calls, `POST ${DEV}/commands`)?.body).toEqual({ kind: 'lock', userId: 7, seconds: 15 })
+    expect(await screen.findByText(t.commandQueued(t.commandKind('lock'), 'Kid'))).toBeInTheDocument()
+  })
+
+  it('keeps a deep link to a page of a PC while the device list loads', async () => {
+    openPage('nutzung')
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    mockFetch(
+      routes({
+        'GET /api/admin/devices': async () => {
+          await gate
+          return json({ devices: [device()] })
+        },
+      }),
+    )
+    render(<ServerApp version="" />)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(t.navUsage)
+    expect(window.location.hash).toBe('#/nutzung')
+    await act(async () => release())
+    expect(await screen.findByRole('region', { name: named(t.usageTitle) })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/nutzung')
+  })
+
+  it('opens the overview for an unknown route', async () => {
+    openPage('gibtsnicht')
+    mockFetch(routes())
+    render(<ServerApp version="" />)
+    expect(await screen.findByRole('article', { name: 'Kid' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/uebersicht')
+  })
+
+  it('stops the polls of the overview after the parent leaves it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const calls = mockFetch(routes())
+    render(<ServerApp version="" />)
+    await screen.findByRole('article', { name: 'Kid' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_100)
+    })
+    const usageBefore = count(calls, `GET ${DEV}/usage`)
+    const breaksBefore = count(calls, `GET ${DEV}/breaks`)
+    expect(usageBefore).toBeGreaterThanOrEqual(2)
+    await clickNav(t.navTelegram)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000)
+    })
+    expect(count(calls, `GET ${DEV}/usage`)).toBe(usageBefore)
+    expect(count(calls, `GET ${DEV}/breaks`)).toBe(breaksBefore)
+    expect(count(calls, `GET ${DEV}/dashboard`)).toBe(0)
+  })
+
+  it('shows an empty overview with "PC hinzufügen" when no PC is paired', async () => {
+    mockFetch(routes({ 'GET /api/admin/devices': { devices: [] } }))
+    render(<ServerApp version="" />)
+    expect(await screen.findByText(t.overviewNoDevices)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: named(t.addPc) })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: t.navLabel })
+    expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/uebersicht', '#/pcs', '#/telegram'])
+    await clickNav(t.navPcs)
+    expect(await screen.findByText(t.devicesEmpty)).toBeInTheDocument()
   })
 })

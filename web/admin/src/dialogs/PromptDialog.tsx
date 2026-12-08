@@ -1,3 +1,4 @@
+import { Send } from 'lucide-react'
 import { useState } from 'react'
 import type { PromptSend, PromptUrgency } from '../api/types'
 import { Modal } from '../components/Modal'
@@ -28,7 +29,7 @@ export function PromptDialog({ username, onSend, onClose }: Props) {
 
   return (
     <Modal
-      title={`💬 ${t.promptTitle(username)}`}
+      title={`${t.promptTitle(username)}`}
       onClose={onClose}
       footer={
         <>
@@ -36,7 +37,8 @@ export function PromptDialog({ username, onSend, onClose }: Props) {
             {t.cancel}
           </button>
           <button type="button" className="btn btn-primary" onClick={send}>
-            {t.promptSend} 📤
+            <Send aria-hidden="true" />
+            {t.promptSend}
           </button>
         </>
       }
@@ -71,7 +73,7 @@ export function PromptDialog({ username, onSend, onClose }: Props) {
             </label>
             <select id="prompt-urgency" className="full" value={urgency} onChange={(e) => setUrgency(e.target.value as PromptUrgency)}>
               <option value="NORMAL">{t.urgencyNormal}</option>
-              <option value="URGENT">🚨 {t.urgencyUrgent}</option>
+              <option value="URGENT">{t.urgencyUrgent}</option>
             </select>
           </div>
         </div>

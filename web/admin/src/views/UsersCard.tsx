@@ -1,3 +1,4 @@
+import { Settings, Users } from 'lucide-react'
 import type { ManagedUser } from '../api/types'
 import { t } from '../i18n'
 
@@ -9,7 +10,7 @@ interface Props {
 export function UsersCard({ users, onManage }: Props) {
   return (
     <section className="card section" aria-labelledby="users-title">
-      <h2 id="users-title">👥 {t.usersTitle}</h2>
+      <h2 id="users-title"><Users aria-hidden="true" />{t.usersTitle}</h2>
       <p className="hint">{t.usersHint}</p>
       {users === null ? (
         <div className="muted">{t.loading}</div>
@@ -17,7 +18,7 @@ export function UsersCard({ users, onManage }: Props) {
         <div className="empty">{t.usersEmpty}</div>
       ) : (
         <div className="table-responsive">
-          <table>
+          <table className="table-stack">
             <thead>
               <tr>
                 <th>{t.colUser}</th>
@@ -33,22 +34,22 @@ export function UsersCard({ users, onManage }: Props) {
                   <td>
                     <strong>{u.username}</strong>
                   </td>
-                  <td>
+                  <td data-label={t.colQuota}>
                     <strong className="accent">{t.minutesShort(u.baseMinutes)}</strong>
                   </td>
-                  <td>
+                  <td data-label={t.colWindow}>
                     {u.baseStart} – {u.baseEnd}
                   </td>
-                  <td>
+                  <td data-label={t.colCustom}>
                     {u.customCount > 0 ? (
                       <span className="badge badge-custom">{t.customDays(u.customCount)}</span>
                     ) : (
                       <span className="badge badge-neutral">{t.allStandard}</span>
                     )}
                   </td>
-                  <td>
+                  <td className="actions-cell">
                     <button type="button" className="btn btn-sm btn-primary" onClick={() => onManage(u.id, u.username)}>
-                      ⚙️ {t.manageSchedule}
+                      <Settings aria-hidden="true" />{t.manageSchedule}
                     </button>
                   </td>
                 </tr>

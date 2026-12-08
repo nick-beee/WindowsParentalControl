@@ -1,3 +1,4 @@
+import { Backpack, CalendarDays, PartyPopper, Plus, RefreshCw, Save, Settings, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useApi } from '../api/context'
 import type { Schedule, ScheduleDay } from '../api/types'
@@ -140,7 +141,7 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
 
   return (
     <Modal
-      title={`📅 ${t.scheduleTitle(username)}`}
+      title={`${t.scheduleTitle(username)}`}
       onClose={onClose}
       size="wide"
       footer={
@@ -149,7 +150,7 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
             {t.cancel}
           </button>
           <button type="button" className="btn btn-primary" disabled={!loaded || saving} onClick={() => void save()}>
-            💾 {saving ? t.saving : t.saveSchedule}
+            <Save aria-hidden="true" />{saving ? t.saving : t.saveSchedule}
           </button>
         </>
       }
@@ -159,7 +160,7 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
       ) : (
         <>
           <div className="panel">
-            <div className="panel-title">⚙️ {t.baseTitle}</div>
+            <div className="panel-title"><Settings aria-hidden="true" />{t.baseTitle}</div>
             <div className="auto-cols">
               <div>
                 <label className="field" htmlFor="base-minutes">
@@ -184,18 +185,18 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
 
           <div className="row section">
             <button type="button" className="btn btn-sm btn-secondary" onClick={() => setDays(applyPreset(days, 'school', base))}>
-              🎒 {t.presetSchool}
+              <Backpack aria-hidden="true" />{t.presetSchool}
             </button>
             <button type="button" className="btn btn-sm btn-secondary" onClick={() => setDays(applyPreset(days, 'weekend', base))}>
-              🎉 {t.presetWeekend}
+              <PartyPopper aria-hidden="true" />{t.presetWeekend}
             </button>
             <button type="button" className="btn btn-sm btn-secondary" onClick={() => setDays(applyPreset(days, 'reset', base))}>
-              🔄 {t.presetReset}
+              <RefreshCw aria-hidden="true" />{t.presetReset}
             </button>
           </div>
 
           <div className="table-responsive">
-            <table>
+            <table className="table-stack">
               <thead>
                 <tr>
                   <th>{t.colDay}</th>
@@ -212,10 +213,10 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
                       <td>
                         <strong>{name}</strong>
                       </td>
-                      <td>
+                      <td data-label={t.colCustomDay}>
                         <input type="checkbox" aria-label={t.customDayLabel(name)} checked={d.isCustom} onChange={(e) => toggleCustom(i, e.target.checked)} />
                       </td>
-                      <td>
+                      <td data-label={t.colMinutes}>
                         <input
                           className="input input-sm"
                           type="number"
@@ -227,7 +228,7 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
                           onChange={(e) => setDay(i, { dailyMinutes: parseInt(e.target.value, 10) || 120 })}
                         />
                       </td>
-                      <td>
+                      <td data-label={t.colWindow}>
                         <div className={`row${d.isCustom ? '' : ' dimmed'}`}>
                           <input className="input input-sm" type="time" aria-label={t.dayStartLabel(name)} disabled={!d.isCustom} value={d.scheduleStart} onChange={(e) => setDay(i, { scheduleStart: e.target.value })} />
                           <span className="muted">–</span>
@@ -241,7 +242,7 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
             </table>
           </div>
 
-          <h4 className="panel-title section">📅 {t.exceptionsTitle}</h4>
+          <h4 className="panel-title section"><CalendarDays aria-hidden="true" />{t.exceptionsTitle}</h4>
           <div className="table-responsive">
             <table>
               <thead>
@@ -271,7 +272,7 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
                       </td>
                       <td>
                         <button type="button" className="btn btn-sm btn-secondary" onClick={() => void deleteException(e.id, e.date)}>
-                          🗑️ {t.delete}
+                          <Trash2 aria-hidden="true" />{t.delete}
                         </button>
                       </td>
                     </tr>
@@ -286,7 +287,7 @@ export function ScheduleDialog({ userId, username, onClose, onSaved }: Props) {
             <input className="input input-sm" type="time" aria-label={t.exceptionStart} value={exc.start} onChange={(e) => setExc({ ...exc, start: e.target.value })} />
             <input className="input input-sm" type="time" aria-label={t.exceptionEnd} value={exc.end} onChange={(e) => setExc({ ...exc, end: e.target.value })} />
             <button type="button" className="btn btn-sm btn-secondary" onClick={() => void addException()}>
-              ➕ {t.addException}
+              <Plus aria-hidden="true" />{t.addException}
             </button>
           </div>
 
