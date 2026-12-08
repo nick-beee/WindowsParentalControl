@@ -986,7 +986,8 @@
             "requestedMinutes": 30,
             "reason": "text",
             "status": "PENDING",
-            "createdAt": "15:00:00"
+            "createdAt": "15:00:00",
+            "fitEnd": null
           }
         ],
         "managedUsers": [
@@ -1065,7 +1066,8 @@
             "requestedMinutes": 30,
             "reason": "text",
             "status": "PENDING",
-            "createdAt": "15:00:00"
+            "createdAt": "15:00:00",
+            "fitEnd": null
           }
         ],
         "managedUsers": [
