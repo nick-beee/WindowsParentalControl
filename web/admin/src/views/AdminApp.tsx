@@ -9,6 +9,7 @@ import { PromptDialog } from '../dialogs/PromptDialog'
 import { ScheduleDialog } from '../dialogs/ScheduleDialog'
 import { t } from '../i18n'
 import { navigate, routeHref, useHashRoute } from '../router'
+import { confirmLeave } from '../save/guard'
 import { CapturePanel } from './CapturePanel'
 import { ChildTile } from './ChildTile'
 import { pcChildTiles } from './overview'
@@ -49,6 +50,7 @@ function AdminPage({ version }: { version: string }) {
   const [captureFor, setCaptureFor] = useState<string | null>(null)
 
   async function logout() {
+    if (!confirmLeave()) return
     try {
       await api.logout()
     } finally {

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { DashboardQuery } from '../api/types'
 import { ScheduleDialog } from '../dialogs/ScheduleDialog'
+import { SaveScope } from '../save/SaveScope'
 import { ActivityPanel, presetQuery, type DatePreset } from './ActivityPanel'
 import { BlockedStartsPanel } from './BlockedStartsPanel'
 import { BreaksCard } from './BreaksCard'
@@ -10,7 +11,9 @@ import { UsersCard } from './UsersCard'
 
 // The pages that the PC and the Policy Server share (ADR 0018). The cards use the client of the host (useApi), so on
 // the server they call the routes of the selected device. Each page loads its own data and stops its interval when the
-// parent leaves it.
+// parent leaves it. A page with fields has one SaveScope: one draft and one save bar for all its cards (decision 8).
+
+function noop() {}
 
 /** "Zeiten & Pausen": the daily time and the window of each child, the Breaks and the Category Breaks. */
 export function TimesPage({ refresh }: { refresh: number }) {
@@ -19,11 +22,11 @@ export function TimesPage({ refresh }: { refresh: number }) {
   const [schedule, setSchedule] = useState<{ userId: number; username: string } | null>(null)
   const close = useCallback(() => setSchedule(null), [])
   return (
-    <>
+    <SaveScope>
       <UsersCard users={data?.managedUsers ?? null} onManage={(userId, username) => setSchedule({ userId, username })} />
       <BreaksCard tick={tick} />
       {schedule && <ScheduleDialog userId={schedule.userId} username={schedule.username} onClose={close} onSaved={() => void reload()} />}
-    </>
+    </SaveScope>
   )
 }
 
@@ -33,10 +36,10 @@ export function AppsPage({ refresh }: { refresh: number }) {
   // The blocked starts reload every 10 seconds, as with the dashboard of the old page.
   const tick = useTicker(DASHBOARD_REFRESH_MS, refresh)
   return (
-    <>
-      <CategoriesPanel categories={categories} rules={rules} loadError={error} reload={reload} reloadDashboard={() => {}} />
+    <SaveScope>
+      <CategoriesPanel categories={categories} rules={rules} loadError={error} reload={reload} reloadDashboard={noop} />
       <BlockedStartsPanel tick={tick} />
-    </>
+    </SaveScope>
   )
 }
 

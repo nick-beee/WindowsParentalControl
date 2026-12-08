@@ -578,6 +578,21 @@
     .table-stack td.actions-cell > .btn + .btn {
       @apply ml-0;
     }
+    /* The mark of a changed row is the border of its block. */
+    .table-responsive .table-stack tr[data-dirty] > td:first-child,
+    .table-responsive .table-stack tr[data-failed] > td:first-child {
+      @apply shadow-none;
+    }
+    .table-stack tr[data-dirty] {
+      @apply border-warn;
+    }
+    .table-stack tr[data-failed] {
+      @apply border-danger;
+    }
+    /* A row without an action has no empty block at its end. */
+    .table-responsive .table-stack td.actions-cell:empty {
+      @apply hidden;
+    }
     /* A cell with a group of fields (a time window): the label above, the fields in one line. */
     .table-responsive .table-stack td[data-label]:has(> .row) {
       @apply flex-col items-start gap-1.5;
@@ -635,6 +650,53 @@
   }
   .total {
     @apply rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-base font-semibold text-brand-text;
+  }
+
+  /* ── Save bar of a page and the marks of changed fields (ADR 0018, decision 8) ── */
+  .save-bar {
+    @apply sticky bottom-3 z-10 rounded-2xl border border-brand/40 bg-surface/95 px-4 py-3 shadow-float backdrop-blur sm:bottom-5 sm:px-5;
+  }
+  .save-bar[data-failed='true'] {
+    @apply border-danger/50;
+  }
+  .save-bar-row {
+    @apply flex flex-wrap items-center gap-x-4 gap-y-3;
+  }
+  .save-bar-dot {
+    @apply size-2.5 shrink-0 rounded-full bg-warn;
+  }
+  .save-bar-text {
+    @apply flex min-w-0 flex-1 basis-40 flex-col text-sm;
+  }
+  .save-bar-parts {
+    @apply truncate text-xs text-muted;
+  }
+  .save-bar-actions {
+    @apply ml-auto flex gap-2;
+  }
+  .save-bar-errors {
+    @apply mt-3 flex flex-col gap-1.5 border-t border-line pt-3 text-sm text-danger-text;
+  }
+  .save-bar-errors li {
+    @apply flex items-start gap-2;
+  }
+  .save-bar-errors svg {
+    @apply mt-0.5 size-4 shrink-0;
+  }
+  /* The toasts go to the top while the save bar is at the bottom. */
+  body:has(.save-bar) .notices {
+    @apply top-20 bottom-auto sm:top-20 sm:bottom-auto;
+  }
+  .input[data-dirty],
+  select[data-dirty],
+  textarea[data-dirty] {
+    @apply border-warn bg-warn-soft;
+  }
+  .table-responsive tr[data-dirty] > td:first-child {
+    @apply shadow-[inset_3px_0_0_var(--warn)];
+  }
+  .table-responsive tr[data-failed] > td:first-child {
+    @apply shadow-[inset_3px_0_0_var(--danger)];
   }
 
   /* ── Banners and toasts ── */

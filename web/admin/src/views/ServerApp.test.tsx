@@ -542,7 +542,7 @@ describe('ServerApp (Policy Server host)', () => {
     await userEvent.clear(maxRequests)
     await userEvent.type(maxRequests, '2')
     await userEvent.selectOptions(within(dialog).getByLabelText(t.languagePresetLabel), 'en')
-    await userEvent.click(within(dialog).getByRole('button', { name: /Speichern/ }))
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(last(calls, `POST ${DEV}/settings`)?.body).toMatchObject({ maxDailyRequests: 2, alertIntervals: '15,5,1', languagePreset: 'en' })
   })
 

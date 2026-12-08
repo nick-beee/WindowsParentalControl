@@ -1,11 +1,14 @@
-import { FolderTree, Globe, Monitor, Plus, Ruler, Save, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { FolderTree, Globe, Monitor, Plus, Ruler, Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useApi, useHost } from '../api/context'
 import type { AppRule, Categories, Category, CategoryLimitRow, RuleMatchType } from '../api/types'
 import { CategorySelect } from '../components/CategorySelect'
 import { errorMessage, useNotify } from '../components/notices'
 import { formatMinutes, minutesOrNull, minutesText } from '../format'
 import { t } from '../i18n'
+import { dirtyFields, isPartDirty, partFields } from '../save/draft'
+import type { SavePart } from '../save/plan'
+import { useDraft, useSaveSection } from '../save/SaveScope'
 
 interface Props {
   categories: Categories | null
@@ -17,24 +20,37 @@ interface Props {
   reloadDashboard: () => void
 }
 
-function LimitRow({ row, usage, reload }: { row: CategoryLimitRow; usage: string; reload: () => Promise<void> }) {
-  const api = useApi()
-  const notify = useNotify()
-  const [weekday, setWeekday] = useState(minutesText(row.weekdayMinutes))
-  const [weekend, setWeekend] = useState(minutesText(row.weekendMinutes))
+type LimitFields = { weekday: string; weekend: string }
+type RuleFields = { category: string; weekday: string; weekend: string; blocked: boolean }
 
+function limitFields(row: CategoryLimitRow): LimitFields {
+  return { weekday: minutesText(row.weekdayMinutes), weekend: minutesText(row.weekendMinutes) }
+}
+
+function ruleFields(rule: AppRule): RuleFields {
+  return { category: rule.category, weekday: minutesText(rule.weekdayMinutes), weekend: minutesText(rule.weekendMinutes), blocked: rule.blocked }
+}
+
+function limitPartId(category: Category): string {
+  return `limit:${category}`
+}
+
+function rulePartId(id: number): string {
+  return `rule:${id}`
+}
+
+interface RowDraft<T> {
+  values: T
+  /** The fields that differ from the saved values. */
+  changed: readonly string[]
+  failed: boolean
+  onField: (field: keyof T & string, value: string | boolean) => void
+}
+
+function LimitRow({ row, usage, values, changed, failed, onField }: { row: CategoryLimitRow; usage: string } & RowDraft<LimitFields>) {
   const name = t.categoryName(row.category)
-  async function save() {
-    try {
-      await api.setCategoryLimit(row.category, minutesOrNull(weekday), minutesOrNull(weekend))
-      await reload()
-    } catch (e) {
-      notify.error(t.notSaved(errorMessage(e)))
-    }
-  }
-
   return (
-    <tr>
+    <tr data-dirty={changed.length > 0 || undefined} data-failed={failed || undefined}>
       <td>
         <strong>{name}</strong>
       </td>
@@ -48,8 +64,9 @@ function LimitRow({ row, usage, reload }: { row: CategoryLimitRow; usage: string
           placeholder={t.noLimit}
           disabled={!row.editable}
           title={row.editable ? undefined : t.systemNeverLimited}
-          value={weekday}
-          onChange={(e) => setWeekday(e.target.value)}
+          data-dirty={changed.includes('weekday') || undefined}
+          value={values.weekday}
+          onChange={(e) => onField('weekday', e.target.value)}
         />
       </td>
       <td>
@@ -62,18 +79,12 @@ function LimitRow({ row, usage, reload }: { row: CategoryLimitRow; usage: string
           placeholder={t.noLimit}
           disabled={!row.editable}
           title={row.editable ? undefined : t.systemNeverLimited}
-          value={weekend}
-          onChange={(e) => setWeekend(e.target.value)}
+          data-dirty={changed.includes('weekend') || undefined}
+          value={values.weekend}
+          onChange={(e) => onField('weekend', e.target.value)}
         />
       </td>
       <td>{usage}</td>
-      <td>
-        {row.editable && (
-          <button type="button" className="btn btn-secondary" aria-label={`${name} ${t.save}`} onClick={() => void save()}>
-            <Save aria-hidden="true" />{t.save}
-          </button>
-        )}
-      </td>
     </tr>
   )
 }
@@ -89,49 +100,17 @@ function matchLabel(matchType: RuleMatchType): string {
   }
 }
 
-function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () => Promise<void>; reloadDashboard: () => void }) {
+function RuleRow({
+  rule,
+  reload,
+  reloadDashboard,
+  values,
+  changed,
+  failed,
+  onField,
+}: { rule: AppRule; reload: () => Promise<void>; reloadDashboard: () => void } & RowDraft<RuleFields>) {
   const api = useApi()
   const notify = useNotify()
-  const [category, setCategory] = useState<Category>(rule.category)
-  const [weekday, setWeekday] = useState(minutesText(rule.weekdayMinutes))
-  const [weekend, setWeekend] = useState(minutesText(rule.weekendMinutes))
-  const [blockPending, setBlockPending] = useState(false)
-
-  // The switch saves at once with the stored values of the rule, so an unsaved edit of the row stays unsaved.
-  // The server refuses a block that cannot apply (System, a protected program or folder) with its error text.
-  async function setBlocked(blocked: boolean) {
-    setBlockPending(true)
-    try {
-      await api.updateAppRule(rule.id, {
-        matchType: rule.matchType,
-        pattern: rule.pattern,
-        category: rule.category,
-        weekdayMinutes: rule.weekdayMinutes,
-        weekendMinutes: rule.weekendMinutes,
-        blocked,
-      })
-      await reload()
-    } catch (e) {
-      notify.error(t.blockRefused(errorMessage(e)))
-    } finally {
-      setBlockPending(false)
-    }
-  }
-
-  async function save() {
-    try {
-      await api.updateAppRule(rule.id, {
-        matchType: rule.matchType,
-        pattern: rule.pattern,
-        category,
-        weekdayMinutes: minutesOrNull(weekday),
-        weekendMinutes: minutesOrNull(weekend),
-      })
-      await reload()
-    } catch (e) {
-      notify.error(t.notSaved(errorMessage(e)))
-    }
-  }
 
   async function remove() {
     if (!window.confirm(t.confirmDeleteRule(rule.pattern))) return
@@ -145,7 +124,7 @@ function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () 
   }
 
   return (
-    <tr>
+    <tr data-dirty={changed.length > 0 || undefined} data-failed={failed || undefined}>
       <td>
         {matchLabel(rule.matchType)} {rule.isDefault && <small>{t.defaultRule}</small>}
       </td>
@@ -161,20 +140,26 @@ function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () 
             –
           </span>
         ) : (
+          // The switch is a field of the draft, as the other fields: the save bar sends it. The host refuses a block
+          // that cannot apply (System, a protected program or folder) with its error text.
           <label className="check">
             <input
               type="checkbox"
               aria-label={t.blockRule(rule.pattern)}
-              checked={rule.blocked}
-              disabled={blockPending}
-              onChange={(e) => void setBlocked(e.target.checked)}
+              checked={values.blocked}
+              onChange={(e) => onField('blocked', e.target.checked)}
             />
-            {rule.blocked && <span className="badge badge-declined">{t.blockedBadge}</span>}
+            {values.blocked && <span className="badge badge-declined">{t.blockedBadge}</span>}
           </label>
         )}
       </td>
       <td data-label={t.colCategory}>
-        <CategorySelect value={category} onChange={(c) => c && setCategory(c)} label={`${t.colCategory}: ${rule.pattern}`} />
+        <CategorySelect
+          value={values.category as Category}
+          onChange={(c) => c && onField('category', c)}
+          label={`${t.colCategory}: ${rule.pattern}`}
+          dirty={changed.includes('category')}
+        />
       </td>
       <td data-label={t.colAppLimitWeekday}>
         <input
@@ -184,8 +169,9 @@ function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () 
           max={1440}
           aria-label={`${t.colAppLimitWeekday}: ${rule.pattern}`}
           placeholder={t.categoryPlaceholder}
-          value={weekday}
-          onChange={(e) => setWeekday(e.target.value)}
+          data-dirty={changed.includes('weekday') || undefined}
+          value={values.weekday}
+          onChange={(e) => onField('weekday', e.target.value)}
         />
       </td>
       <td data-label={t.colAppLimitWeekend}>
@@ -196,14 +182,12 @@ function RuleRow({ rule, reload, reloadDashboard }: { rule: AppRule; reload: () 
           max={1440}
           aria-label={`${t.colAppLimitWeekend}: ${rule.pattern}`}
           placeholder={t.categoryPlaceholder}
-          value={weekend}
-          onChange={(e) => setWeekend(e.target.value)}
+          data-dirty={changed.includes('weekend') || undefined}
+          value={values.weekend}
+          onChange={(e) => onField('weekend', e.target.value)}
         />
       </td>
       <td className="row">
-        <button type="button" className="btn btn-secondary" aria-label={t.saveRule(rule.pattern)} onClick={() => void save()}>
-          <Save aria-hidden="true" />
-        </button>
         <button type="button" className="btn btn-danger-ghost" aria-label={t.deleteRule(rule.pattern)} onClick={() => void remove()}>
           <Trash2 aria-hidden="true" />
         </button>
@@ -283,9 +267,54 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
   )
 }
 
-/** Category Limits and App Rules with App Limits. */
+/** Category Limits and App Rules with App Limits. The fields write to the draft of the page; its save bar saves them (SaveScope). */
 export function CategoriesPanel({ categories, rules, loadError, reload, reloadDashboard }: Props) {
   const host = useHost()
+  const api = useApi()
+  const { draft, setField, failedIds } = useDraft()
+
+  // One part of the save plan for each Category Limit and each App Rule that the parent changed.
+  const parts = useMemo<SavePart[]>(() => {
+    const limits = (categories?.categories ?? []).flatMap((row): SavePart[] => {
+      const id = limitPartId(row.category)
+      const loaded = limitFields(row)
+      if (!row.editable || !isPartDirty(loaded, draft, id)) return []
+      const values = partFields(loaded, draft, id)
+      return [
+        {
+          id,
+          label: t.partLimit(t.categoryName(row.category)),
+          run: () => api.setCategoryLimit(row.category, minutesOrNull(values.weekday), minutesOrNull(values.weekend)),
+        },
+      ]
+    })
+    const ruleParts = (rules ?? []).flatMap((rule): SavePart[] => {
+      const id = rulePartId(rule.id)
+      const loaded = ruleFields(rule)
+      const changed = dirtyFields(loaded, draft, id)
+      if (changed.length === 0) return []
+      const values = partFields(loaded, draft, id)
+      return [
+        {
+          id,
+          label: t.partRule(rule.pattern),
+          run: () =>
+            api.updateAppRule(rule.id, {
+              matchType: rule.matchType,
+              pattern: rule.pattern,
+              category: values.category as Category,
+              weekdayMinutes: minutesOrNull(values.weekday),
+              weekendMinutes: minutesOrNull(values.weekend),
+              // Without the field the host keeps the block of the rule.
+              ...(changed.includes('blocked') ? { blocked: values.blocked } : {}),
+            }),
+        },
+      ]
+    })
+    return [...limits, ...ruleParts]
+  }, [categories, rules, draft, api])
+  useSaveSection('categories', parts, reload)
+
   return (
     <section className="card section" aria-labelledby="categories-title">
       <h2 id="categories-title"><FolderTree aria-hidden="true" />{t.categoriesTitle}</h2>
@@ -303,7 +332,6 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
                 <th>{t.colWeekday}</th>
                 <th>{t.colWeekend}</th>
                 <th>{t.colUsedToday}</th>
-                <th />
               </tr>
             </thead>
             <tbody>
@@ -313,8 +341,19 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
                     .filter((u) => u.category === row.category)
                     .map((u) => `${u.username}: ${formatMinutes(u.minutes)}`)
                     .join(', ') || '-'
-                // The key holds the saved values: a reload with new values starts the row again with them.
-                return <LimitRow key={`${row.category}:${row.weekdayMinutes}:${row.weekendMinutes}`} row={row} usage={usage} reload={reload} />
+                const id = limitPartId(row.category)
+                const loaded = limitFields(row)
+                return (
+                  <LimitRow
+                    key={row.category}
+                    row={row}
+                    usage={usage}
+                    values={partFields(loaded, draft, id)}
+                    changed={dirtyFields(loaded, draft, id)}
+                    failed={failedIds.has(id)}
+                    onField={(field, value) => setField(id, field, value, loaded[field])}
+                  />
+                )
               })}
             </tbody>
           </table>
@@ -344,9 +383,22 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
                 </tr>
               </thead>
               <tbody>
-                {rules.map((rule) => (
-                  <RuleRow key={`${rule.id}:${rule.category}:${rule.weekdayMinutes}:${rule.weekendMinutes}`} rule={rule} reload={reload} reloadDashboard={reloadDashboard} />
-                ))}
+                {rules.map((rule) => {
+                  const id = rulePartId(rule.id)
+                  const loaded = ruleFields(rule)
+                  return (
+                    <RuleRow
+                      key={rule.id}
+                      rule={rule}
+                      reload={reload}
+                      reloadDashboard={reloadDashboard}
+                      values={partFields(loaded, draft, id)}
+                      changed={dirtyFields(loaded, draft, id)}
+                      failed={failedIds.has(id)}
+                      onField={(field, value) => setField(id, field, value, loaded[field])}
+                    />
+                  )
+                })}
               </tbody>
             </table>
           </div>

@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { confirmLeave } from './save/guard'
 
 /**
  * The client-side routes of the signed-in page (ADR 0018): one page for each item of the sidebar, in the hash of the
@@ -22,12 +23,35 @@ export function resolveRoute<T extends string>(hash: string, known: readonly T[]
   return (known as readonly string[]).includes(id) ? (id as T) : fallback
 }
 
+const listeners = new Set<() => void>()
+/** The hash of the page that the app shows. The guard goes back to it if the parent keeps the unsaved changes. */
+let shownHash: string | null = null
+
+function onLocationChange(): void {
+  const hash = window.location.hash
+  if (shownHash !== null && routeFromHash(hash) !== routeFromHash(shownHash) && !confirmLeave()) {
+    // The parent stays: the address shows the page again. replaceState sends no event, so no page changes.
+    window.history.replaceState(window.history.state, '', shownHash || window.location.pathname)
+    return
+  }
+  shownHash = hash
+  listeners.forEach((listener) => listener())
+}
+
 function subscribe(onChange: () => void): () => void {
-  window.addEventListener('hashchange', onChange)
-  window.addEventListener('popstate', onChange)
+  if (listeners.size === 0) {
+    shownHash = window.location.hash
+    window.addEventListener('hashchange', onLocationChange)
+    window.addEventListener('popstate', onLocationChange)
+  }
+  listeners.add(onChange)
   return () => {
-    window.removeEventListener('hashchange', onChange)
-    window.removeEventListener('popstate', onChange)
+    listeners.delete(onChange)
+    if (listeners.size === 0) {
+      window.removeEventListener('hashchange', onLocationChange)
+      window.removeEventListener('popstate', onLocationChange)
+      shownHash = null
+    }
   }
 }
 
@@ -37,13 +61,16 @@ function currentHash(): string {
 
 /**
  * The route of the page. An empty or unknown hash gives `fallback`, and the address then shows the hash of `fallback`
- * (without a new entry in the history).
+ * (without a new entry in the history). A change of the route asks first if a page has unsaved changes (save/guard.ts).
  */
 export function useHashRoute<T extends string>(known: readonly T[], fallback: T): T {
   const hash = useSyncExternalStore(subscribe, currentHash, currentHash)
   const route = resolveRoute(hash, known, fallback)
   useEffect(() => {
-    if (hash !== routeHref(route)) window.history.replaceState(window.history.state, '', routeHref(route))
+    if (hash !== routeHref(route)) {
+      window.history.replaceState(window.history.state, '', routeHref(route))
+      if (shownHash !== null) shownHash = routeHref(route)
+    }
   }, [hash, route])
   return route
 }

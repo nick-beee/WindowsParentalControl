@@ -8,6 +8,7 @@ import { AppShell, Page, type NavItem } from '../components/AppShell'
 import { NoticeProvider, errorMessage, useNotify } from '../components/notices'
 import { t } from '../i18n'
 import { routeHref, useHashRoute } from '../router'
+import { confirmLeave } from '../save/guard'
 import { CommandsCard } from '../server/CommandsCard'
 import { DeviceBar } from '../server/DeviceBar'
 import { DevicesCard } from '../server/DevicesCard'
@@ -102,6 +103,8 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
   const labelOf = (device: Device) => deviceLabel(device, devices ?? [])
 
   function choose(deviceId: string) {
+    // Another PC starts the pages again, so a draft for the previous PC is lost: ask first.
+    if (deviceId !== selectedId && !confirmLeave()) return
     setChosenId(deviceId)
     storeDevice(deviceId)
   }
@@ -118,6 +121,7 @@ function ServerPage({ version, onSignedOut }: { version: string; onSignedOut: ()
   }
 
   async function logout() {
+    if (!confirmLeave()) return
     try {
       await api.logout()
     } finally {

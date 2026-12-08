@@ -9,8 +9,8 @@ import { breakPlanText, clockTime } from '../format'
 import { t } from '../i18n'
 import { json, mockFetch, type Call } from '../test/fetchMock'
 import { XSS } from '../test/fixtures'
-import { BreaksCard, isValidBreakRule } from './BreaksCard'
-import { isValidCategoryBreakRule } from './CategoryBreaksSection'
+import { SaveScope } from '../save/SaveScope'
+import { BreaksCard } from './BreaksCard'
 
 const END = '2026-11-26T14:40:00.0000000Z'
 
@@ -34,7 +34,9 @@ function last(calls: Call[], key: string): Call | undefined {
 function renderCard(tick = 0) {
   return render(
     <NoticeProvider>
-      <BreaksCard tick={tick} />
+      <SaveScope>
+        <BreaksCard tick={tick} />
+      </SaveScope>
     </NoticeProvider>,
   )
 }
@@ -80,9 +82,9 @@ describe('BreaksCard', () => {
     await userEvent.clear(breakField)
     await userEvent.type(breakField, '5')
     await userEvent.click(screen.getByLabelText(t.breakOnLabel('Kid')))
-    await userEvent.click(screen.getByRole('button', { name: t.breakSave('Kid') }))
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(last(calls, 'PUT /api/admin/breaks/7')?.body).toEqual({ enabled: false, useMinutes: 30, breakMinutes: 5 })
-    expect(await screen.findByText(t.breakRuleSaved('Kid'))).toBeInTheDocument()
+    expect(await screen.findByText(t.changesSaved(1))).toBeInTheDocument()
     expect(calls.filter((c) => c.method === 'GET').length).toBeGreaterThanOrEqual(2)
   })
 
@@ -92,8 +94,8 @@ describe('BreaksCard', () => {
     const useField = await screen.findByLabelText(t.useMinutesLabel('Kid'))
     await userEvent.clear(useField)
     await userEvent.type(useField, '5')
-    await userEvent.click(screen.getByRole('button', { name: t.breakSave('Kid') }))
-    expect(await screen.findByText(t.breakRangeError(10, 240, 5, 120))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.breakRangeError(10, 240, 5, 120))
     expect(calls.some((c) => c.method === 'PUT')).toBe(false)
   })
 
@@ -103,8 +105,13 @@ describe('BreaksCard', () => {
       'PUT /api/admin/breaks/7': () => json({ error: 'Die Nutzungszeit muss 10 bis 240 Minuten haben' }, 400),
     })
     renderCard()
-    await userEvent.click(await screen.findByRole('button', { name: t.breakSave('Kid') }))
-    expect(await screen.findByText(t.notSaved('Die Nutzungszeit muss 10 bis 240 Minuten haben'))).toBeInTheDocument()
+    await userEvent.click(await screen.findByLabelText(t.breakOnLabel('Kid')))
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(`${t.partBreak('Kid')}: Die Nutzungszeit muss 10 bis 240 Minuten haben`)
+    // The refused part stays in the draft and in the bar.
+    expect(screen.getByText(t.unsavedChanges(1))).toBeInTheDocument()
+    expect(screen.getByLabelText(t.breakOnLabel('Kid'))).not.toBeChecked()
   })
 
   it('ends a running Break after the confirmation', async () => {
@@ -150,7 +157,9 @@ describe('BreaksCard', () => {
     await screen.findByText(t.breakUse(31, 45))
     view.rerender(
       <NoticeProvider>
-        <BreaksCard tick={1} />
+        <SaveScope>
+          <BreaksCard tick={1} />
+        </SaveScope>
       </NoticeProvider>,
     )
     await vi.waitFor(() => expect(calls.filter((c) => c.path === '/api/admin/breaks').length).toBe(2))
@@ -167,19 +176,6 @@ describe('BreaksCard', () => {
     const { container } = renderCard()
     expect(await screen.findByText(XSS)).toBeInTheDocument()
     expect(container.querySelector('img[src="x"]')).toBeNull()
-  })
-})
-
-describe('isValidBreakRule', () => {
-  it('accepts the limits of the ranges and refuses values outside', () => {
-    expect(isValidBreakRule(10, 5)).toBe(true)
-    expect(isValidBreakRule(240, 120)).toBe(true)
-    expect(isValidBreakRule(9, 5)).toBe(false)
-    expect(isValidBreakRule(241, 5)).toBe(false)
-    expect(isValidBreakRule(10, 4)).toBe(false)
-    expect(isValidBreakRule(10, 121)).toBe(false)
-    expect(isValidBreakRule(10.5, 5)).toBe(false)
-    expect(isValidBreakRule(Number.NaN, 5)).toBe(false)
   })
 })
 
@@ -239,9 +235,9 @@ describe('Category Breaks in the card "Pausen"', () => {
     await userEvent.clear(breakField)
     await userEvent.type(breakField, '15')
     await userEvent.click(screen.getByLabelText(t.categoryBreakOnLabel(games, 'Kid')))
-    await userEvent.click(screen.getByRole('button', { name: t.categoryBreakSave(games, 'Kid') }))
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(last(calls, 'PUT /api/admin/category-breaks/7/Games')?.body).toEqual({ enabled: true, useMinutes: 60, breakMinutes: 15 })
-    expect(await screen.findByText(t.categoryBreakSaved(games, 'Kid'))).toBeInTheDocument()
+    expect(await screen.findByText(t.changesSaved(1))).toBeInTheDocument()
   })
 
   it('sends no request for a value out of range', async () => {
@@ -253,8 +249,8 @@ describe('Category Breaks in the card "Pausen"', () => {
     const breakField = await screen.findByLabelText(t.categoryBreakMinutesLabel(games, 'Kid'))
     await userEvent.clear(breakField)
     await userEvent.type(breakField, '3')
-    await userEvent.click(screen.getByRole('button', { name: t.categoryBreakSave(games, 'Kid') }))
-    expect(await screen.findByText(t.breakRangeError(10, 240, 5, 120))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.breakRangeError(10, 240, 5, 120))
     expect(calls.some((c) => c.method === 'PUT')).toBe(false)
   })
 
@@ -313,7 +309,9 @@ describe('Category Breaks in the card "Pausen"', () => {
     render(
       <ApiProvider value={createApi('/api/admin/devices/dev-1')} host="server">
         <NoticeProvider>
-          <BreaksCard tick={0} />
+          <SaveScope>
+            <BreaksCard tick={0} />
+          </SaveScope>
         </NoticeProvider>
       </ApiProvider>,
     )
@@ -321,24 +319,35 @@ describe('Category Breaks in the card "Pausen"', () => {
     const box = screen.getByLabelText(t.categoryBreakOnLabel(games, 'Kid'))
     expect(box).toBeDisabled()
     expect(box).not.toBeChecked()
-    await userEvent.click(screen.getByRole('button', { name: t.categoryBreakSave(games, 'Kid') }))
-    expect(last(calls, 'PUT /api/admin/devices/dev-1/category-breaks/7/Games')?.body).toEqual({ enabled: false, useMinutes: 60, breakMinutes: 15 })
+    const useField = screen.getByLabelText(t.categoryBreakUseLabel(games, 'Kid'))
+    await userEvent.clear(useField)
+    await userEvent.type(useField, '50')
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    expect(last(calls, 'PUT /api/admin/devices/dev-1/category-breaks/7/Games')?.body).toEqual({ enabled: false, useMinutes: 50, breakMinutes: 15 })
     expect(screen.queryByRole('button', { name: t.categoryBreakEndLabel(games, 'Kid') })).toBeNull()
   })
 
-  it('on the server: a rule that is on for a PC without the feature says that a save turns it off', async () => {
-    mockFetch({
+  it('on the server: a rule that is on for a PC without the feature keeps its switch, so the parent can turn it off', async () => {
+    const calls = mockFetch({
       'GET /api/admin/devices/dev-1/breaks': [item()],
       'GET /api/admin/devices/dev-1/category-breaks': [categoryUser([categoryItem({ enabled: true })], { deviceSupported: false })],
+      'PUT /api/admin/devices/dev-1/category-breaks/7/Games': categoryItem({ enabled: false }),
     })
     render(
       <ApiProvider value={createApi('/api/admin/devices/dev-1')} host="server">
         <NoticeProvider>
-          <BreaksCard tick={0} />
+          <SaveScope>
+            <BreaksCard tick={0} />
+          </SaveScope>
         </NoticeProvider>
       </ApiProvider>,
     )
     expect(await screen.findByText(new RegExp(t.categoryBreakLockedOn))).toBeInTheDocument()
+    const box = screen.getByLabelText(t.categoryBreakOnLabel(games, 'Kid'))
+    expect(box).toBeChecked()
+    await userEvent.click(box)
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    expect(last(calls, 'PUT /api/admin/devices/dev-1/category-breaks/7/Games')?.body).toMatchObject({ enabled: false })
   })
 
   it('on the server: a 409 of the end shows the text of the server', async () => {
@@ -351,7 +360,9 @@ describe('Category Breaks in the card "Pausen"', () => {
     render(
       <ApiProvider value={createApi('/api/admin/devices/dev-1')} host="server">
         <NoticeProvider>
-          <BreaksCard tick={0} />
+          <SaveScope>
+            <BreaksCard tick={0} />
+          </SaveScope>
         </NoticeProvider>
       </ApiProvider>,
     )
@@ -371,7 +382,9 @@ describe('Category Breaks in the card "Pausen"', () => {
     render(
       <ApiProvider value={createApi('/api/admin/devices/dev-1')} host="server">
         <NoticeProvider>
-          <BreaksCard tick={0} />
+          <SaveScope>
+            <BreaksCard tick={0} />
+          </SaveScope>
         </NoticeProvider>
       </ApiProvider>,
     )
@@ -388,16 +401,6 @@ describe('Category Breaks in the card "Pausen"', () => {
     const { container } = renderCard()
     expect(await screen.findByRole('heading', { name: XSS })).toBeInTheDocument()
     expect(container.querySelector('img[src="x"]')).toBeNull()
-  })
-})
-
-describe('isValidCategoryBreakRule', () => {
-  it('accepts the limits of the ranges and refuses values outside', () => {
-    expect(isValidCategoryBreakRule(10, 5)).toBe(true)
-    expect(isValidCategoryBreakRule(240, 120)).toBe(true)
-    expect(isValidCategoryBreakRule(9, 5)).toBe(false)
-    expect(isValidCategoryBreakRule(60, 121)).toBe(false)
-    expect(isValidCategoryBreakRule(60.5, 15)).toBe(false)
   })
 })
 

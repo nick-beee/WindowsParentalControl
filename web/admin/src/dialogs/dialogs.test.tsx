@@ -5,6 +5,7 @@ import { setUnauthorizedHandler } from '../api/client'
 import type { UpdateCheck } from '../api/types'
 import { NoticeProvider } from '../components/notices'
 import { t } from '../i18n'
+import { SaveScope } from '../save/SaveScope'
 import { json, mockFetch, type Call } from '../test/fetchMock'
 import { categories, rules, schedule, XSS } from '../test/fixtures'
 import { CategoriesPanel } from '../views/CategoriesPanel'
@@ -23,7 +24,9 @@ describe('CategoriesPanel', () => {
   function renderPanel(reload = vi.fn(async () => {})) {
     render(
       <NoticeProvider>
-        <CategoriesPanel categories={categories} rules={rules} loadError={null} reload={reload} reloadDashboard={vi.fn()} />
+        <SaveScope>
+          <CategoriesPanel categories={categories} rules={rules} loadError={null} reload={reload} reloadDashboard={vi.fn()} />
+        </SaveScope>
       </NoticeProvider>,
     )
     return reload
@@ -34,7 +37,7 @@ describe('CategoriesPanel', () => {
     const reload = renderPanel()
     const weekday = screen.getByLabelText(`${t.categoryName('Games')} ${t.colWeekday}`)
     await userEvent.clear(weekday)
-    await userEvent.click(screen.getByRole('button', { name: `${t.categoryName('Games')} ${t.save}` }))
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(last(calls, 'PUT /api/admin/categories')?.body).toEqual({ category: 'Games', weekdayMinutes: null, weekendMinutes: 120 })
     expect(reload).toHaveBeenCalled()
   })
@@ -43,7 +46,6 @@ describe('CategoriesPanel', () => {
     mockFetch({})
     renderPanel()
     expect(screen.getByLabelText(`${t.categoryName('System')} ${t.colWeekday}`)).toBeDisabled()
-    expect(screen.queryByRole('button', { name: `${t.categoryName('System')} ${t.save}` })).toBeNull()
     expect(screen.getByText('Kid: 25 Min.')).toBeInTheDocument()
   })
 
@@ -52,7 +54,7 @@ describe('CategoriesPanel', () => {
     renderPanel()
     await userEvent.selectOptions(screen.getByLabelText(`${t.colCategory}: Minecraft.exe`), 'Creative')
     await userEvent.type(screen.getByLabelText(`${t.colAppLimitWeekend}: Minecraft.exe`), '150')
-    await userEvent.click(screen.getByRole('button', { name: t.saveRule('Minecraft.exe') }))
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(last(calls, 'PUT /api/admin/app-rules/3')?.body).toEqual({
       matchType: 'file',
       pattern: 'Minecraft.exe',
@@ -70,21 +72,24 @@ describe('CategoriesPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('A rule for this file exists.')
   })
 
-  it('blocks a rule at once with its stored values and keeps an unsaved edit', async () => {
+  it('saves a block with the other fields of the rule, not at once', async () => {
     const calls = mockFetch({ 'PUT /api/admin/app-rules/3': { success: true } })
     const reload = renderPanel()
     await userEvent.selectOptions(screen.getByLabelText(`${t.colCategory}: Minecraft.exe`), 'Creative')
     await userEvent.click(screen.getByRole('checkbox', { name: t.blockRule('Minecraft.exe') }))
+    // The switch is a field of the draft: the page sends nothing before the parent saves.
+    expect(calls).toHaveLength(0)
+    expect(screen.getByText(t.unsavedChanges(1))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(last(calls, 'PUT /api/admin/app-rules/3')?.body).toEqual({
       matchType: 'file',
       pattern: 'Minecraft.exe',
-      category: 'Games',
+      category: 'Creative',
       weekdayMinutes: 90,
       weekendMinutes: null,
       blocked: true,
     })
     expect(reload).toHaveBeenCalled()
-    expect(screen.getByLabelText(`${t.colCategory}: Minecraft.exe`)).toHaveValue('Creative')
   })
 
   it('unblocks a default browser rule', async () => {
@@ -93,20 +98,47 @@ describe('CategoriesPanel', () => {
     const box = screen.getByRole('checkbox', { name: t.blockRule('chrome.exe') })
     expect(box).toBeChecked()
     await userEvent.click(box)
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(last(calls, 'PUT /api/admin/app-rules/4')?.body).toMatchObject({ pattern: 'chrome.exe', blocked: false })
   })
 
-  it('shows the server error when a block is refused, and the switch stays off', async () => {
+  it('shows the server error when a block is refused, and the change stays in the draft', async () => {
     mockFetch({
       'PUT /api/admin/app-rules/5': () => new Response(JSON.stringify({ error: 'A System rule cannot be blocked.' }), { status: 400 }),
     })
     const reload = renderPanel()
     const box = screen.getByRole('checkbox', { name: t.blockRule('explorer.exe') })
     await userEvent.click(box)
-    expect(await screen.findByRole('alert')).toHaveTextContent(t.blockRefused('A System rule cannot be blocked.'))
-    expect(box).not.toBeChecked()
-    expect(box).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(`${t.partRule('explorer.exe')}: A System rule cannot be blocked.`)
     expect(reload).not.toHaveBeenCalled()
+    // "Verwerfen" drops the refused change.
+    await userEvent.click(screen.getByRole('button', { name: t.discard }))
+    expect(box).not.toBeChecked()
+    expect(screen.queryByRole('region', { name: t.saveBarLabel })).toBeNull()
+  })
+
+  it('saves all changed parts with one click and names the part that the host refuses', async () => {
+    const calls = mockFetch({
+      'PUT /api/admin/categories': { success: true },
+      'PUT /api/admin/app-rules/3': { success: true },
+      'PUT /api/admin/app-rules/5': () => new Response(JSON.stringify({ error: 'A System rule cannot be blocked.' }), { status: 400 }),
+    })
+    renderPanel()
+    await userEvent.clear(screen.getByLabelText(`${t.categoryName('Games')} ${t.colWeekday}`))
+    await userEvent.type(screen.getByLabelText(`${t.colAppLimitWeekend}: Minecraft.exe`), '150')
+    await userEvent.click(screen.getByRole('checkbox', { name: t.blockRule('explorer.exe') }))
+    expect(screen.getByText(t.unsavedChanges(3))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    expect(await screen.findByText(t.changesSavedPartly(2, 3))).toBeInTheDocument()
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([
+      '/api/admin/categories',
+      '/api/admin/app-rules/3',
+      '/api/admin/app-rules/5',
+    ])
+    // Only the refused part stays.
+    expect(screen.getByText(t.unsavedChanges(1))).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: t.saveBarLabel })).toHaveTextContent(t.partRule('explorer.exe'))
   })
 
   it('marks only the default browser rules with the badge, and shows the Edge PDF hint', () => {
@@ -144,7 +176,7 @@ describe('CategoriesPanel', () => {
     const calls = mockFetch({ 'PUT /api/admin/app-rules/6': { success: true } })
     renderPanel()
     await userEvent.selectOptions(screen.getByLabelText(`${t.colCategory}: ${widgets}`), 'Unknown')
-    await userEvent.click(screen.getByRole('button', { name: t.saveRule(widgets) }))
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(last(calls, 'PUT /api/admin/app-rules/6')?.body).toEqual({
       matchType: 'package',
       pattern: widgets,
@@ -311,10 +343,9 @@ describe('SettingsPanel (page Einstellungen)', () => {
       },
       'POST /api/admin/settings': { success: true },
     })
-    const onClose = vi.fn()
     render(
       <NoticeProvider>
-        <SettingsPanel onSaved={onClose} />
+        <SettingsPanel />
       </NoticeProvider>,
     )
     const dialog = await screen.findByRole('region', { name: t.settingsTitle })
@@ -341,7 +372,7 @@ describe('SettingsPanel (page Einstellungen)', () => {
     const language = within(dialog).getByLabelText(t.languagePresetLabel)
     expect(within(language).getAllByRole('option').map((o) => o.textContent)).toEqual(['Deutsch', 'Englisch'])
     await userEvent.selectOptions(language, 'en')
-    await userEvent.click(within(dialog).getByRole('button', { name: /Speichern/ }))
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(last(calls, 'POST /api/admin/settings')?.body).toEqual({
       telegramNotifySignIn: true,
       telegramNotifySignOut: true,
@@ -360,7 +391,7 @@ describe('SettingsPanel (page Einstellungen)', () => {
       alertIntervals: '10,2',
       languagePreset: 'en',
     })
-    expect(onClose).toHaveBeenCalled()
+    expect(await screen.findByText(t.changesSaved(1))).toBeInTheDocument()
   })
 
   it('uses the values of the service for a host that does not send the three values', async () => {
@@ -377,7 +408,10 @@ describe('SettingsPanel (page Einstellungen)', () => {
     expect(await within(dialog).findByLabelText(t.maxDailyRequestsLabel)).toHaveValue(1)
     expect(within(dialog).getByLabelText(t.alertIntervalsLabel)).toHaveValue('15,5,1')
     expect(within(dialog).getByLabelText(t.languagePresetLabel)).toHaveValue('de')
-    await userEvent.click(within(dialog).getByRole('button', { name: /Speichern/ }))
+    // Without a change the page has no save bar.
+    expect(screen.queryByRole('button', { name: t.save })).toBeNull()
+    await userEvent.click(within(dialog).getByLabelText(t.notifyBreak))
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(last(calls, 'POST /api/admin/settings')?.body).toMatchObject({ maxDailyRequests: 1, alertIntervals: '15,5,1', languagePreset: 'de' })
   })
 
@@ -386,20 +420,18 @@ describe('SettingsPanel (page Einstellungen)', () => {
       'GET /api/admin/settings': { telegramConfigured: true, maxDailyRequests: 2, alertIntervals: '', languagePreset: 'en' },
       'POST /api/admin/settings': { success: true },
     })
-    const onClose = vi.fn()
     render(
       <NoticeProvider>
-        <SettingsPanel onSaved={onClose} />
+        <SettingsPanel />
       </NoticeProvider>,
     )
     const dialog = await screen.findByRole('region', { name: t.settingsTitle })
     const maxRequests = await within(dialog).findByLabelText(t.maxDailyRequestsLabel)
     await userEvent.clear(maxRequests)
     if (typed) await userEvent.type(maxRequests, typed)
-    await userEvent.click(within(dialog).getByRole('button', { name: /Speichern/ }))
-    expect(await screen.findByText(t.maxDailyRequestsInvalid)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.maxDailyRequestsInvalid)
     expect(last(calls, 'POST /api/admin/settings')).toBeUndefined()
-    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('shows the error of the host for bad warning intervals', async () => {
@@ -416,7 +448,7 @@ describe('SettingsPanel (page Einstellungen)', () => {
     const alerts = await within(dialog).findByLabelText(t.alertIntervalsLabel)
     await userEvent.clear(alerts)
     await userEvent.type(alerts, 'abc')
-    await userEvent.click(within(dialog).getByRole('button', { name: /Speichern/ }))
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(await screen.findByText(/Die Warnzeiten sind nicht gültig/)).toBeInTheDocument()
   })
 })
