@@ -25,9 +25,9 @@
 
 ## 4. Verification
 
-- [ ] 4.1 On the Mac: `dotnet build -p:EnableWindowsTargeting=true` passes, `dotnet test tests/ParentalControl.Domain.Tests` passes, and `openspec validate --all --strict` passes. CI is green.
-- [ ] 4.2 Run `scripts/vm-test.sh` on a test VM. Expect: `ALL ASSERTIONS PASSED`.
-- [ ] 4.3 On VM 103 (Windows 11, snapshot `w11-base`, VM 102 stopped, `Kid` restricted, `Kid` signed in on the Proxmox console, not RDP):
+- [x] 4.1 On the Mac: `dotnet build -p:EnableWindowsTargeting=true` passes, `dotnet test tests/ParentalControl.Domain.Tests` passes, and `openspec validate --all --strict` passes. CI is green.
+- [x] 4.2 Run `scripts/vm-test.sh` on a test VM. Expect: `ALL ASSERTIONS PASSED`.
+- [x] 4.3 On VM 103 (Windows 11, snapshot `w11-base`, VM 102 stopped, `Kid` restricted, `Kid` signed in on the Proxmox console, not RDP):
   1. Install the build of this branch with `deploy.ps1`. As `Kid`, start `TestGame fullscreen=on sound=off` and bring it to the front.
   2. In the web admin, grant `Kid` 15 Bonus Minutes. Expect: within 5 s an overlay at the top center over the game, for about 10 s, no sound; the game stays the foreground window (`GetForegroundWindow` probe or a key press that the game shows), is not minimized, and no message box shows.
   3. Set the daily limit so that the warnings of 5 and 1 minutes come within some minutes. Expect: each warning as an overlay with a sound; the 1-minute warning stays until the lock or 60 s; then the lock as before (the "limit reached" message box before the lock is expected).
@@ -40,7 +40,9 @@
   10. Bedtime Extension and Breaks Off Today (change `bedtime-extension`, merged before this change). While the session is locked, give "+30 Min." in the block "Heute" of the web admin; unlock. Expect: the message "Heute darfst du länger" as an overlay after the unlock, no message box. With a running Break, post "Pausen heute aus"; unlock. Expect: the breaks-off message as an overlay within about 65 s after the unlock (the hold of `bedtime-extension` sends it in the first tick with an unlocked session, design D10), exactly once, no message box.
   11. Expect in all steps: no closed or ended program of `Kid` (service log).
   Record the run in `docs/test-runs/`.
-- [ ] 4.4 On VM 102 (Windows 10, snapshot `test-base-net10`, VM 103 stopped): repeat steps 2, 3, 5, 6 and 7 of 4.3. Expect the same results. Record the run in `docs/test-runs/`.
+  - Done on 2026-12-08, see `docs/test-runs/2026-12-08-child-overlay-notices-vm103-vm102.md`. Step 7 failed first: the lock of the service disconnects the session, and the grant found no session. Task 2.4 fixed it.
+- [x] 4.4 On VM 102 (Windows 10, snapshot `test-base-net10`, VM 103 stopped): repeat steps 2, 3, 5, 6 and 7 of 4.3. Expect the same results. Record the run in `docs/test-runs/`.
+  - Done on 2026-12-08 with the final code, in the same run record.
 
 ## Workflow follow-up
 
