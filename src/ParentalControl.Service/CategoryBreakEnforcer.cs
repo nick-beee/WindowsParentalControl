@@ -596,7 +596,10 @@ public sealed class CategoryBreakEnforcer
                         "category break end event", _logger);
                     _logger.Information("Category Break {Category} of {Username} ended ({Reason}, suspended a process: {Any})", category,
                         user.Username, reason, end.SuspendedAny);
-                    if (end.SuspendedAny)
+                    // bedtime-extension, design D5: Breaks Off Today turns the rule off. The child then gets the message of
+                    // Breaks Off Today from BreakEnforcer, not the end message of the Category Break.
+                    var breaksOffToday = end.Reason == BreakEndReason.RuleOff && IsBreaksOffToday(user.Id);
+                    if (end.SuspendedAny && !breaksOffToday)
                     {
                         var message = CategoryBreakTexts.End(preset, category);
                         foreach (var sessionId in sessions)
@@ -605,6 +608,17 @@ public sealed class CategoryBreakEnforcer
                     break;
                 }
             }
+        }
+    }
+
+    /// <summary>True if the parent turned the Breaks off for today. A read error gives false, so the end message goes out.</summary>
+    private bool IsBreaksOffToday(int userId)
+    {
+        try { return TodayOverrideRepository.GetBreaksOffDate(userId) == ControlTime.Current.Today; }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Breaks Off Today of user {UserId} could not be read", userId);
+            return false;
         }
     }
 }
