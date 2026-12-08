@@ -60,6 +60,10 @@ public class BreakTelegramTests
         var oneLeft = counting with { ContinuousUseMinutes = 44 };
         Assert.Equal("• Kid: Pause in 1 Minute (44 von 45 Minuten Nutzung)", BreakTelegramTexts.Line(oneLeft, "Kid", Start, zone));
 
+        // even-break-pacing D10: the line counts to the Break Point of the plan.
+        var paced = counting with { BreakPointMinutes = 40 };
+        Assert.Equal("• Kid: Pause in 7 Minuten (33 von 40 Minuten Nutzung)", BreakTelegramTexts.Line(paced, "Kid", Start, zone));
+
         var off = counting with { Rule = BreakRule.Default with { Enabled = false } };
         Assert.Equal("• Kid: Pausen sind aus", BreakTelegramTexts.Line(off, "Kid", Start, zone));
     }

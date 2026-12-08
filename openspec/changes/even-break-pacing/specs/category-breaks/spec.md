@@ -102,7 +102,7 @@ The card "Pausen" of the web admin SHALL show, for each Restricted User, the Cat
 
 #### Scenario: Plan of Games
 - **WHEN** the Games rule of `Kid` is on with 45/10 and the Games Category Limit of today is 100 minutes
-- **THEN** the item of Games has `todayPlan` `{ "blocks": 3, "blockMinutes": 34, "breaks": 2, "playMinutes": 100 }` and the card shows "Heute: 3 × 33–34 Min., 2 Pausen"
+- **THEN** the item of Games has `todayPlan` `{ "blocks": 3, "blockMinutes": 34, "breaks": 2, "playMinutes": 100 }` and `breakPointMinutes`, and the card shows "Heute: 3 × 33–34 Min., 2 Pausen"
 
 ### Requirement: Admin card on the Policy Server
 On the Policy Server the card SHALL show the Category Break Rules without the live state, with an end button for each rule that is on, and with the Break Plan of today from the Category Limits of the policy and the Bonus Minutes that the PC sent for today. If the selected PC does not have the feature `category_breaks`, the card SHALL say so and SHALL NOT let the parent turn a rule on.

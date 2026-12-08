@@ -3,7 +3,7 @@ import { ApiError } from '../api/client'
 import { useApi, useHost } from '../api/context'
 import { BREAK_BREAK_MINUTES, BREAK_USE_MINUTES, type BreakStatus } from '../api/types'
 import { errorMessage, useNotify } from '../components/notices'
-import { clockTime } from '../format'
+import { breakPlanText, clockTime } from '../format'
 import { t } from '../i18n'
 import { CategoryBreaksSection } from './CategoryBreaksSection'
 
@@ -106,10 +106,11 @@ function BreakRow({ item, reload }: RowProps) {
           // The server has no live Continuous Use of the PC.
           <span className="badge badge-approved">{t.breakOnBadge}</span>
         ) : item.enabled ? (
-          <span>{t.breakUse(item.continuousUseMinutes, item.useMinutes)}</span>
+          <span>{t.breakUse(item.continuousUseMinutes, item.breakPointMinutes ?? item.useMinutes)}</span>
         ) : (
           <span className="badge badge-neutral">{t.breakOff}</span>
         )}
+        {item.enabled && breakPlanText(item.todayPlan) !== null && <div className="muted">{breakPlanText(item.todayPlan)}</div>}
       </td>
       <td className="actions-cell">
         <button type="button" className="btn btn-sm btn-primary" aria-label={t.breakSave(user)} disabled={busy} onClick={() => void save()}>

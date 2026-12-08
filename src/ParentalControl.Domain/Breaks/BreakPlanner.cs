@@ -32,11 +32,20 @@ public sealed record BreakResult(BreakState State, IReadOnlyList<BreakAction> Ac
 /// <param name="OtherLockInThisTick">The Allowance Time or the Schedule Window locked a session of the user in this tick.</param>
 /// <param name="MinutesUntilOtherLock">The minutes until the Allowance Time or the Schedule Window ends, or null without a limit.</param>
 /// <param name="ScheduleEndUtc">The end of today's Schedule Window, or null without a schedule.</param>
+/// <param name="MinutesUntilAllowanceEnd">The remaining Allowance Time (with today's Bonus Minutes), or null without a
+/// daily allowance below 1440 minutes: then there is no Break Plan (even-break-pacing, design D2).</param>
+/// <param name="MinutesUntilWindowCap">The minutes until today's Schedule Window end, or null if the window ends at 23:59
+/// or later or there is no schedule (design D3).</param>
+/// <param name="PlanBasis">The basis of the plan: the day, the allowance with its Bonus Minutes and the window end. A new
+/// basis gives a new plan (design D4). Null: the basis never changes.</param>
 public readonly record struct BreakTick(
     bool SessionUnlocked,
     bool OtherLockInThisTick,
     int? MinutesUntilOtherLock,
-    DateTime? ScheduleEndUtc);
+    DateTime? ScheduleEndUtc,
+    int? MinutesUntilAllowanceEnd = null,
+    int? MinutesUntilWindowCap = null,
+    string? PlanBasis = null);
 
 /// <summary>The result of an end of a Break by the parent.</summary>
 public enum ParentEndOutcome
@@ -144,9 +153,18 @@ public static class BreakPlanner
         if (!rule.Enabled || !tick.SessionUnlocked || tick.OtherLockInThisTick || tick.MinutesUntilOtherLock is 0)
             return new BreakResult(settled, list);
 
-        var minutesLeft = rule.UseMinutes - settled.ContinuousUseMinutes;
+        settled = WithBreakPoint(rule, settled, tick);
+        var minutesLeft = settled.PlannedUseMinutes!.Value - settled.ContinuousUseMinutes;
+
+        // The Allowance Time or the Schedule Window ends at the Break Point, before it, or at most 5 minutes after it
+        // (even-break-pacing, design D5): its own warnings and its own lock come instead, and no short block follows.
+        var otherLockFirst = tick.MinutesUntilOtherLock is { } other && other <= Math.Max(0, minutesLeft) + BreakPacing.EndMarginMinutes;
+
         if (minutesLeft <= 0)
         {
+            if (otherLockFirst)
+                return new BreakResult(settled, list);
+
             var end = nowUtc.AddMinutes(rule.BreakMinutes);
             if (tick.ScheduleEndUtc is { } scheduleEnd && scheduleEnd > nowUtc && scheduleEnd < end)
                 end = scheduleEnd;
@@ -156,8 +174,6 @@ public static class BreakPlanner
             return new BreakResult(settled, list);
         }
 
-        // The Allowance Time or the Schedule Window ends at or before the start of the Break: its own warnings come instead.
-        var otherLockFirst = tick.MinutesUntilOtherLock is { } other && other <= minutesLeft;
         if (!otherLockFirst)
         {
             if (minutesLeft <= BreakRule.LastWarningMinutes && !settled.Warned1)
@@ -174,6 +190,29 @@ public static class BreakPlanner
 
         return new BreakResult(settled, list);
     }
+
+    /// <summary>
+    /// The state with the Break Point of the cycle (even-break-pacing, design D4). A stored point with the same basis
+    /// stays. After a warning of the cycle, the stored point stays also with a new basis, so the promise to the child
+    /// holds. Else the point comes from the Break Plan of the remaining time, at least 5 minutes ahead and at most N.
+    /// </summary>
+    public static BreakState WithBreakPoint(BreakRule rule, BreakState state, BreakTick tick)
+    {
+        if (state.PlannedUseMinutes is not null && (state.PlanBasis == tick.PlanBasis || state.Warned5))
+            return state.PlanBasis == tick.PlanBasis ? state : state with { PlanBasis = tick.PlanBasis };
+
+        // A warning from before this change promised N (a state without a stored point).
+        if (state.Warned5)
+            return state with { PlannedUseMinutes = rule.UseMinutes, PlanBasis = tick.PlanBasis };
+
+        var used = state.ContinuousUseMinutes;
+        var pace = BreakPacing.Plan(rule.UseMinutes, rule.BreakMinutes,
+            used + tick.MinutesUntilAllowanceEnd, used + tick.MinutesUntilWindowCap);
+        return state with { PlannedUseMinutes = BreakPacing.BreakPoint(rule.UseMinutes, used, pace), PlanBasis = tick.PlanBasis };
+    }
+
+    /// <summary>The Break Point of the state: the stored one, or N before the first tick of the cycle.</summary>
+    public static int BreakPoint(BreakRule rule, BreakState state) => state.PlannedUseMinutes ?? rule.UseMinutes;
 
     /// <summary>
     /// The parent ends the running Break. With <paramref name="expectedStartUnixSeconds"/> (a Telegram button),
@@ -197,7 +236,8 @@ public static class BreakPlanner
 
     /// <summary>
     /// The parent changes the Break Rule. Off ends a running Break and resets the state. On after off starts at 0.
-    /// A new N gives Continuous Use = min(value, N − 5) and resets the warnings. A new M does not move a running Break.
+    /// A new N gives Continuous Use = min(value, N − 5), resets the warnings and the plan. A new M does not move a running
+    /// Break; it resets the plan if no warning of the cycle went out.
     /// </summary>
     public static BreakResult ChangeRule(BreakRule oldRule, BreakRule newRule, BreakState state, DateTime nowUtc)
     {
@@ -217,12 +257,17 @@ public static class BreakPlanner
         if (newRule.UseMinutes != oldRule.UseMinutes)
         {
             var cap = Math.Max(0, newRule.UseMinutes - BreakRule.FirstWarningMinutes);
-            settled = settled with
+            settled = settled.ClearPlan() with
             {
                 ContinuousUseMinutes = Math.Min(settled.ContinuousUseMinutes, cap),
                 Warned5 = false,
                 Warned1 = false,
             };
+        }
+        else if (newRule.BreakMinutes != oldRule.BreakMinutes && !settled.Warned5)
+        {
+            // even-break-pacing, design D4: M changes the plan under a Schedule Window cap; a promised Break stays.
+            settled = settled.ClearPlan();
         }
 
         return new BreakResult(settled, list);

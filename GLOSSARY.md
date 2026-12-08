@@ -97,7 +97,13 @@ A new data folder `C:\ProgramData\ParentalControl-<32 random hex digits>` that t
 The state of the service while no data folder works. The service does not stop: it applies the Enforced Workstation Lock to each active session of a user who is not an administrator, and it tries the data folder step again every minute. It never closes or kills a program.
 
 ## Break Rule
-The rule of one Restricted User for the whole session: on or off, N minutes of use (10 to 240) and M minutes of break (5 to 120). A Restricted User without a stored rule has the default rule: on, 45 minutes of use, 10 minutes of break. An Administrator or an unrestricted user has no Break.
+The rule of one Restricted User for the whole session: on or off, N minutes of use (10 to 240) and M minutes of break (5 to 120). N is the longest block of use: with a daily allowance, the Break Plan makes the blocks shorter and of the same length. A Restricted User without a stored rule has the default rule: on, 45 minutes of use, 10 minutes of break. An Administrator or an unrestricted user has no Break.
+
+## Break Plan
+The division of the remaining time of a day into the smallest number k of blocks of at most N minutes, all of the same length (at most 1 minute of difference), with a Break between two blocks (change `even-break-pacing`). For the session, the time is the remaining Allowance Time with today's Bonus Minutes; if the blocks and the Breaks do not fit before the Schedule Window end, the window caps it. For a Category Break Rule, the time is the remaining Category Limit. Without a daily allowance below 1440 minutes (or without a Category Limit), there is no plan and the blocks are N minutes. The last block ends with the day, so no Break comes after it.
+
+## Break Point
+The Continuous Use (or the Category Play Time) at which the next Break of the current cycle starts: the block length of the Break Plan, or N without a plan. The service stores it for the cycle and computes it again only when the allowance, the Bonus Minutes, the Schedule Window end, the day or the rule changes. It never moves a Break for which a warning went out, and a new Break Point is at least 5 minutes ahead.
 
 ## Continuous Use
 The whole minutes of use of a Restricted User since the last Rest or Break. The service counts the same unlocked session minutes that it adds to the Allowance Time. It never uses data from the Session Agent for this count.

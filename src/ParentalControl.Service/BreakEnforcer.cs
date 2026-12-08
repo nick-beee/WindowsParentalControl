@@ -62,7 +62,11 @@ public sealed class BreakEnforcer
         {
             var (result, rule) = Apply(user.Id, (r, state, now) => (new BreakResult(state, Array.Empty<BreakAction>()), r));
             var s = result.State;
-            list.Add(new BreakStatus(user.Id, user.Username, rule, s.ContinuousUseMinutes, s.BreakStartedUtc, s.BreakEndsUtc));
+            BreakPace? plan = null;
+            try { plan = TodayPlan(user.Id, rule, ControlTime.Current); }
+            catch (Exception ex) { _logger.Warning(ex, "Break Plan of {Username} for the web admin failed", user.Username); }
+            list.Add(new BreakStatus(user.Id, user.Username, rule, s.ContinuousUseMinutes, s.BreakStartedUtc, s.BreakEndsUtc,
+                s.PlannedUseMinutes, plan));
         }
         return list;
     }
@@ -183,7 +187,8 @@ public sealed class BreakEnforcer
         var rule = BreakRepository.GetRule(userId);
         var state = ReadState(userId);
         if (!rule.Enabled || state.IsBreakRunning(DateTime.UtcNow)) return null;
-        return Math.Max(0, rule.UseMinutes - state.ContinuousUseMinutes);
+        // even-break-pacing, design D7: the Break Point of the plan, not N.
+        return Math.Max(0, BreakPlanner.BreakPoint(rule, state) - state.ContinuousUseMinutes);
     }
 
     // --- Tick (called by UsageMonitorWorker) ---
@@ -216,12 +221,15 @@ public sealed class BreakEnforcer
             .Where(s => s.UserSid == user.Sid && !s.IsLocked)
             .Select(s => s.SessionId)
             .ToList();
-        var (minutesUntilOtherLock, scheduleEndUtc) = OtherLockTimes(user.Id, clock);
+        var inputs = PlanInputs(user.Id, clock);
         var tick = new BreakTick(
             SessionUnlocked: unlockedSessions.Count > 0,
             OtherLockInThisTick: false,
-            MinutesUntilOtherLock: minutesUntilOtherLock,
-            ScheduleEndUtc: scheduleEndUtc);
+            MinutesUntilOtherLock: inputs.MinutesUntilOtherLock,
+            ScheduleEndUtc: inputs.ScheduleEndUtc,
+            MinutesUntilAllowanceEnd: inputs.MinutesUntilAllowanceEnd,
+            MinutesUntilWindowCap: inputs.MinutesUntilWindowCap,
+            PlanBasis: inputs.PlanBasis);
 
         var result = Apply(user.Id, (rule, state, now) => BreakPlanner.Tick(rule, state, now, tick));
         Run(user, result);
@@ -257,20 +265,59 @@ public sealed class BreakEnforcer
     /// </summary>
     internal static (int? MinutesUntilOtherLock, DateTime? ScheduleEndUtc) OtherLockTimes(int userId, Domain.Time.ControlClock clock)
     {
+        var inputs = PlanInputs(userId, clock);
+        return (inputs.MinutesUntilOtherLock, inputs.ScheduleEndUtc);
+    }
+
+    /// <summary>The inputs of a break tick from the limit of today (even-break-pacing, design D2, D3, D4).</summary>
+    /// <param name="MinutesUntilAllowanceEnd">The remaining Allowance Time with today's Bonus Minutes; null without a daily
+    /// allowance below 1440 minutes.</param>
+    /// <param name="MinutesUntilWindowCap">The minutes to the Schedule Window end; null without a schedule or for an end at
+    /// 23:59 or later.</param>
+    /// <param name="PlanBasis">The day, the allowance with its Bonus Minutes and the window end.</param>
+    internal readonly record struct TickInputs(
+        int? MinutesUntilOtherLock,
+        DateTime? ScheduleEndUtc,
+        int? MinutesUntilAllowanceEnd,
+        int? MinutesUntilWindowCap,
+        string PlanBasis);
+
+    internal static TickInputs PlanInputs(int userId, Domain.Time.ControlClock clock)
+    {
         var moment = clock.Read();
         var today = moment.Today;
+        var day = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var limit = ScheduleRepository.GetEffectiveLimit(userId, moment.DayOfWeek, today);
-        if (limit is null) return (null, null);
+        if (limit is null) return new TickInputs(null, null, null, null, $"{day}|-|-");
 
         var usage = UsageRepository.GetUsage(userId, today);
+        var bonus = usage?.BonusMinutes ?? 0;
         var used = UsageLedger.Shared.AllowanceUsed(userId, today);
-        var remainingDaily = Math.Max(0, limit.DailyMinutes + (usage?.BonusMinutes ?? 0) - used);
+        var remainingDaily = Math.Max(0, limit.DailyMinutes + bonus - used);
+        var allowanceCap = BreakPacing.AllowanceCap(limit.DailyMinutes, bonus);
+        int? allowanceLeft = allowanceCap is null ? null : remainingDaily;
+        var windowCaps = limit.ScheduleEnd < BreakPacing.NoWindowCapEnd;
+        var basis = string.Join('|', day,
+            allowanceCap?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-",
+            windowCaps ? limit.ScheduleEnd.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) : "-");
 
         var now = moment.TimeOfDay;
-        if (now >= limit.ScheduleEnd) return (0, null);
+        if (now >= limit.ScheduleEnd) return new TickInputs(0, null, allowanceLeft, windowCaps ? 0 : null, basis);
         var remainingSchedule = (int)(limit.ScheduleEnd.ToTimeSpan() - now.ToTimeSpan()).TotalMinutes;
         var scheduleEndUtc = clock.ToUtc(today, limit.ScheduleEnd);
-        return (Math.Min(remainingDaily, remainingSchedule), scheduleEndUtc);
+        return new TickInputs(Math.Min(remainingDaily, remainingSchedule), scheduleEndUtc, allowanceLeft,
+            windowCaps ? remainingSchedule : null, basis);
+    }
+
+    /// <summary>The Break Plan of the whole day of the user for the web admin (design D8), or null.</summary>
+    internal static BreakPace? TodayPlan(int userId, BreakRule rule, Domain.Time.ControlClock clock)
+    {
+        var moment = clock.Read();
+        var limit = ScheduleRepository.GetEffectiveLimit(userId, moment.DayOfWeek, moment.Today);
+        if (limit is null) return null;
+        var bonus = UsageRepository.GetUsage(userId, moment.Today)?.BonusMinutes ?? 0;
+        return BreakPacing.DayPlan(rule.Enabled, rule.UseMinutes, rule.BreakMinutes, limit.DailyMinutes, bonus,
+            limit.ScheduleStart, limit.ScheduleEnd);
     }
 
     private void SendWarning(User user, IReadOnlyList<int> sessions, int minutesLeft)

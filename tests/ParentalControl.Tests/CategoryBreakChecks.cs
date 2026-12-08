@@ -50,6 +50,8 @@ internal static class CategoryBreakChecks
                 cmd.CommandText = """
                     DROP TABLE category_break_rules;
                     DROP TABLE category_break_state;
+                    ALTER TABLE break_state DROP COLUMN planned_use_minutes;
+                    ALTER TABLE break_state DROP COLUMN plan_basis;
                     INSERT INTO suspended_processes (pid, start_time_utc, session_id, user_id, category, exe_path, suspended_at, reason)
                         VALUES (4242, '2026-12-01T09:00:00.0000000Z', 1, 1, 'Games', 'C:\Games\game.exe', '2026-12-01T09:01:00Z', 'limit');
                     """;
@@ -84,6 +86,26 @@ internal static class CategoryBreakChecks
 
             DatabaseManager.Initialize();
             Debug.Assert(CategoryBreakRepository.GetState(uid, AppCategory.Games) == state, "4.1: a second start should keep the state");
+
+            // even-break-pacing 2.1: the Break Point and its basis round-trip; a row without them reads as null.
+            var planned = state with { PlannedPlayMinutes = 34, PlanBasis = "2026-12-08|100" };
+            CategoryBreakRepository.SaveState(uid, AppCategory.Games, planned);
+            Debug.Assert(CategoryBreakRepository.GetState(uid, AppCategory.Games) == planned, "even-break-pacing 2.1: a category plan should round-trip");
+            using (var c = new SqliteConnection($"Data Source={Path.Combine(oldDir, "data.db")};Pooling=False"))
+            {
+                c.Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "INSERT INTO break_state (user_id, continuous_use_minutes, warned_5, warned_1) VALUES ($u, 30, 1, 0);";
+                cmd.Parameters.AddWithValue("$u", uid);
+                cmd.ExecuteNonQuery();
+            }
+            SqliteConnection.ClearAllPools();
+            var oldRow = BreakRepository.GetState(uid);
+            Debug.Assert(oldRow.ContinuousUseMinutes == 30 && oldRow.Warned5 && oldRow.PlannedUseMinutes is null && oldRow.PlanBasis is null,
+                "even-break-pacing 2.1: an old break_state row should read without a plan");
+            var sessionPlan = oldRow with { PlannedUseMinutes = 40, PlanBasis = "2026-12-08|120|20:00" };
+            BreakRepository.SaveState(uid, sessionPlan);
+            Debug.Assert(BreakRepository.GetState(uid) == sessionPlan, "even-break-pacing 2.1: a session plan should round-trip");
         }
         finally
         {

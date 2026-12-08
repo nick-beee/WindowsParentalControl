@@ -10,6 +10,10 @@ namespace ParentalControl.Domain.Breaks;
 /// <param name="SuspendedAny">The running Category Break suspended at least one process (the end message goes out only then).</param>
 /// <param name="Warned5">The 5-minute warning of this cycle went out.</param>
 /// <param name="Warned1">The 1-minute warning of this cycle went out.</param>
+/// <param name="PlannedPlayMinutes">The Break Point of this cycle (even-break-pacing, design D7), or null until the next
+/// tick computes it.</param>
+/// <param name="PlanBasis">The basis of <paramref name="PlannedPlayMinutes"/>: the day and the Category Limit with its
+/// Bonus Minutes. A new basis gives a new plan.</param>
 public sealed record CategoryBreakState(
     int PlayMinutes,
     DateTime? LastPlayUtc,
@@ -17,7 +21,9 @@ public sealed record CategoryBreakState(
     DateTime? BreakEndsUtc,
     bool SuspendedAny,
     bool Warned5,
-    bool Warned1)
+    bool Warned1,
+    int? PlannedPlayMinutes = null,
+    string? PlanBasis = null)
 {
     public static CategoryBreakState Empty { get; } = new(0, null, null, null, false, false, false);
 
@@ -27,7 +33,7 @@ public sealed record CategoryBreakState(
     /// <summary>True if a Category Break is stored and its end time is after <paramref name="nowUtc"/>.</summary>
     public bool IsBreakRunning(DateTime nowUtc) => BreakEndsUtc is { } end && nowUtc < end;
 
-    /// <summary>The state after a Category Rest or a Category Break: no play, no break, no warning. The time of the last play stays.</summary>
+    /// <summary>The state after a Category Rest or a Category Break: no play, no break, no warning, no plan. The time of the last play stays.</summary>
     public CategoryBreakState ResetCycle() => this with
     {
         PlayMinutes = 0,
@@ -36,5 +42,10 @@ public sealed record CategoryBreakState(
         SuspendedAny = false,
         Warned5 = false,
         Warned1 = false,
+        PlannedPlayMinutes = null,
+        PlanBasis = null,
     };
+
+    /// <summary>The state without the plan of the cycle: the next tick computes it again.</summary>
+    public CategoryBreakState ClearPlan() => this with { PlannedPlayMinutes = null, PlanBasis = null };
 }

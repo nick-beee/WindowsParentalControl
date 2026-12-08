@@ -521,6 +521,11 @@ public static class DatabaseManager
             ("pending_telegram_queue", "alert_id", "ALTER TABLE pending_telegram_queue ADD COLUMN alert_id TEXT NULL;"),
             ("grace_requests", "server_sent_at_utc", "ALTER TABLE grace_requests ADD COLUMN server_sent_at_utc TEXT NULL;"),
             ("server_link", "server_features", "ALTER TABLE server_link ADD COLUMN server_features TEXT NULL;"),
+            // even-break-pacing (design D4): the Break Point of the cycle and its basis. Null: plan at the next tick.
+            ("break_state", "planned_use_minutes", "ALTER TABLE break_state ADD COLUMN planned_use_minutes INTEGER NULL;"),
+            ("break_state", "plan_basis", "ALTER TABLE break_state ADD COLUMN plan_basis TEXT NULL;"),
+            ("category_break_state", "planned_play_minutes", "ALTER TABLE category_break_state ADD COLUMN planned_play_minutes INTEGER NULL;"),
+            ("category_break_state", "plan_basis", "ALTER TABLE category_break_state ADD COLUMN plan_basis TEXT NULL;"),
         })
         {
             using var checkCol = connection.CreateCommand();

@@ -1847,6 +1847,8 @@ public sealed class WebServerHost : BackgroundService
             breakEndsAt = s.BreakEndsUtc is { } end && end > nowUtc
                 ? DateTime.SpecifyKind(end, DateTimeKind.Utc).ToString("O", System.Globalization.CultureInfo.InvariantCulture)
                 : null,
+            breakPointMinutes = s.Rule is { Enabled: true } r ? s.BreakPointMinutes ?? r.UseMinutes : (int?)null,
+            todayPlan = PlanItem(s.TodayPlan),
         };
     }
 
@@ -1862,6 +1864,17 @@ public sealed class WebServerHost : BackgroundService
         breakEndsAt = s.BreakEndsUtc is { } end && end > nowUtc
             ? DateTime.SpecifyKind(end, DateTimeKind.Utc).ToString("O", System.Globalization.CultureInfo.InvariantCulture)
             : null,
+        breakPointMinutes = s.Rule.Enabled ? s.BreakPoint : (int?)null,
+        todayPlan = PlanItem(s.TodayPlan),
+    };
+
+    /// <summary>The field <c>todayPlan</c> of the break routes (even-break-pacing, design D8): null without a plan.</summary>
+    internal static object? PlanItem(BreakPace? pace) => pace is null ? null : new
+    {
+        blocks = pace.Blocks,
+        blockMinutes = pace.BlockMinutes,
+        breaks = pace.Breaks,
+        playMinutes = pace.PlayMinutes,
     };
 
     /// <summary>Reads a required whole number. Returns false if the field is missing, not a number or not whole.</summary>

@@ -200,6 +200,17 @@ export type SettingsSave = Omit<Settings, 'telegramConfigured' | 'probeWouldLock
 export const BREAK_USE_MINUTES = { min: 10, max: 240 } as const
 export const BREAK_BREAK_MINUTES = { min: 5, max: 120 } as const
 
+/**
+ * The Break Plan of today (even-break-pacing, design D8): `blocks` blocks for `playMinutes` minutes with `breaks` Breaks.
+ * The first blocks have `blockMinutes` minutes; the others are at most 1 minute shorter.
+ */
+export interface BreakPlan {
+  blocks: number
+  blockMinutes: number
+  breaks: number
+  playMinutes: number
+}
+
 /** One item of GET /api/admin/breaks: the Break Rule and the Break state of one Restricted User. */
 export interface BreakStatus {
   userId: number
@@ -212,6 +223,10 @@ export interface BreakStatus {
   continuousUseMinutes: number
   /** The end of the running Break as an ISO 8601 time in UTC, or null if no Break runs. */
   breakEndsAt: string | null
+  /** The Continuous Use at which the next Break starts (the Break Point); null or missing: N. */
+  breakPointMinutes?: number | null
+  /** The Break Plan of today, or null without a daily allowance below 1440 minutes. Missing on an older host. */
+  todayPlan?: BreakPlan | null
 }
 
 /**
@@ -253,6 +268,10 @@ export interface CategoryBreakItem {
   playMinutes: number
   /** The end of the running Category Break as an ISO 8601 time in UTC, or null. */
   breakEndsAt: string | null
+  /** The Category Play Time at which the next Category Break starts (the Break Point); null or missing: N. */
+  breakPointMinutes?: number | null
+  /** The Break Plan of today of a category with a Category Limit, or null. Missing on an older host. */
+  todayPlan?: BreakPlan | null
 }
 
 /** One user of `GET /api/admin/category-breaks`. `deviceSupported` is false on the server for a PC without the feature. */

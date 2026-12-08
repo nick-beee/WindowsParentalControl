@@ -655,7 +655,7 @@
           "useMinutes": 45,
           "breakMinutes": 10,
           "continuousUseMinutes": 0,
-          "breakEndsAt": "2026-12-01T10:00:00Z"
+          "breakEndsAt": "2026-12-01T10:00:00Z", "breakPointMinutes": 40, "todayPlan": { "blocks": 3, "blockMinutes": 40, "breaks": 2, "playMinutes": 120 }
         }
       ]
     },
@@ -676,7 +676,7 @@
         "useMinutes": 50,
         "breakMinutes": 12,
         "continuousUseMinutes": 0,
-        "breakEndsAt": "2026-12-01T10:00:00Z"
+        "breakEndsAt": "2026-12-01T10:00:00Z", "breakPointMinutes": 40, "todayPlan": { "blocks": 3, "blockMinutes": 40, "breaks": 2, "playMinutes": 120 }
       },
       "capture": {
         "breakUse": "useMinutes",
@@ -745,7 +745,7 @@
               "useMinutes": 45,
               "breakMinutes": 10,
               "playMinutes": 0,
-              "breakEndsAt": "2026-12-01T10:00:00Z"
+              "breakEndsAt": "2026-12-01T10:00:00Z", "breakPointMinutes": 40, "todayPlan": { "blocks": 3, "blockMinutes": 40, "breaks": 2, "playMinutes": 120 }
             }
           ]
         }
@@ -767,7 +767,7 @@
         "useMinutes": 50,
         "breakMinutes": 12,
         "playMinutes": 0,
-        "breakEndsAt": "2026-12-01T10:00:00Z"
+        "breakEndsAt": "2026-12-01T10:00:00Z", "breakPointMinutes": 40, "todayPlan": { "blocks": 3, "blockMinutes": 40, "breaks": 2, "playMinutes": 120 }
       },
       "capture": {
         "cbUse": "useMinutes",
