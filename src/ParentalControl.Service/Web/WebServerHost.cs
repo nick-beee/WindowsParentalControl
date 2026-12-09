@@ -1049,7 +1049,8 @@ public sealed class WebServerHost : BackgroundService
             if (action == "approve")
             {
                 var endBefore = TodayNotices.EndToday(req.UserId);
-                GraceRequestRepository.Resolve(requestId, "APPROVED");
+                if (!GraceRequestRepository.TryResolvePending(requestId, "APPROVED"))
+                    return Results.Conflict(new { error = "already_resolved" });
                 movedEnd = TodayCommands.GrantToday(req.UserId, req.Date, minutes);
                 var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
                 if (user != null)
@@ -1065,7 +1066,8 @@ public sealed class WebServerHost : BackgroundService
             }
             else
             {
-                GraceRequestRepository.Resolve(requestId, "DECLINED");
+                if (!GraceRequestRepository.TryResolvePending(requestId, "DECLINED"))
+                    return Results.Conflict(new { error = "already_resolved" });
                 var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
                 if (user != null)
                 {

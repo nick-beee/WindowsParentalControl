@@ -97,11 +97,29 @@ public static class TodayCommands
     /// </summary>
     public static TimeOnly? GrantToday(int userId, DateOnly date, int minutes)
     {
+        // The bonus is always added. A request can already be APPROVED when this runs, so an error of the end move must
+        // not cancel the bonus; the parent can still move the end with "Schlafenszeit".
         TimeOnly? fit = null;
-        if (minutes > 0 && date == ControlTime.Current.Today && !ServerMode.IsServerModeNow())
-            fit = FitEnd(userId, date, minutes);
+        try
+        {
+            if (minutes > 0 && date == ControlTime.Current.Today && !ServerMode.IsServerModeNow())
+                fit = FitEnd(userId, date, minutes);
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Error(ex, "Grant of {Minutes} min for user {UserId}: the Fitting End failed; only the bonus is added", minutes, userId);
+        }
         UsageRepository.AddBonusMinutes(userId, date, minutes);
-        return fit is { } end && ExtendTo(userId, end) ? end : null;
+        if (fit is not { } end) return null;
+        try
+        {
+            return ExtendTo(userId, end) ? end : null;
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Error(ex, "Grant of {Minutes} min for user {UserId}: today's end did not move to {End}", minutes, userId, end);
+            return null;
+        }
     }
 
     private static TodayRefusal MoveEnd(int userId, DateOnly today, DayOfWeek day, TimeOnly newEnd)
