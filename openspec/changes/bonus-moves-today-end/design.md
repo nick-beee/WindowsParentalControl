@@ -73,7 +73,7 @@ A Grace Request stays open for up to 7 days, so cards from before the update can
 
 ### D7. The Admin app is in scope
 
-The task lists the Parent Menu, the web admin of both hosts and the PC bot. The Admin app (WPF) also has bonus buttons (+15, +30, +60) for today. The rule "each grant of today" covers it, and the change is one call of `TodayCommands.GrantToday` in `UserDetailViewModel.GrantBonus`. The Admin app runs in another process, so the service shows the message of the later end at its next tick (D5). Its texts stay English.
+The task lists the Parent Menu, the web admin of both hosts and the PC bot. The Admin app (WPF) also has bonus buttons (+15, +30, +60) for today. The rule "each grant of today" covers it, and the change is one call of `TodayCommands.GrantToday` in `UserDetailViewModel.GrantBonus`. The Admin app runs in another process, so the service shows the message of the later end at its next tick (D5). Its texts stay English. In Server Mode the schedule belongs to the Policy Server, so the bonus buttons of the Admin app then only add the local bonus, as before (found in the apply: the PC must not write a local exception in Server Mode).
 
 ### D8. No change of the Server Mode protocol
 

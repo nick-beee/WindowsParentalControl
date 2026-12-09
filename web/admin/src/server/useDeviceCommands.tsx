@@ -58,8 +58,9 @@ export function useDeviceCommands(deviceId: string, client: Api, onChanged: () =
       if (!window.confirm(t.confirmGrant(minutes, user.username))) return
       void (async () => {
         try {
-          await client.grantMinutes(user.userId, minutes)
-          notify.ok(t.grantSaved(minutes, user.username))
+          const result = await client.grantMinutes(user.userId, minutes)
+          // bonus-moves-today-end, design D6: the grant can move today's end in the same revision.
+          notify.ok(t.grantSaved(minutes, user.username) + (result.todayEnd ? ' ' + t.todayMoved(user.username, result.todayEnd) : ''))
         } catch (e) {
           notify.error(errorMessage(e))
         }

@@ -305,10 +305,14 @@ public static class AdminPolicyApi
             if (UserOf(db, deviceId, userId) is not { } user)
                 return PolicyChange.Refuse(Error(StatusCodes.Status404NotFound, ServerTexts.UserNotFound));
             var date = ZoneOf(device).Today(now);
-            var grantId = ServerCommandCheck.NewCommandId();
-            PolicyRepository.InsertGrant(db, grantId, deviceId, user.Id, date, minutes, now);
-            AuditLog.Write(db, now, Actor(ctx), "grant", deviceId, $"user {user.Id} +{minutes} min for {PolicyRepository.Date(date)} ({grantId})");
-            return PolicyChange.ForDevice(deviceId, Results.Ok(new { success = true, grantId, date = PolicyRepository.Date(date) }));
+            // bonus-moves-today-end, design D1, D6: the grant moves today's end in the same revision when its time does not
+            // fit; the answer names the moved end.
+            var (grantId, movedEnd) = ServerToday.Grant(db, device, user, date, minutes, now);
+            AuditLog.Write(db, now, Actor(ctx), "grant", deviceId, $"user {user.Id} +{minutes} min for {PolicyRepository.Date(date)} ({grantId})"
+                + (movedEnd is { } end ? $", end {TodayEnd.Text(end)}" : ""));
+            return PolicyChange.ForDevice(deviceId, movedEnd is { } moved
+                ? Results.Ok(new { success = true, grantId, date = PolicyRepository.Date(date), todayEnd = TodayEnd.Text(moved) })
+                : Results.Ok(new { success = true, grantId, date = PolicyRepository.Date(date) }));
         });
     }
 

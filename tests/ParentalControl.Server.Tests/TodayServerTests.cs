@@ -239,25 +239,30 @@ public class TodayServerTests
         return card;
     }
 
+    // ── bonus-moves-today-end: each approval moves today's end when its time does not fit ──
+
     [Fact]
-    public async Task A_card_near_the_end_has_the_extra_choice_and_the_line()
+    public async Task A_card_near_the_end_shows_the_end_on_each_button_that_moves_it()
     {
         var (server, admin, pc) = await StartAsync(bot: true, at: Evening);
         await using var _ = server;
         using var __ = admin;
         using var ___ = pc;
-        // 30 minutes left and 30 more: 19:30 + 60 minutes = 20:30, after the end 20:00.
+        // 30 minutes left at 19:30: +30 needs 20:30, +15 needs 20:15; the end is 20:00.
         SetUp(server, pc, 30);
 
         var card = await CardAsync(server, pc, TelegramSide.Extension(1, 30));
 
-        Assert.Equal(["⏰ +30 Min. und bis 20:30 Uhr", "✅ +30 Min. erlauben", "✅ +15 Min. erlauben", "❌ Ablehnen"], card.Buttons.Select(b => b.Label));
+        Assert.Equal(["✅ +30 Min. (bis 20:30)", "✅ +15 Min. (bis 20:15)", "❌ Ablehnen"], card.Buttons.Select(b => b.Label));
+        // Each button is its own row.
+        Assert.Equal(3, card.Body["reply_markup"]!["inline_keyboard"]!.AsArray().Count);
         Assert.All(card.Buttons, b => Assert.Matches("^t:[0-9]+:[a-z0-9]+$", b.Data));
-        Assert.Contains("⏰ Heute ist um 20:00 Uhr Schluss. Damit die Zeit reicht, braucht es bis 20:30 Uhr.", card.Text);
+        Assert.DoesNotContain(card.Buttons, b => b.Label.Contains("und bis", StringComparison.Ordinal));
+        Assert.Contains("⏰ Heute ist um 20:00 Uhr Schluss. Eine Zustimmung verschiebt das Ende, damit die Zeit reicht.", card.Text);
     }
 
     [Fact]
-    public async Task A_card_with_time_that_fits_has_no_extra_choice()
+    public async Task A_card_with_time_that_fits_has_no_end_on_the_buttons()
     {
         var (server, admin, pc) = await StartAsync(bot: true, at: Evening);
         await using var _ = server;
@@ -272,23 +277,22 @@ public class TodayServerTests
     }
 
     [Fact]
-    public async Task A_tap_on_the_extra_choice_gives_the_bonus_and_the_end_in_one_revision()
+    public async Task A_plain_approval_that_does_not_fit_moves_the_end_in_one_revision()
     {
         var (server, admin, pc) = await StartAsync(bot: true, at: Evening);
         await using var _ = server;
         using var __ = admin;
         using var ___ = pc;
-        var user = SetUp(server, pc, 30);
+        SetUp(server, pc, 30);
         var card = await CardAsync(server, pc, TelegramSide.Extension(1, 30));
         var revision = AdminSide.NewestRevision(server, pc);
 
-        // A late tap applies the end of the label.
-        server.Time.Advance(TimeSpan.FromMinutes(20));
-        await TelegramSide.TapAsync(server, card, "und bis 20:30");
+        await TelegramSide.TapAsync(server, card, "+30 Min.");
 
         Assert.Equal(revision + 1, AdminSide.NewestRevision(server, pc));
         var document = AdminSide.NewestDocument(server, pc);
         Assert.Equal(30, Assert.Single(document.Policy.BonusGrants).Minutes);
+        // The grant counts once: 19:30 + 30 left + 30 = 20:30, not 21:00.
         Assert.Equal(new PolicyScheduleException(Today(server), 30, "08:00", "20:30"), ExceptionOfToday(server, pc));
         Assert.Equal("approved", (string)server.Database.Read(db => db.Scalar("SELECT state FROM grace_requests"))!);
         Assert.Equal(1L, server.Database.Read(db => db.ScalarLong("SELECT COUNT(*) FROM request_decisions")));
@@ -297,7 +301,40 @@ public class TodayServerTests
         Assert.Contains("⏰ Heute ist um 20:00 Uhr Schluss.", edit);
         Assert.Contains("✅ Erlaubt: +30 Min. und heute bis 20:30 Uhr", edit);
         Assert.Equal(1, AdminSide.AuditCount(server, "telegram." + RequestDecisionKinds.ApprovedMinutes));
-        Assert.NotNull(user);
+    }
+
+    [Fact]
+    public async Task A_smaller_option_moves_the_end_to_its_own_fitting_end()
+    {
+        var (server, admin, pc) = await StartAsync(bot: true, at: Evening);
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        SetUp(server, pc, 30);
+        var card = await CardAsync(server, pc, TelegramSide.Extension(1, 30));
+
+        await TelegramSide.TapAsync(server, card, "+15 Min.");
+
+        Assert.Equal(15, Assert.Single(AdminSide.NewestDocument(server, pc).Policy.BonusGrants).Minutes);
+        Assert.Equal(new PolicyScheduleException(Today(server), 30, "08:00", "20:15"), ExceptionOfToday(server, pc));
+    }
+
+    [Fact]
+    public async Task A_late_tap_uses_the_time_of_the_tap()
+    {
+        var (server, admin, pc) = await StartAsync(bot: true, at: Evening);
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        SetUp(server, pc, 30);
+        var card = await CardAsync(server, pc, TelegramSide.Extension(1, 30));
+
+        // The child did not use the PC in the 20 minutes (no new usage): 19:50 + 60 = 20:50, not the 20:30 of the label.
+        server.Time.Advance(TimeSpan.FromMinutes(20));
+        await TelegramSide.TapAsync(server, card, "+30 Min.");
+
+        Assert.Equal(new PolicyScheduleException(Today(server), 30, "08:00", "20:50"), ExceptionOfToday(server, pc));
+        Assert.Contains("+30 Min. und bis 20:50 Uhr erlaubt!", TelegramSide.Answers(server));
     }
 
     [Fact]
@@ -313,15 +350,51 @@ public class TodayServerTests
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("21:00", body.GetProperty("scheduleEnd").GetString());
 
-        await TelegramSide.TapAsync(server, card, "und bis 20:30");
+        await TelegramSide.TapAsync(server, card, "+30 Min.");
 
         Assert.Equal(new PolicyScheduleException(Today(server), 30, "08:00", "21:00"), ExceptionOfToday(server, pc));
         Assert.Single(AdminSide.NewestDocument(server, pc).Policy.BonusGrants);
-        Assert.Contains("heute bis 21:00 Uhr", Assert.Single(TelegramSide.Edits(server)));
+        Assert.Contains("✅ Erlaubt: +30 Min. (beantwortet", Assert.Single(TelegramSide.Edits(server)));
     }
 
     [Fact]
-    public async Task The_plain_approval_keeps_the_end()
+    public async Task The_approval_that_fits_keeps_the_end()
+    {
+        var (server, admin, pc) = await StartAsync(bot: true, at: Evening);
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        SetUp(server, pc, 30, end: "22:00");
+        var card = await CardAsync(server, pc, TelegramSide.Extension(1, 30));
+        var revision = AdminSide.NewestRevision(server, pc);
+
+        await TelegramSide.TapAsync(server, card, "+30 Min. erlauben");
+
+        Assert.Equal(revision + 1, AdminSide.NewestRevision(server, pc));
+        Assert.Null(ExceptionOfToday(server, pc));
+        Assert.Single(AdminSide.NewestDocument(server, pc).Policy.BonusGrants);
+        Assert.Contains("+30 Min. erlaubt!", TelegramSide.Answers(server));
+    }
+
+    [Fact]
+    public async Task No_end_today_changes_nothing()
+    {
+        var (server, admin, pc) = await StartAsync(bot: true, at: Evening);
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        SetUp(server, pc, 30, end: "23:59");
+        var card = await CardAsync(server, pc, TelegramSide.Extension(1, 60));
+        Assert.DoesNotContain(card.Buttons, b => b.Label.Contains("(bis", StringComparison.Ordinal));
+
+        await TelegramSide.TapAsync(server, card, "+60 Min.");
+
+        Assert.Null(ExceptionOfToday(server, pc));
+        Assert.Equal(60, Assert.Single(AdminSide.NewestDocument(server, pc).Policy.BonusGrants).Minutes);
+    }
+
+    [Fact]
+    public async Task The_extra_row_of_an_old_card_is_a_plain_approval()
     {
         var (server, admin, pc) = await StartAsync(bot: true, at: Evening);
         await using var _ = server;
@@ -329,13 +402,75 @@ public class TodayServerTests
         using var ___ = pc;
         SetUp(server, pc, 30);
         var card = await CardAsync(server, pc, TelegramSide.Extension(1, 30));
+        // A card of change bedtime-extension: its ticket has the option x<HHmm> of the extra row and the marker e<HHmm>.
+        var ticketId = long.Parse(card.Buttons[0].Data.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
+        server.Database.Write(db => db.Execute("UPDATE telegram_tickets SET options = $o WHERE ticket_id = $id",
+            ("$o", JsonSerializer.Serialize(new[] { "m30", "m15", "x2030", "e2000", "dm" })), ("$id", ticketId)));
 
-        await TelegramSide.TapAsync(server, card, "+30 Min. erlauben");
+        server.BotApi.QueueCallback(TelegramSide.ParentChat, TelegramSide.MessageId(server, card), $"t:{ticketId}:x2030");
+        await TelegramSide.PollAsync(server);
 
+        Assert.Equal(30, Assert.Single(AdminSide.NewestDocument(server, pc).Policy.BonusGrants).Minutes);
+        Assert.Equal(new PolicyScheduleException(Today(server), 30, "08:00", "20:30"), ExceptionOfToday(server, pc));
+
+        // The marker is not a button.
+        var before = AdminSide.NewestRevision(server, pc);
+        server.BotApi.QueueCallback(TelegramSide.ParentChat, TelegramSide.MessageId(server, card), $"t:{ticketId}:e2000");
+        await TelegramSide.PollAsync(server);
+        Assert.Equal(before, AdminSide.NewestRevision(server, pc));
+    }
+
+    [Fact]
+    public async Task A_grant_of_another_day_moves_no_end()
+    {
+        var (server, admin, pc) = await StartAsync(at: Evening);
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        var user = SetUp(server, pc, 30);
+
+        var (grantId, moved) = server.Database.Write(db => ServerToday.Grant(db, DeviceRepository.Get(db, pc.DeviceId)!, user,
+            Today(server).AddDays(-1), 30, server.Time.GetUtcNow()));
+
+        Assert.NotEmpty(grantId);
+        Assert.Null(moved);
+        Assert.Equal(new TimeOnly(20, 0), server.Database.Read(db => ServerToday.Current(db, user.Id, Today(server)))!.End);
+        Assert.Empty(server.Database.Read(db => PolicyRepository.ScheduleExceptions(db, user.Id, Today(server).AddDays(-1))));
+    }
+
+    [Fact]
+    public async Task The_web_admin_grant_moves_the_end_in_the_same_revision_and_names_it()
+    {
+        var (server, admin, pc) = await StartAsync(at: Evening);
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        var user = SetUp(server, pc, 30);
+        var revision = AdminSide.NewestRevision(server, pc);
+
+        var (status, body) = await PostAsync(admin, AdminSide.DevicePath(pc, "/grant"), new { userId = user.Id, minutes = 30 });
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("20:30", body.GetProperty("todayEnd").GetString());
+        Assert.Equal(revision + 1, AdminSide.NewestRevision(server, pc));
+        Assert.Equal(30, Assert.Single(AdminSide.NewestDocument(server, pc).Policy.BonusGrants).Minutes);
+        Assert.Equal(new PolicyScheduleException(Today(server), 30, "08:00", "20:30"), ExceptionOfToday(server, pc));
+    }
+
+    [Fact]
+    public async Task The_web_admin_grant_that_fits_has_no_end()
+    {
+        var (server, admin, pc) = await StartAsync(at: Evening);
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        var user = SetUp(server, pc, 30, end: "22:00");
+
+        var (status, body) = await PostAsync(admin, AdminSide.DevicePath(pc, "/grant"), new { userId = user.Id, minutes = 30 });
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.False(body.TryGetProperty("todayEnd", out var ignored), ignored.ToString());
         Assert.Null(ExceptionOfToday(server, pc));
-        Assert.Single(AdminSide.NewestDocument(server, pc).Policy.BonusGrants);
-        // The line of the card stays after the answer.
-        Assert.Contains("⏰ Heute ist um 20:00 Uhr Schluss.", Assert.Single(TelegramSide.Edits(server)));
     }
 
     // ── 3.4 /heute ──

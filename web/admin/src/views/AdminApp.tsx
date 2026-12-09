@@ -179,8 +179,19 @@ function OverviewPage({ refresh, onChanged, onCapture }: { refresh: number; onCh
     [notify, reload, onChanged],
   )
 
+  // bonus-moves-today-end, design D6: a grant can move today's end; the note names it and the block "Heute" loads again.
+  async function showMovedEnd(username: string, todayEnd: string | undefined) {
+    if (!todayEnd) return
+    notify.ok(t.todayMoved(username, todayEnd))
+    await today.reload()
+  }
+
   function grant(userId: number, username: string, minutes: number) {
-    if (window.confirm(t.confirmGrant(minutes, username))) void run(() => api.grantMinutes(userId, minutes))
+    if (!window.confirm(t.confirmGrant(minutes, username))) return
+    void run(async () => {
+      const result = await api.grantMinutes(userId, minutes)
+      await showMovedEnd(username, result.todayEnd)
+    })
   }
 
   function endBreak(userId: number, username: string) {
@@ -207,10 +218,10 @@ function OverviewPage({ refresh, onChanged, onCapture }: { refresh: number; onCh
     },
   }
 
-  function resolve(request: GraceRequest, action: 'approve' | 'decline', extendEnd?: string) {
+  function resolve(request: GraceRequest, action: 'approve' | 'decline') {
     void run(async () => {
-      await api.resolveRequest(request.id, action, action === 'approve' ? request.requestedMinutes : 0, extendEnd)
-      if (extendEnd) await today.reload()
+      const result = await api.resolveRequest(request.id, action, action === 'approve' ? request.requestedMinutes : 0)
+      await showMovedEnd(request.username, result.todayEnd)
     })
   }
 

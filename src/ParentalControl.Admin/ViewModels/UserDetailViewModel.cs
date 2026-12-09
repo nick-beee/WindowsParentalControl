@@ -6,6 +6,7 @@ using ParentalControl.Core.Data;
 using ParentalControl.Core;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.ServerSync;
+using ParentalControl.Core.Services;
 
 namespace ParentalControl.Admin.ViewModels;
 
@@ -165,10 +166,19 @@ public partial class UserDetailViewModel : ObservableObject
     private void GrantBonus(int minutes)
     {
         var today = ControlTime.Current.Today;
-        UsageRepository.AddBonusMinutes(User.Id, today, minutes);
-        EventRepository.LogEvent(User.Sid, EventType.LOGIN, $"Admin granted +{minutes}m bonus time");
+        // bonus-moves-today-end, design D7: in Local Mode the grant moves today's end when its time does not fit. In Server
+        // Mode the schedule belongs to the Policy Server, so the grant only adds the bonus.
+        TimeOnly? movedEnd = null;
+        if (IsServerMode)
+            UsageRepository.AddBonusMinutes(User.Id, today, minutes);
+        else
+            movedEnd = TodayCommands.GrantToday(User.Id, today, minutes);
+        EventRepository.LogEvent(User.Sid, EventType.LOGIN, movedEnd is { } end
+            ? $"Admin granted +{minutes}m bonus time, today until {Domain.Schedule.TodayEnd.Text(end)}"
+            : $"Admin granted +{minutes}m bonus time");
         RefreshUser();
-        MessageBox.Show($"Granted +{minutes} minutes bonus screen time for today.", "Bonus Added", MessageBoxButton.OK, MessageBoxImage.Information);
+        var endText = movedEnd is { } moved ? $" Today's end moved to {Domain.Schedule.TodayEnd.Text(moved)} so that the time fits." : "";
+        MessageBox.Show($"Granted +{minutes} minutes bonus screen time for today.{endText}", "Bonus Added", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     public void LoadWeeklySchedule()

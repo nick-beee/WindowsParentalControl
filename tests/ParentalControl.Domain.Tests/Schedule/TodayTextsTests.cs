@@ -9,11 +9,20 @@ public class TodayTextsTests
     private static TimeOnly T(string text) => TimeOnly.ParseExact(text, "HH:mm");
 
     [Fact]
-    public void ExtraChoiceAndCardLine()
+    public void ApproveButtonsAndCardLine()
     {
-        Assert.Equal("⏰ +30 Min. und bis 20:15 Uhr", TodayTelegramTexts.ExtendButton(30, T("20:15")));
-        Assert.Equal("⏰ Heute ist um 20:00 Uhr Schluss. Damit die Zeit reicht, braucht es bis 20:15 Uhr.",
-            TodayTelegramTexts.CardLine(T("20:00"), T("20:15")));
+        Assert.Equal("✅ +30 Min. (bis 20:30)", TodayTelegramTexts.ApproveButton(30, T("20:30")));
+        Assert.Equal("✅ +30 Min. erlauben", TodayTelegramTexts.ApproveButton(30, null));
+        Assert.Equal("⏰ Heute ist um 20:00 Uhr Schluss. Eine Zustimmung verschiebt das Ende, damit die Zeit reicht.",
+            TodayTelegramTexts.CardLine(T("20:00")));
+    }
+
+    [Fact]
+    public void CardRowsPutEachApprovalInItsOwnRowWhenALabelNamesAnEnd()
+    {
+        Assert.Equal([["30"], ["15"], ["no"]], TodayTelegramTexts.CardRows(["30", "15"], "no", withEnds: true));
+        Assert.Equal([["30", "15", "no"]], TodayTelegramTexts.CardRows(["30", "15"], "no", withEnds: false));
+        Assert.Equal([["90", "60"], ["30", "15"], ["no"]], TodayTelegramTexts.CardRows(["90", "60", "30", "15"], "no", withEnds: false));
     }
 
     [Fact]

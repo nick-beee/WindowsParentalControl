@@ -4,13 +4,13 @@ import { t } from '../i18n'
 
 interface Props {
   requests: GraceRequest[] | null
-  /** `extendEnd`: the approval also moves today's end to this time (bedtime-extension, design D2). */
-  onResolve: (request: GraceRequest, action: 'approve' | 'decline', extendEnd?: string) => void
+  onResolve: (request: GraceRequest, action: 'approve' | 'decline') => void
 }
 
 /**
- * The Grace Requests of today. A pending request gets approve and decline buttons; a request whose time does not fit
- * before today's end also gets "+N Min. und bis HH:MM Uhr" (the Fitting End of the service).
+ * The Grace Requests of today. A pending request gets approve and decline buttons. If its time does not fit before
+ * today's end, the approve button names the Fitting End of the service: the approval moves today's end there
+ * (bonus-moves-today-end, design D3).
  */
 export function RequestsCard({ requests, onResolve }: Props) {
   return (
@@ -46,18 +46,13 @@ export function RequestsCard({ requests, onResolve }: Props) {
                     <td className="actions-cell">
                       {status === 'PENDING' ? (
                         <div className="row">
-                          {r.fitEnd && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-success"
-                              title={t.approveUntilHint(r.fitEnd)}
-                              onClick={() => onResolve(r, 'approve', r.fitEnd ?? undefined)}
-                            >
-                              {t.approveUntil(r.requestedMinutes, r.fitEnd)}
-                            </button>
-                          )}
-                          <button type="button" className="btn btn-sm btn-success" onClick={() => onResolve(r, 'approve')}>
-                            {t.approve}
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-success"
+                            title={r.fitEnd ? t.approveUntilHint(r.fitEnd) : undefined}
+                            onClick={() => onResolve(r, 'approve')}
+                          >
+                            {r.fitEnd ? t.approveUntil(r.fitEnd) : t.approve}
                           </button>
                           <button type="button" className="btn btn-sm btn-danger" onClick={() => onResolve(r, 'decline')}>
                             {t.decline}

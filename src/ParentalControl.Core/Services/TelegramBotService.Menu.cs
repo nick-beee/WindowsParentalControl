@@ -237,9 +237,10 @@ public sealed partial class TelegramBotService
             case MenuCodes.Grant15 or MenuCodes.Grant30 or MenuCodes.Grant60:
             {
                 var minutes = MenuCodes.GrantMinutes(code)!.Value;
-                var granted = OnGrantBonusMinutesRequested is { } grant && await grant(user.Username, minutes);
+                var (granted, movedEnd) = OnGrantBonusMinutesRequested is { } grant ? await grant(user.Username, minutes) : (false, null);
                 screen = MenuTexts.TimeScreen(Md, name);
-                result = granted ? MenuTexts.Granted(minutes) : "⚠️ Es wurde keine Zeit gegeben.";
+                // bonus-moves-today-end, design D6: the result names today's end if the grant moved it.
+                result = granted ? MenuTexts.Granted(minutes, movedEnd) : "⚠️ Es wurde keine Zeit gegeben.";
                 _logger.Information("Telegram menu: +{Minutes} min for user {UserId}: {Granted}", minutes, user.Id, granted);
                 break;
             }

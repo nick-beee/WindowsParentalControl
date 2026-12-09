@@ -49,7 +49,11 @@ public sealed partial class TelegramBotService
     public static Func<Task<string>>? OnStatusRequested { get; set; }
     public static Func<string, string, string, int, string?, Task<(bool success, string message)>>? OnPromptDispatchRequested { get; set; }
     public static Func<int, Task<bool>>? OnLockSessionRequested { get; set; }
-    public static Func<string, int, Task<bool>>? OnGrantBonusMinutesRequested { get; set; }
+    /// <summary>
+    /// Gives Bonus Minutes for today to the user with the name. The result tells whether the user exists and the end of
+    /// today that the grant moved, or null (change <c>bonus-moves-today-end</c>, design D6).
+    /// </summary>
+    public static Func<string, int, Task<(bool Granted, TimeOnly? MovedEnd)>>? OnGrantBonusMinutesRequested { get; set; }
     public static Func<Task<List<(int sessionId, string username, string sid)>>>? OnGetActiveSessionsRequested { get; set; }
     /// <summary>The Break Rule and the break state of each Restricted User (Telegram <c>/break</c>).</summary>
     public static Func<Task<IReadOnlyList<BreakStatus>>>? OnBreakStatusRequested { get; set; }
@@ -81,6 +85,18 @@ public sealed partial class TelegramBotService
         catch
         {
             return false;
+        }
+    }
+
+    /// <summary>The Fitting End of an approval option of a request (bonus-moves-today-end, design D3), or null.</summary>
+    private TimeOnly? FitEndOrNull(GraceRequest request, int minutes)
+    {
+        if (!string.Equals(request.RequestType, "extension", StringComparison.OrdinalIgnoreCase)) return null;
+        try { return TodayCommands.FitEnd(request.UserId, request.Date, minutes); }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Fitting End of request {RequestId} failed", request.Id);
+            return null;
         }
     }
 
@@ -125,41 +141,20 @@ public sealed partial class TelegramBotService
         {
             text = ParentTelegramTexts.GraceRequestExtension(username, request.RequestedMinutes, request.Reason, request.CreatedAt);
 
-            // bedtime-extension, design D2: the extra choice with the Fitting End, for the requested minutes only.
-            TimeOnly? fitEnd = null;
-            try { fitEnd = TodayCommands.FitEnd(request); }
-            catch (Exception ex) { _logger.Warning(ex, "Fitting End of request {RequestId} failed", request.Id); }
-            if (fitEnd is { } fit && TodayNotices.EndToday(request.UserId) is { } todayEnd)
-                text += "\n\n" + TodayTelegramTexts.CardLine(todayEnd, fit);
-
-            var allButtons = ParentTelegramTexts.ApproveMinuteOptions(request.RequestedMinutes)
-                .Select(m => (object)new { text = ParentTelegramTexts.ApproveMinutesButton(m), callback_data = $"approve:{request.Id}:{m}" })
+            // bonus-moves-today-end, design D3: each approval moves today's end when its time does not fit; its button
+            // names the Fitting End at the time of the card. The tap computes it again (design D2).
+            var options = ParentTelegramTexts.ApproveMinuteOptions(request.RequestedMinutes)
+                .Select(m => (Minutes: m, End: FitEndOrNull(request, m)))
                 .ToList();
-            allButtons.Add(new { text = ParentTelegramTexts.DeclineButton, callback_data = $"dec_menu:{request.Id}:0" });
+            var withEnds = options.Any(o => o.End is not null);
+            if (withEnds && TodayNotices.EndToday(request.UserId) is { } todayEnd)
+                text += "\n\n" + TodayTelegramTexts.CardLine(todayEnd);
 
-            object[][] buttonRows;
-            if (allButtons.Count <= 3)
-            {
-                buttonRows = new[] { allButtons.ToArray() };
-            }
-            else
-            {
-                buttonRows = allButtons
-                    .Select((btn, idx) => new { btn, idx })
-                    .GroupBy(x => x.idx / 2)
-                    .Select(g => g.Select(x => x.btn).ToArray())
-                    .ToArray();
-            }
-
-            if (fitEnd is { } end)
-                buttonRows = buttonRows.Append(new object[]
-                {
-                    new
-                    {
-                        text = TodayTelegramTexts.ExtendButton(request.RequestedMinutes, end),
-                        callback_data = $"apx:{request.Id}:{request.RequestedMinutes}:{TodayEnd.Compact(end)}",
-                    },
-                }).ToArray();
+            var approvals = options
+                .Select(o => (object)new { text = TodayTelegramTexts.ApproveButton(o.Minutes, o.End), callback_data = $"approve:{request.Id}:{o.Minutes}" })
+                .ToList();
+            var decline = (object)new { text = ParentTelegramTexts.DeclineButton, callback_data = $"dec_menu:{request.Id}:0" };
+            var buttonRows = TodayTelegramTexts.CardRows(approvals, decline, withEnds).Select(r => r.ToArray()).ToArray();
 
             inlineKeyboard = new
             {
@@ -358,11 +353,12 @@ public sealed partial class TelegramBotService
                 var targetUser = parts.Length > 3 ? parts[3] : "";
                 if (OnGrantBonusMinutesRequested != null && !string.IsNullOrEmpty(targetUser))
                 {
-                    await OnGrantBonusMinutesRequested(targetUser, mins);
-                    await AnswerCallbackQueryAsync(botToken, callbackId, $"+{mins} Minuten gegeben.");
+                    var (_, movedEnd) = await OnGrantBonusMinutesRequested(targetUser, mins);
+                    var endLine = movedEnd is { } moved ? " " + TodayTelegramTexts.EndText(moved) + "." : "";
+                    await AnswerCallbackQueryAsync(botToken, callbackId, $"+{mins} Minuten gegeben.{endLine}");
                     var origText = messageNode?["text"]?.ToString() ?? "";
                     await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                        origText + $"\n\n✅ *{EscapeMarkdown(targetUser)} hat +{mins} Minuten bekommen.*");
+                        origText + $"\n\n✅ *{EscapeMarkdown(targetUser)} hat +{mins} Minuten bekommen.*{endLine}");
                 }
                 else
                 {
@@ -428,33 +424,17 @@ public sealed partial class TelegramBotService
 
         if (action == "approve" || action == "apx")
         {
-            // bedtime-extension, design D2: "apx" carries the end of its button; a request of another day gets no later end.
-            TimeOnly? extendEnd = null;
-            if (action == "apx")
-            {
-                extendEnd = parts.Length > 3 ? TodayEnd.Parse(parts[3]) : null;
-                if (extendEnd is null)
-                {
-                    await AnswerCallbackQueryAsync(botToken, callbackId, "Ungültige Daten.");
-                    return;
-                }
-                if (req.Date != ControlTime.Current.Today)
-                {
-                    await AnswerCallbackQueryAsync(botToken, callbackId, TodayTelegramTexts.DayOver);
-                    return;
-                }
-            }
-
+            // bonus-moves-today-end, design D2, D4: each approval of a request of today moves today's end when its time
+            // does not fit, with the Fitting End of the tap. An old "apx" row of a card from before the update is the
+            // same approval; the time in it is not used.
             var endBefore = TodayNotices.EndToday(req.UserId);
             GraceRequestRepository.Resolve(requestId, "APPROVED");
-            UsageRepository.AddBonusMinutes(req.UserId, req.Date, bonusMins);
-            if (extendEnd is { } until)
-                TodayCommands.ExtendTo(req.UserId, until);
+            var movedEnd = TodayCommands.GrantToday(req.UserId, req.Date, bonusMins);
 
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
             if (user != null)
             {
-                EventRepository.LogEvent(user.Sid, EventType.LOGIN, extendEnd is { } e
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, movedEnd is { } e
                     ? $"Grace granted: +{bonusMins}m and today until {TodayEnd.Text(e)} by Admin (Request #{requestId})"
                     : $"Grace granted: +{bonusMins}m by Admin (Request #{requestId})");
 
@@ -468,11 +448,11 @@ public sealed partial class TelegramBotService
                 }
             }
 
-            if (extendEnd is { } shown)
+            if (movedEnd is { } shown)
             {
                 await AnswerCallbackQueryAsync(botToken, callbackId, TodayTelegramTexts.ApprovedUntilShort(bonusMins, shown));
                 await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                    $"✅ *Anfrage #{requestId} erlaubt* (+{bonusMins} Min. und heute bis {TodayEnd.Text(TodayNotices.EndToday(req.UserId) ?? shown)} Uhr)\nBeantwortet um {DateTime.Now:HH:mm:ss}");
+                    $"✅ *Anfrage #{requestId} erlaubt* (+{bonusMins} Min. und heute bis {TodayEnd.Text(shown)} Uhr)\nBeantwortet um {DateTime.Now:HH:mm:ss}");
             }
             else
             {

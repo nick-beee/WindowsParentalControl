@@ -116,6 +116,11 @@ interface Success {
   success: boolean
 }
 
+/** The answer of a grant: `todayEnd` ("HH:mm") if the grant moved today's end (bonus-moves-today-end, design D6). */
+export interface GrantResult extends Success {
+  todayEnd?: string
+}
+
 /** The base of the admin routes of the PC (Local Mode). The login and the logout are below it on both hosts. */
 export const PC_ADMIN_BASE = '/api/admin'
 
@@ -160,15 +165,15 @@ export function createApi(base: string = PC_ADMIN_BASE) {
     // ── Dashboard and sessions ──
 
     getDashboard: (q: DashboardQuery) => request<Dashboard>('GET', `${base}/dashboard?${query({ ...q })}`),
-    grantMinutes: (userId: number, minutes: number) => request<Success>('POST', `${base}/grant`, { userId, minutes }),
+    grantMinutes: (userId: number, minutes: number) => request<GrantResult>('POST', `${base}/grant`, { userId, minutes }),
     forceLogoff: (sessionId: number) => request<Success>('POST', `${base}/force-logoff`, { sessionId }),
     /** The server waits `seconds` (5 to 60) with a warning before it locks the session. */
     lockSession: (sessionId: number, seconds: number) =>
       request<Success & { message?: string }>('POST', `${base}/lock-session`, { sessionId, seconds }),
     sendPrompt: (prompt: PromptSend) => request<Success & { promptId?: number }>('POST', `${base}/prompt/send`, prompt),
-    /** `extendEnd` ("HH:mm", only with approve) also moves today's end to that time (bedtime-extension, design D2). */
-    resolveRequest: (requestId: number, action: 'approve' | 'decline', minutes: number, extendEnd?: string) =>
-      request<Success>('POST', `${base}/resolve-request`, extendEnd ? { requestId, action, minutes, extendEnd } : { requestId, action, minutes }),
+    /** An approval moves today's end when its time does not fit; the answer names it (bonus-moves-today-end, design D3). */
+    resolveRequest: (requestId: number, action: 'approve' | 'decline', minutes: number) =>
+      request<GrantResult>('POST', `${base}/resolve-request`, { requestId, action, minutes }),
 
     // ── Screen captures ──
 

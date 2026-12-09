@@ -198,6 +198,45 @@ public class TelegramMenuTests
     }
 
     [Fact]
+    public async Task Zeit_geben_moves_the_end_in_the_same_revision_and_names_it()
+    {
+        // bonus-moves-today-end: 90 minutes left at 19:30 and +30 are 120 minutes; the Break Rule 45/10 of the Pairing adds
+        // two Breaks of 10 minutes: 19:30 + 140 = 21:50. The end is 20:00.
+        var (server, admin, pc) = await StartAsync();
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        var revision = AdminSide.NewestRevision(server, pc);
+
+        var menu = await CommandAsync(server, "/menu");
+        var time = await TapAsync(server, menu, "Zeit geben");
+        var result = await TapAsync(server, time, "+30 Min.");
+
+        Assert.Contains("✅ +30 Min. für heute gegeben. Heute bis 21:50 Uhr.", result.Text);
+        Assert.Equal(revision + 1, AdminSide.NewestRevision(server, pc));
+        Assert.Equal(30, Assert.Single(AdminSide.NewestDocument(server, pc).Policy.BonusGrants).Minutes);
+        Assert.Equal(new PolicyScheduleException(Today(server), 90, "08:00", "21:50"), ExceptionOfToday(server, pc));
+    }
+
+    [Fact]
+    public async Task Zeit_geben_with_time_that_fits_keeps_the_end()
+    {
+        var (server, admin, pc) = await StartAsync();
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        SetUp(server, pc, "23:00");
+
+        var menu = await CommandAsync(server, "/menu");
+        var time = await TapAsync(server, menu, "Zeit geben");
+        var result = await TapAsync(server, time, "+15 Min.");
+
+        Assert.Contains("✅ +15 Min. für heute gegeben.", result.Text);
+        Assert.DoesNotContain("Heute bis", result.Text);
+        Assert.Null(ExceptionOfToday(server, pc));
+    }
+
+    [Fact]
     public async Task Schlafenszeit_moves_the_end_and_asks_before_kein_ende_heute()
     {
         var (server, admin, pc) = await StartAsync();

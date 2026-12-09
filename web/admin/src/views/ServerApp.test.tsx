@@ -293,6 +293,15 @@ describe('ServerApp (Policy Server host)', () => {
     expect(await screen.findByText(t.grantSaved(30, 'Kid'))).toBeInTheDocument()
   })
 
+  it('names the moved end of a grant on the server', async () => {
+    openPage('pcs')
+    mockFetch(routes({ [`POST ${DEV}/grant`]: { success: true, todayEnd: '20:30' } }))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<ServerApp version="" />)
+    await userEvent.click(within(await usersCard()).getByRole('button', { name: t.grantUserLabel(30, 'Kid') }))
+    expect(await screen.findByText(`${t.grantSaved(30, 'Kid')} ${t.todayMoved('Kid', '20:30')}`)).toBeInTheDocument()
+  })
+
   it('shows each command state and the result of the PC in German', async () => {
     mockFetch(
       routes({
