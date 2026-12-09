@@ -134,6 +134,8 @@ internal static class TodayChecks
         var end = moment.TimeOfDay.AddMinutes(1);
         LimitRepository.Upsert(new LimitConfig { UserId = user.Id, DailyMinutes = 20, ScheduleStart = start, ScheduleEnd = end });
         ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, moment.Today);
+        // No Breaks: the default rule 45/10 would add a Break to the 50 minutes.
+        BreakRepository.SetRule(user.Id, new ParentalControl.Domain.Breaks.BreakRule(false, 45, 10));
 
         // 20 minutes left and +30: now + 50 minutes, rounded up to 5. A double count would give now + 80.
         var expected = TodayCommands.FitEnd(user.Id, moment.Today, 30);
