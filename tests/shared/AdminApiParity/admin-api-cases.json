@@ -1129,9 +1129,10 @@
       },
       "extraKeys": [
         "grantId",
-        "date"
+        "date",
+        "todayEnd"
       ],
-      "hostDifference": "The server also names the Bonus Grant (grantId, and its date in the Control Time Zone, design D8). The PC adds the minutes to today and sends only success."
+      "hostDifference": "The server also names the Bonus Grant (grantId, and its date in the Control Time Zone, design D8). The PC adds the minutes to today and sends only success. Both hosts add todayEnd (HH:mm) when the grant moved today's end (bonus-moves-today-end, design D6); whether it moves depends on the time of the run."
     },
     {
       "name": "blocked starts: one day",
