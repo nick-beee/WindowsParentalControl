@@ -52,7 +52,8 @@ public sealed record AgentStatus(
     int pendingAppsTotal,
     string? lockReason = null, // LockReasons.ToWire: null if the session is not locked
     IReadOnlyList<AgentStatusCategoryBreak>? categoryBreaks = null, // at most AgentStatusLimits.MaxCategoryBreaks
-    IReadOnlyList<AgentStatusNotice>? notices = null); // at most AgentStatusLimits.MaxNotices, the oldest first
+    IReadOnlyList<AgentStatusNotice>? notices = null, // at most AgentStatusLimits.MaxNotices, the oldest first
+    int? breakInSeconds = null); // the Break Countdown (widget-break-countdown, design D1); null: no Break comes today
 
 #pragma warning restore IDE1006
 

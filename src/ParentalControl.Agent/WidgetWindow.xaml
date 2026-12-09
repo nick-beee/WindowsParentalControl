@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Parental Control Widget"
+        WindowStartupLocation="Manual"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -10,13 +11,14 @@
         ShowActivated="False"
         Focusable="False"
         ResizeMode="NoResize"
-        Width="260"
-        Height="280"
+        SizeToContent="WidthAndHeight"
         MouseLeftButtonDown="Window_MouseLeftButtonDown"
         SourceInitialized="Window_SourceInitialized">
 
+    <!-- The widget in the card style of the Notice Overlay (widget-break-countdown, design D5): the Compact Counter and
+         the big form. Each card has a margin of 10 for its shadow. -->
     <Window.Resources>
-        <!-- Pulsing Red Animation for Final Countdown (<= 1m) -->
+        <!-- Pulsing for the final countdown (1 minute or less). -->
         <Storyboard x:Key="PulsingStoryboard" RepeatBehavior="Forever" AutoReverse="True">
             <DoubleAnimation Storyboard.TargetName="ExpandedPanel"
                              Storyboard.TargetProperty="Opacity"
@@ -25,110 +27,160 @@
                              Storyboard.TargetProperty="Opacity"
                              From="1.0" To="0.45" Duration="0:0:0.8" />
         </Storyboard>
+
+        <DropShadowEffect x:Key="CardShadow" BlurRadius="20" ShadowDepth="0" Color="#000000" Opacity="0.75" />
+
+        <!-- A small flat button of a card header. -->
+        <Style x:Key="CardButton" TargetType="Button">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Foreground" Value="#94A3B8" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="Transparent" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#33F8FAFC" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Grid VerticalAlignment="Top" HorizontalAlignment="Left">
-        <StackPanel>
-            <!-- ═══ EXPANDED WIDGET ═══ -->
-            <Border x:Name="ExpandedPanel"
-                    Width="240"
-                    MinHeight="192"
-                    Background="#131c2e"
-                    BorderBrush="#2563eb"
-                    BorderThickness="1.5"
-                    CornerRadius="16"
-                    Padding="16,14">
-                <StackPanel>
-                    <!-- Top drag handle / controls bar -->
-                    <DockPanel LastChildFill="False" Margin="0,0,0,10">
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="🛡️" FontSize="12" Margin="0,0,5,0" VerticalAlignment="Center" />
-                            <TextBlock x:Name="UserTitleText" Text="Dreitama" FontSize="12" FontWeight="SemiBold" Foreground="#94a3b8" VerticalAlignment="Center" />
-                        </StackPanel>
-
-                        <!-- Controls: Settings & Collapse -->
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button x:Name="SettingsBtn" Content="⚙️" Width="20" Height="20" Margin="0,0,4,0"
-                                    Background="Transparent" BorderBrush="Transparent" Foreground="#94a3b8" FontSize="11"
-                                    Cursor="Hand" Focusable="False" Click="SettingsBtn_Click" />
-                            <Button x:Name="CollapseBtn" Content="−" Width="20" Height="20"
-                                    Background="Transparent" BorderBrush="Transparent" Foreground="#94a3b8" FontSize="14" FontWeight="Bold"
-                                    Cursor="Hand" Focusable="False" Click="CollapseBtn_Click" />
-                        </StackPanel>
-                    </DockPanel>
-
-                    <!-- Big Countdown Display -->
-                    <Border Background="#0b1120" BorderBrush="#1e293b" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,10">
-                        <StackPanel HorizontalAlignment="Center">
-                            <TextBlock x:Name="RemainingLabel" FontSize="9" FontWeight="Bold" Foreground="#64748b" HorizontalAlignment="Center" Margin="0,0,0,2" />
-                            <TextBlock x:Name="CountdownText" Text="--:--" FontSize="28" FontWeight="ExtraBold" Foreground="#38bdf8"
-                                       FontFamily="Consolas, Monaco, monospace" HorizontalAlignment="Center" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
-                                <TextBlock x:Name="CurfewIcon" Text="🌙 " FontSize="10" Visibility="Collapsed" />
-                                <TextBlock x:Name="CurfewText" Text="--:--" FontSize="10" Foreground="#475569" />
-                            </StackPanel>
-                            <!-- One line per running Category Break (category-breaks, design D7). -->
-                            <TextBlock x:Name="CategoryBreakText" FontSize="10" Foreground="#fbbf24" HorizontalAlignment="Center"
-                                       TextAlignment="Center" Margin="0,2,0,0" Visibility="Collapsed" />
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Request Time Button -->
-                    <Button x:Name="RequestBtn"
-                            Height="34"
-                            Background="#0284c7" Foreground="White" BorderThickness="0"
-                            FontSize="11" FontWeight="Bold" Cursor="Hand" Focusable="False"
-                            Click="RequestBtn_Click">
-                        <Button.Resources>
-                            <Style TargetType="Border">
-                                <Setter Property="CornerRadius" Value="8" />
-                            </Style>
-                        </Button.Resources>
-                    </Button>
+    <StackPanel>
+        <!-- ═══ COMPACT COUNTER ═══ -->
+        <Border x:Name="CollapsedPanel"
+                Visibility="Collapsed"
+                Width="230"
+                Margin="10"
+                Background="#F20F172A"
+                BorderBrush="#38BDF8"
+                BorderThickness="2"
+                CornerRadius="12"
+                Padding="14,8,8,8"
+                Effect="{StaticResource CardShadow}">
+            <DockPanel>
+                <Button x:Name="ExpandBtn" DockPanel.Dock="Right" Content="+" VerticalAlignment="Center"
+                        Style="{StaticResource CardButton}" Click="ExpandBtn_Click" />
+                <StackPanel VerticalAlignment="Center">
+                    <!-- The Break Countdown: hidden when the status answer has none. -->
+                    <StackPanel x:Name="MiniBreakRow" Orientation="Horizontal" Margin="0,0,0,2" Visibility="Collapsed">
+                        <TextBlock x:Name="MiniBreakIcon" Text="⏸" Width="22" FontSize="14" Foreground="#F8FAFC"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="MiniBreakText" FontSize="14" FontWeight="SemiBold" Foreground="#F8FAFC"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="MiniTimeIcon" Text="⏱" Width="22" FontSize="14" Foreground="#38BDF8"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="MiniCountdownText" Text="--:--" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="#F8FAFC" VerticalAlignment="Center" />
+                    </StackPanel>
                 </StackPanel>
-            </Border>
+            </DockPanel>
+        </Border>
 
-            <!-- ═══ COLLAPSED MINI PILL ═══ -->
-            <Border x:Name="CollapsedPanel"
-                    Visibility="Collapsed"
-                    Height="36" Width="145"
-                    Background="#131c2e"
-                    BorderBrush="#38bdf8"
-                    BorderThickness="1.5"
-                    CornerRadius="18"
-                    Padding="10,0">
-                <DockPanel LastChildFill="False" VerticalAlignment="Center">
-                    <TextBlock Text="⏱" FontSize="12" Margin="0,0,4,0" VerticalAlignment="Center" />
-                    <TextBlock x:Name="MiniCountdownText" Text="--:--" FontSize="13" FontWeight="Bold" Foreground="#38bdf8"
-                               FontFamily="Consolas, monospace" VerticalAlignment="Center" />
-                    <Button x:Name="ExpandBtn" DockPanel.Dock="Right" Content="+" Width="20" Height="20"
-                            Background="Transparent" BorderBrush="Transparent" Foreground="#38bdf8" FontSize="14" FontWeight="Bold"
-                            Cursor="Hand" Focusable="False" Click="ExpandBtn_Click" />
+        <!-- ═══ BIG FORM ═══ -->
+        <Border x:Name="ExpandedPanel"
+                Width="250"
+                Margin="10"
+                Background="#F20F172A"
+                BorderBrush="#38BDF8"
+                BorderThickness="2"
+                CornerRadius="12"
+                Padding="16,10,16,14"
+                Effect="{StaticResource CardShadow}">
+            <StackPanel>
+                <!-- Header: the user, the settings and the button to the Compact Counter. -->
+                <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="🛡️" FontSize="12" Margin="0,0,6,0" Foreground="#38BDF8" VerticalAlignment="Center" />
+                        <TextBlock x:Name="UserTitleText" FontSize="12" FontWeight="SemiBold" Foreground="#94A3B8"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="SettingsBtn" Content="⚙" Margin="0,0,2,0" Style="{StaticResource CardButton}"
+                                Click="SettingsBtn_Click" />
+                        <Button x:Name="CollapseBtn" Content="−" Style="{StaticResource CardButton}"
+                                Click="CollapseBtn_Click" />
+                    </StackPanel>
                 </DockPanel>
-            </Border>
 
-            <!-- ═══ SLIDE-OUT DECLINE TOAST ═══ -->
-            <Border x:Name="DeclineToastPanel"
-                    Visibility="Collapsed"
-                    Width="240"
-                    Margin="0,8,0,0"
-                    Background="#1f1315"
-                    BorderBrush="#ef4444"
-                    BorderThickness="1.5"
-                    CornerRadius="12"
-                    Padding="12,10">
-                <StackPanel>
-                    <DockPanel LastChildFill="False" Margin="0,0,0,4">
-                        <TextBlock x:Name="DeclineTitleText" FontSize="11" FontWeight="Bold" Foreground="#f87171" DockPanel.Dock="Left" />
-                        <Button Content="✕" Width="16" Height="16" DockPanel.Dock="Right"
-                                Background="Transparent" BorderBrush="Transparent" Foreground="#94a3b8" FontSize="10"
-                                Cursor="Hand" Focusable="False" Click="CloseToast_Click" />
-                    </DockPanel>
-                    <TextBlock x:Name="DeclineReasonText"
-                               FontSize="10.5" Foreground="#fca5a5" TextWrapping="Wrap" Margin="0,0,0,2" />
-                    <TextBlock x:Name="DeclineTimeText" FontSize="9" Foreground="#64748b" />
-                </StackPanel>
-            </Border>
-        </StackPanel>
-    </Grid>
+                <!-- The countdown of today. -->
+                <Border Background="#66020617" CornerRadius="8" Padding="10,8" Margin="0,0,0,10">
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock x:Name="RemainingLabel" FontSize="10" FontWeight="Bold" Foreground="#94A3B8"
+                                   HorizontalAlignment="Center" Margin="0,0,0,2" />
+                        <TextBlock x:Name="CountdownText" Text="--:--" FontSize="28" FontWeight="ExtraBold" Foreground="#38BDF8"
+                                   FontFamily="Consolas, Monaco, monospace" HorizontalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
+                            <TextBlock x:Name="CurfewIcon" Text="🌙 " FontSize="11" Foreground="#94A3B8" Visibility="Collapsed" />
+                            <TextBlock x:Name="CurfewText" Text="--:--" FontSize="11" Foreground="#94A3B8" />
+                        </StackPanel>
+                        <!-- The Break Countdown (widget-break-countdown, design D5): hidden when the status answer has none. -->
+                        <StackPanel x:Name="BreakRow" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                    Visibility="Collapsed">
+                            <TextBlock x:Name="BreakIcon" Text="⏸ " FontSize="13" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                            <TextBlock x:Name="BreakText" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <!-- One line per running Category Break (category-breaks, design D7). -->
+                        <TextBlock x:Name="CategoryBreakText" FontSize="11" Foreground="#F59E0B" HorizontalAlignment="Center"
+                                   TextAlignment="Center" Margin="0,4,0,0" Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
+
+                <!-- The request button. -->
+                <Button x:Name="RequestBtn"
+                        Height="34"
+                        Foreground="White"
+                        FontSize="12" FontWeight="Bold" Cursor="Hand" Focusable="False"
+                        Click="RequestBtn_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bg" Background="#0284C7" CornerRadius="8">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bg" Property="Background" Value="#0369A1" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!-- ═══ DECLINE TOAST ═══ -->
+        <Border x:Name="DeclineToastPanel"
+                Visibility="Collapsed"
+                Width="250"
+                Margin="10,0,10,10"
+                Background="#F20F172A"
+                BorderBrush="#EF4444"
+                BorderThickness="2"
+                CornerRadius="12"
+                Padding="14,10"
+                Effect="{StaticResource CardShadow}">
+            <StackPanel>
+                <DockPanel LastChildFill="False" Margin="0,0,0,4">
+                    <TextBlock x:Name="DeclineTitleText" FontSize="12" FontWeight="Bold" Foreground="#EF4444" DockPanel.Dock="Left" />
+                    <Button Content="✕" DockPanel.Dock="Right" Width="18" Height="18" FontSize="10"
+                            Style="{StaticResource CardButton}" Click="CloseToast_Click" />
+                </DockPanel>
+                <TextBlock x:Name="DeclineReasonText" FontSize="12" Foreground="#F8FAFC" TextWrapping="Wrap" Margin="0,0,0,2" />
+                <TextBlock x:Name="DeclineTimeText" FontSize="10" Foreground="#94A3B8" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
 </Window>

@@ -194,6 +194,27 @@ public sealed class BreakEnforcer
         return Math.Max(0, BreakPlanner.BreakPoint(rule, state) - state.ContinuousUseMinutes);
     }
 
+    /// <summary>
+    /// The Break Countdown of the status answer (widget-break-countdown, design D3): the seconds until the next Break of
+    /// the user, or null if no Break comes today. A read only: it never stores the state or the plan.
+    /// </summary>
+    /// <param name="secondsSinceCount">The seconds since the last count of the session, as for the remaining time.</param>
+    public int? SecondsUntilNextBreak(int userId, int secondsSinceCount)
+    {
+        var rule = Effective(userId, BreakRepository.GetRule(userId));
+        var state = ReadState(userId);
+        var inputs = PlanInputs(userId, ControlTime.Current);
+        var tick = new BreakTick(
+            SessionUnlocked: true,
+            OtherLockInThisTick: false,
+            MinutesUntilOtherLock: inputs.MinutesUntilOtherLock,
+            ScheduleEndUtc: inputs.ScheduleEndUtc,
+            MinutesUntilAllowanceEnd: inputs.MinutesUntilAllowanceEnd,
+            MinutesUntilWindowCap: inputs.MinutesUntilWindowCap,
+            PlanBasis: inputs.PlanBasis);
+        return BreakCountdown.SecondsUntilBreak(rule, state, DateTime.UtcNow, tick, secondsSinceCount);
+    }
+
     // --- Tick (called by UsageMonitorWorker) ---
 
     /// <summary>

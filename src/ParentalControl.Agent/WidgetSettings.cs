@@ -21,6 +21,9 @@ public sealed class WidgetSettings
     public bool AutoCollapseSingleScreen { get; set; } = true;
     public double LastUserX { get; set; } = -1;
     public double LastUserY { get; set; } = -1;
+    /// <summary>The last form that the child chose: the Compact Counter (true, the default) or the big form
+    /// (widget-break-countdown, design D5).</summary>
+    public bool UserCollapsed { get; set; } = true;
 
     public static string SettingsFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

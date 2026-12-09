@@ -169,6 +169,12 @@ public sealed class AgentRequests
         // minimizes their windows). Both name only processes of the child. Each list has a cap, so that the answer
         // always fits in one frame (AgentStatusLimits).
         var suspended = AgentStatusLimits.Apps(SuspensionRepository.GetForUser(user.Id).Select(r => (r.Pid, r.StartTimeUtc)));
+
+        // The Break Countdown from the state of the service only (widget-break-countdown, design D3). A failure gives
+        // no countdown; the status answer still goes out.
+        int? breakInSeconds = null;
+        try { breakInSeconds = _breakEnforcer.SecondsUntilNextBreak(user.Id, elapsedSec); }
+        catch (Exception ex) { _logger.Warning(ex, "Break Countdown of {Username} failed", user.Username); }
         var pending = AgentStatusLimits.Apps(_categoryEnforcer.GetPendingApps(user.Id).Select(p => (p.Pid, p.StartTimeUtc)));
 
         return new AgentStatus(
@@ -193,7 +199,8 @@ public sealed class AgentRequests
             // The running Category Breaks, from the state of the service (category-breaks, design D7).
             categoryBreaks: AgentStatusLimits.CategoryBreaks(_categoryEnforcer.CategoryBreaks.RunningBreaks(user.Id)
                 .Select(b => (b.Category, b.EndsUtc, BreakTexts.EndText(b.EndsUtc, ControlTime.Zone)))),
-            notices: notices);
+            notices: notices,
+            breakInSeconds: breakInSeconds);
     }
 
     /// <summary>Gives a capture request back after its status answer did not reach the agent.</summary>
