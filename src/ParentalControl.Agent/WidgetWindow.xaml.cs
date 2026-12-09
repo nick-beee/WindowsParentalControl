@@ -62,7 +62,7 @@ public partial class WidgetWindow : Window
         SetCollapsedState(_settings.UserCollapsed);
 
         // The last dragged position, or the top right of the work area of the primary monitor.
-        if (_settings.LastUserX >= 0 && _settings.LastUserY >= 0)
+        if (_settings.HasPosition)
         {
             Left = _settings.LastUserX;
             Top = _settings.LastUserY;
@@ -81,7 +81,9 @@ public partial class WidgetWindow : Window
 
         SizeChanged += (s, e) => OnWidgetSizeChanged();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) =>
-            Dispatcher.BeginInvoke(() => KeepInsideWorkArea(saveUserLayout: true));
+            // Only the live position: a game in exclusive fullscreen changes the resolution for a short time, often
+            // before the fullscreen check sees the game. The user layout is checked again when it comes back.
+            Dispatcher.BeginInvoke(() => KeepInsideWorkArea(saveUserLayout: false));
 
         // 1-second countdown display timer
         _secondTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -225,16 +227,12 @@ public partial class WidgetWindow : Window
             Left = left - CardMargin;
             Top = top - CardMargin;
             AgentLog.Logger.Information("Widget moved into a work area of a monitor");
-            if (!_isFullscreenActive && !_isPreviewActive)
+            if (saveUserLayout && !_isFullscreenActive && !_isPreviewActive)
             {
                 _savedUserLeft = Left;
                 _savedUserTop = Top;
-                if (saveUserLayout)
-                {
-                    _settings.LastUserX = Left;
-                    _settings.LastUserY = Top;
-                    _settings.Save();
-                }
+                _settings.SetUserPosition(Left, Top);
+                _settings.Save();
             }
         }
         catch (Exception ex)
@@ -287,14 +285,14 @@ public partial class WidgetWindow : Window
         if (_isFullscreenActive)
         {
             _movedInFullscreen = true;
+            KeepInsideWorkArea(saveUserLayout: false);
             return;
         }
 
         KeepInsideWorkArea(saveUserLayout: false);
         _savedUserLeft = Left;
         _savedUserTop = Top;
-        _settings.LastUserX = Left;
-        _settings.LastUserY = Top;
+        _settings.SetUserPosition(Left, Top);
         _settings.Save();
     }
 
@@ -633,6 +631,8 @@ public partial class WidgetWindow : Window
         {
             SetCollapsedState(_savedUserCollapsed);
         }
+        // A monitor removed or a resolution changed during the game or the preview (design D8).
+        KeepInsideWorkArea(saveUserLayout: true);
     }
 
     public void TriggerPreview(WidgetSettings previewSettings)

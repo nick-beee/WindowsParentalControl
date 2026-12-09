@@ -9,7 +9,7 @@ namespace ParentalControl.Domain.Tests.Widget;
 /// </summary>
 public class WidgetBreakCountdownSourceTests
 {
-    private static string Source(string relative) => File.ReadAllText(Path.Combine(RepoRoot(), relative));
+    private static string Source(string relative) => File.ReadAllText(Path.Combine(RepoRoot(), relative)).Replace("\r\n", "\n");
 
     [Fact]
     public void Only_the_restricted_path_of_the_status_answer_sets_the_countdown()

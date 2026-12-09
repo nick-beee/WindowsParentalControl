@@ -21,6 +21,22 @@ public sealed class WidgetSettings
     public bool AutoCollapseSingleScreen { get; set; } = true;
     public double LastUserX { get; set; } = -1;
     public double LastUserY { get; set; } = -1;
+    /// <summary>
+    /// True once the child dragged the widget. A position at the top or left edge, or on a monitor left of or above
+    /// the primary monitor, is negative, so -1 cannot mark "no position". An older file without this key has a
+    /// position if both values are 0 or more.
+    /// </summary>
+    public bool? HasUserPosition { get; set; }
+
+    [JsonIgnore]
+    public bool HasPosition => HasUserPosition ?? (LastUserX >= 0 && LastUserY >= 0);
+
+    public void SetUserPosition(double x, double y)
+    {
+        LastUserX = x;
+        LastUserY = y;
+        HasUserPosition = true;
+    }
     /// <summary>The last form that the child chose: the Compact Counter (true, the default) or the big form
     /// (widget-break-countdown, design D5).</summary>
     public bool UserCollapsed { get; set; } = true;
