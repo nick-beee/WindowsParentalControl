@@ -37,7 +37,11 @@ All times are local time (CET, UTC+1).
 | 8. After the Break | 20:01 | PASS. After the unlock at 20:01 (the Break ended at 20:00) the counter showed "Pause in 10 Min." (a new cycle). |
 | 9. Drag on the desktop | 20:01 | PASS. The drag saved `LastUserX` 314 and `LastUserY` 260 in widget.json of `Kid`. |
 
-Not checked on the VM: a change of the resolution or of the monitors (the console of VM 103 has one fixed monitor). The xUnit tests of `WidgetPlacement.KeepInside` cover the rule.
+## Re-check of the right edge (20:08–20:12)
+
+After the review, two small fixes followed: a close of the window does not save the form, and a card at the right edge keeps its right edge when the form changes. VM 103 was rolled back to `w11-base` again, the build was installed, and `Kid` signed in without a widget.json. The default Break Rule (45/10) with 300 minutes gave "Pause in 43 Min." (even break pacing: 7 blocks of 43 minutes). After "+" and "−" the card stayed 16 px from the right edge in both forms. VM 103 was rolled back to `w11-base` at 20:12. ![Right edge](img/2026-12-09-break-countdown-8-right-edge.png)
+
+Not checked on the VM: a change of the resolution or of the monitors (the console of VM 103 has one fixed monitor; the xUnit tests of `WidgetPlacement.KeepInside` cover the rule), Alt+Tab, a game that makes its own window topmost, and a display scale other than 100 %.
 
 ## Finding: the first position before the first layout
 
