@@ -41,6 +41,8 @@ public partial class WidgetWindow : Window
     private bool _isPulsing;
     // The child dragged the widget during the Fullscreen Layout: it stays there until the layout ends (design D7).
     private bool _movedInFullscreen;
+    // No saved position: the first size change puts the widget at the top right of the primary work area (design D5).
+    private bool _needsDefaultPlacement;
     private IntPtr _hwnd;
 
     /// <summary>The margin of each card for its shadow, in DIP (WidgetWindow.xaml).</summary>
@@ -67,9 +69,10 @@ public partial class WidgetWindow : Window
         }
         else
         {
-            var size = MeasuredSize();
+            // The window has no size before its first layout (VM 103): the first size change puts it at the top right.
+            _needsDefaultPlacement = true;
             var area = SystemParameters.WorkArea;
-            Left = area.Right - size.Width + CardMargin - CornerGap;
+            Left = area.Right - CollapsedPanel.Width - CardMargin - CornerGap;
             Top = area.Top - CardMargin + CornerGap;
         }
         _savedUserLeft = Left;
@@ -246,6 +249,19 @@ public partial class WidgetWindow : Window
     /// </summary>
     private void OnWidgetSizeChanged()
     {
+        if (_needsDefaultPlacement && ActualWidth > 0)
+        {
+            _needsDefaultPlacement = false;
+            var area = SystemParameters.WorkArea;
+            _savedUserLeft = area.Right - ActualWidth + CardMargin - CornerGap;
+            _savedUserTop = area.Top - CardMargin + CornerGap;
+            if (!_isFullscreenActive && !_isPreviewActive)
+            {
+                Left = _savedUserLeft;
+                Top = _savedUserTop;
+                return;
+            }
+        }
         if (_isPreviewActive) return;
         // Only the place: a form that the child chose during the game stays.
         if (_isFullscreenActive && !_movedInFullscreen) PlaceInFullscreenCorner(_settings);

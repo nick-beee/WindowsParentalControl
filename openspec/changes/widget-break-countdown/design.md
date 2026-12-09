@@ -73,7 +73,7 @@ The change restyles the existing `WidgetWindow`. Rejected: a second window for t
 - **Decline toast.** The same card style with the red accent.
 - **Accent colour.** The border of both forms and the colour of the time follow the remaining time, as before, with the colours of the Notice Overlay: `#38BDF8` (more than 15 minutes), `#F59E0B` (15 minutes or less), `#EF4444` (5 minutes or less, pulse at 1 minute or less). The Break row is amber (`#F59E0B`) at 5 minutes or less before the Break, else `#F8FAFC`.
 - **Size.** The window uses `SizeToContent="WidthAndHeight"`. The fixed sizes of `SetCollapsedState` and `PositionAtCorner` go away; `PositionAtCorner` uses the measured size. The cards have a fixed width, so the window width does not change each second; only the form and the Break row change the size. After a change of the size in the Fullscreen Layout (without a drag of the child), the widget runs `PositionAtCorner` again, so that a bottom corner stays correct.
-- **Default form.** widget.json gets `UserCollapsed` (default true). The first start shows the Compact Counter at the top right of the work area of the primary monitor. A click on "+" or "−" saves the choice. The Fullscreen Layout does not save its collapse.
+- **Default form.** widget.json gets `UserCollapsed` (default true). The first start shows the Compact Counter at the top right of the work area of the primary monitor. A click on "+" or "−" saves the choice. The Fullscreen Layout does not save its collapse. The window has no size before its first layout, so the first size change puts it at the top right (found on VM 103).
 
 ### D6. Texts
 
@@ -104,7 +104,7 @@ New keys of `AgentTexts` ("de", "en"):
 
 ### D10. No overlap with the Notice Overlay
 
-`WidgetPlacement.NoticeTop(Rect notice, Rect? widget, double monitorBottom, double gap)` returns the top of the Notice Overlay. Without a widget, or if the notice at its normal place does not intersect the widget, it is the normal top. Else it is `widget.Bottom + gap`, or `widget.Top - gap - notice.Height` if the notice does not fit below the widget on the monitor. `NoticeOverlayWindow` gets a function that gives the rectangle of the widget (null if the widget is hidden) and uses `NoticeTop` at each placement and at each `KeepOnTop` (every second while a notice shows), so a drag of the widget during a notice moves the notice too. The gap is 8 DIP. The widget rectangle is the visible card, without the shadow margin.
+`WidgetPlacement.NoticeTop(Rect notice, Rect? widget, double monitorBottom, double gap)` returns the top of the Notice Overlay. Without a widget, or if the notice at its normal place does not intersect the widget, it is the normal top. Else it is `widget.Bottom + gap`, or `widget.Top - gap - notice.Height` if the notice does not fit below the widget on the monitor. `NoticeOverlayWindow` gets a function that gives the rectangle of the widget (null if the widget is hidden) and uses `NoticeTop` at each placement and at each `KeepOnTop` (every second while a notice shows), so a drag of the widget during a notice moves the notice too. Because the overlay is placed again each second, it also follows the monitor of the foreground window while it shows; before, it stayed on the monitor of its first placement. The gap is 8 DIP. The widget rectangle is the visible card, without the shadow margin.
 
 ### D11. WinAPI and storage
 
