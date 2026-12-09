@@ -672,11 +672,36 @@ public partial class WidgetWindow : Window
     /// <summary>A choice of the child: in the user layout, widget.json keeps it (design D5).</summary>
     private void ChooseForm(bool collapse)
     {
+        // A card at the right edge of its work area keeps its right edge when the form changes its width.
+        var keepRight = AtRightEdge();
+        var oldRight = Left + ActualWidth;
         SetCollapsedState(collapse);
+        if (keepRight)
+        {
+            UpdateLayout();
+            Left = oldRight - ActualWidth;
+        }
         if (_isFullscreenActive || _isPreviewActive) return;
         _savedUserCollapsed = collapse;
         _settings.UserCollapsed = collapse;
         _settings.Save();
+    }
+
+    /// <summary>True if the right edge of the card is at most <see cref="CornerGap"/> (plus 4) from the right edge of
+    /// the work area of its monitor.</summary>
+    private bool AtRightEdge()
+    {
+        if (!IsVisible || ActualWidth <= 0) return false;
+        try
+        {
+            var cardRight = Left + ActualWidth - CardMargin;
+            var area = ToDip(WinFormsScreen.FromHandle(_hwnd).WorkingArea);
+            return area.Right - cardRight <= CornerGap + 4 && cardRight <= area.Right + 1;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private void CollapseBtn_Click(object sender, RoutedEventArgs e) => ChooseForm(true);
@@ -714,6 +739,7 @@ public partial class WidgetWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         e.Cancel = true;
-        ChooseForm(true);
+        // Not a choice of the child: widget.json keeps the last form that the child chose.
+        SetCollapsedState(true);
     }
 }
