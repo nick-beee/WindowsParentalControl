@@ -160,6 +160,23 @@ internal static class TodayChecks
         Debug.Assert(moved is null && ScheduleExceptionRepository.GetForDate(user.Id, moment.Today) is null
             && ScheduleExceptionRepository.GetForDate(user.Id, yesterday) is null, "2.5: a grant of yesterday should move no end");
         Debug.Assert(UsageRepository.GetUsage(user.Id, yesterday)?.BonusMinutes == 30, "2.5: the grant of yesterday should add its bonus");
+
+        // Server Mode (design D7): the schedule belongs to the Policy Server, so a grant on the PC only adds the bonus.
+        using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        ServerLinkRepository.Save(new ServerLink("https://policy.test:8443", "today-grant-device", key.ExportSubjectPublicKeyInfo(), null));
+        try
+        {
+            var bonusBefore = UsageRepository.GetUsage(user.Id, moment.Today)?.BonusMinutes ?? 0;
+            moved = TodayCommands.GrantToday(user.Id, moment.Today, 30);
+            Debug.Assert(moved is null && ScheduleExceptionRepository.GetForDate(user.Id, moment.Today) is null,
+                "2.5: a grant in Server Mode should move no end");
+            Debug.Assert(UsageRepository.GetUsage(user.Id, moment.Today)?.BonusMinutes == bonusBefore + 30,
+                "2.5: a grant in Server Mode should add the bonus");
+        }
+        finally
+        {
+            ServerLinkRepository.Delete();
+        }
     }
 
     /// <summary>Design D4: a revision with <c>breaksOffDate</c> stores the day, a revision without it clears it.</summary>

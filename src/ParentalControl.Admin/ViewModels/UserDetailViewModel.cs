@@ -167,12 +167,8 @@ public partial class UserDetailViewModel : ObservableObject
     {
         var today = ControlTime.Current.Today;
         // bonus-moves-today-end, design D7: in Local Mode the grant moves today's end when its time does not fit. In Server
-        // Mode the schedule belongs to the Policy Server, so the grant only adds the bonus.
-        TimeOnly? movedEnd = null;
-        if (IsServerMode)
-            UsageRepository.AddBonusMinutes(User.Id, today, minutes);
-        else
-            movedEnd = TodayCommands.GrantToday(User.Id, today, minutes);
+        // Mode the schedule belongs to the Policy Server, so GrantToday only adds the bonus.
+        var movedEnd = TodayCommands.GrantToday(User.Id, today, minutes);
         EventRepository.LogEvent(User.Sid, EventType.LOGIN, movedEnd is { } end
             ? $"Admin granted +{minutes}m bonus time, today until {Domain.Schedule.TodayEnd.Text(end)}"
             : $"Admin granted +{minutes}m bonus time");

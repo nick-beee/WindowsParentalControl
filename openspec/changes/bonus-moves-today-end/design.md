@@ -43,7 +43,7 @@ Consequences:
 
 ### D3. The card has no extra row
 
-- PC bot and server bot: each approval option gets the label `ParentTelegramTexts.ApproveMinutesButton(m)` ("✅ +30 Min. erlauben") if its time fits, else `TodayTelegramTexts.ApproveUntilButton(m, end)` ("✅ +30 Min. (bis 20:35)"). With at least one label with an end, each approval button is its own row and "❌ Ablehnen" is the last row (a long label in a row of three gets cut on a phone). Else the layout stays.
+- PC bot and server bot: each approval option gets the label `ParentTelegramTexts.ApproveMinutesButton(m)` ("✅ +30 Min. erlauben") if its time fits, else `TodayTelegramTexts.ApproveButton(m, end)` ("✅ +30 Min. (bis 20:35)"). With at least one label with an end, each approval button is its own row and "❌ Ablehnen" is the last row (a long label in a row of three gets cut on a phone). Else the layout stays.
 - The card line (only if at least one option moves the end): `TodayTelegramTexts.CardLine(todayEnd)` = "⏰ Heute ist um 20:00 Uhr Schluss. Eine Zustimmung verschiebt das Ende, damit die Zeit reicht."
 - Server: the ticket keeps the marker `e<HHmm>` with today's end, so each edit of the card keeps its line. The ticket has no `x` option for a new card.
 - After a tap: the answer is `ApprovedUntilShort(m, end)` and the edit line is `ApprovedUntil(m, end, time)` if the end moved, else the plain texts. The card line stays in the edit.
@@ -73,7 +73,7 @@ A Grace Request stays open for up to 7 days, so cards from before the update can
 
 ### D7. The Admin app is in scope
 
-The task lists the Parent Menu, the web admin of both hosts and the PC bot. The Admin app (WPF) also has bonus buttons (+15, +30, +60) for today. The rule "each grant of today" covers it, and the change is one call of `TodayCommands.GrantToday` in `UserDetailViewModel.GrantBonus`. The Admin app runs in another process, so the service shows the message of the later end at its next tick (D5). Its texts stay English. In Server Mode the schedule belongs to the Policy Server, so the bonus buttons of the Admin app then only add the local bonus, as before (found in the apply: the PC must not write a local exception in Server Mode).
+The task lists the Parent Menu, the web admin of both hosts and the PC bot. The Admin app (WPF) also has bonus buttons (+15, +30, +60) for today. The rule "each grant of today" covers it, and the change is one call of `TodayCommands.GrantToday` in `UserDetailViewModel.GrantBonus`. The Admin app runs in another process, so the service shows the message of the later end at its next tick (D5). Its texts stay English. In Server Mode the schedule belongs to the Policy Server, so `GrantToday` then only adds the local bonus, as before (found in the apply: the PC must not write a local exception in Server Mode). The admin routes of the PC answer 403 and the PC bot does not poll in Server Mode, so only the Admin app reaches this case; the guard is in `GrantToday` so that each PC path has it.
 
 ### D8. No change of the Server Mode protocol
 
