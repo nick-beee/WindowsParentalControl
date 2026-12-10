@@ -100,7 +100,7 @@ Note: the first click at 10:13:56 did not reach the service, because the SSH tun
 
 ## Finding: the Fitting End does not count a Break that is already near
 
-The +15 at 10:14:23 gave the end 10:35. At that time 16.5 minutes of Allowance Time were left, and the continuous use was 39 of 41 minutes. The Fitting End counts the Breaks of a new Break Plan of the remaining 16 minutes: none. But the running cycle had a Break 5 minutes later:
+The +15 at 10:14:23 gave the end 10:35. At that time 16.5 minutes of Allowance Time were left, and the continuous use was 39 minutes. The Fitting End counts the Breaks of a new Break Plan of the remaining 16 minutes: none. But the running cycle had a Break 5 minutes later, at about 45 minutes of continuous use:
 
 ```
 2026-12-10 10:19:58.065 [INF] Break of Kid starts: 10 min until 10:29
@@ -112,6 +112,8 @@ The +15 at 10:14:23 gave the end 10:35. At that time 16.5 minutes of Allowance T
 ```
 
 At the lock at 10:35 `VmTool usage Kid` gave `used=98 bonus=45`: 7 of the 105 minutes were not usable. The code follows the spec ("plus the Breaks of the Break Plan of that time", `TodayEnd.FittingEnd`), so this is not a defect of the implementation against 6.3. It is a gap of the rule: the Fitting End does not use the continuous use of the running cycle. A follow-up change can add the Break that the current cycle reaches before the time ends.
+
+Side note: at 10:14:45 `GET /api/admin/breaks` gave `breakPointMinutes` 41, and the tile of the web admin showed "Nächste Pause in 2 Min.". The Break came about 3 minutes later than that. The Compact Counter ("Pause in 5 Min.") and the break warnings were correct.
 
 ![After the Break: the end caps the time](img/2026-12-10-bonus-moves-today-end-vm102-8-after-break.png)
 
