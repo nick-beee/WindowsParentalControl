@@ -34,6 +34,10 @@ public static class AgentTexts
         ("widget_break_in", "Pause in {minutes} Min.", "Break in {minutes} min"),
         ("widget_break_now", "Pause gleich", "Break now"),
         ("widget_today_left", "Heute noch {time}", "{time} left today"),
+        // The remaining time in whole minutes, rounded up (widget-minutes-only, design D2).
+        ("widget_time_minutes", "{minutes} Min.", "{minutes} min"),
+        ("widget_time_hours", "{hours} Std.", "{hours} h"),
+        ("widget_time_hours_minutes", "{hours} Std. {minutes} Min.", "{hours} h {minutes} min"),
         ("widget_settings_tooltip", "Einstellungen für Vollbild", "Fullscreen Settings"),
         ("widget_collapse_tooltip", "Widget verkleinern", "Collapse Widget"),
         ("widget_expand_tooltip", "Widget vergrößern", "Expand Widget"),
@@ -125,18 +129,43 @@ public static class AgentTexts
             ? texts["widget_break_now"]
             : texts.Format("widget_break_in", ("minutes", (seconds + 59) / 60));
 
-    /// <summary>The row of the remaining time of the Compact Counter, for example "Heute noch 1:05:23".</summary>
-    public static string TodayLeft(TextSet texts, int seconds) =>
-        texts.Format("widget_today_left", ("time", WidgetTime(seconds)));
-
-    /// <summary>The time format of the widget: "mm:ss" under one hour, else "h:mm:ss"; 0 or less gives "00:00".</summary>
-    public static string WidgetTime(int totalSeconds)
+    /// <summary>
+    /// The parts of the Break Countdown row (widget-minutes-only, design D3): the text before the number, the number and
+    /// the text after it, so that the widget can show the number larger. The split is at the placeholder
+    /// <c>{minutes}</c> of <c>widget_break_in</c>. For 0 seconds or less, or for a text without a plain
+    /// <c>{minutes}</c>, <see cref="BreakInParts.Number"/> is null and <see cref="BreakInParts.Before"/> has the whole text.
+    /// </summary>
+    public static BreakInParts BreakInSplit(TextSet texts, int seconds)
     {
-        if (totalSeconds <= 0) return "00:00";
-        var hours = totalSeconds / 3600;
-        var minutes = totalSeconds % 3600 / 60;
-        var seconds = totalSeconds % 60;
-        return hours > 0 ? $"{hours}:{minutes:D2}:{seconds:D2}" : $"{minutes:D2}:{seconds:D2}";
+        if (seconds <= 0) return new BreakInParts(texts["widget_break_now"], null, string.Empty);
+        var minutes = (seconds + 59) / 60;
+        var template = texts["widget_break_in"];
+        const string placeholder = "{minutes}";
+        var at = template.IndexOf(placeholder, StringComparison.Ordinal);
+        if (at < 0) return new BreakInParts(BreakIn(texts, seconds), null, string.Empty);
+        return new BreakInParts(
+            TextTemplate.Fill(template[..at], ("minutes", minutes)),
+            minutes.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            TextTemplate.Fill(template[(at + placeholder.Length)..], ("minutes", minutes)));
+    }
+
+    /// <summary>The row of the remaining time of the Compact Counter, for example "Heute noch 1 Std. 6 Min.".</summary>
+    public static string TodayLeft(TextSet texts, int seconds) =>
+        texts.Format("widget_today_left", ("time", WidgetTime(texts, seconds)));
+
+    /// <summary>
+    /// The remaining time of the widget in whole minutes, rounded up (widget-minutes-only, design D1): "42 Min." under
+    /// 60 minutes, "1 Std. 6 Min." from 60 minutes, "2 Std." for whole hours; 0 seconds or less gives "0 Min.".
+    /// </summary>
+    public static string WidgetTime(TextSet texts, int totalSeconds)
+    {
+        var totalMinutes = totalSeconds <= 0 ? 0 : (totalSeconds + 59) / 60;
+        var hours = totalMinutes / 60;
+        var minutes = totalMinutes % 60;
+        if (hours == 0) return texts.Format("widget_time_minutes", ("minutes", minutes));
+        return minutes == 0
+            ? texts.Format("widget_time_hours", ("hours", hours))
+            : texts.Format("widget_time_hours_minutes", ("hours", hours), ("minutes", minutes));
     }
 
     /// <summary>The tooltip of the tray icon for the remaining time.</summary>
@@ -150,3 +179,9 @@ public static class AgentTexts
             : texts.Format("tray_remaining_minutes", ("minutes", minutes));
     }
 }
+
+/// <summary>
+/// The Break Countdown row in three parts (widget-minutes-only, design D3). <see cref="Number"/> is null when the row
+/// has no number, for example "Pause gleich".
+/// </summary>
+public sealed record BreakInParts(string Before, string? Number, string After);
