@@ -18,3 +18,4 @@
 - [x] 3.1 `dotnet test tests/ParentalControl.Domain.Tests` and `dotnet build -p:EnableWindowsTargeting=true` on the Mac.
 - [x] 3.2 VM 103 (Windows 11): install the build, sign in as `Kid` with a Break Rule on, and take screenshots of the Compact Counter and the big form. The number must not clip and the row must stay aligned. Record in `docs/test-runs/2026-12-10-widget-minutes-only-vm103.md`.
   - Done: PASS on 2026-12-10, see `docs/test-runs/2026-12-10-widget-minutes-only-vm103.md`. `WINVM=winvm11 scripts/vm-test.sh` printed `ALL ASSERTIONS PASSED`.
+  - Done: the Compact Counter in the Fullscreen Layout (opacity 0.6) on VM 103 too, on request of the parent: the larger number stays readable.
