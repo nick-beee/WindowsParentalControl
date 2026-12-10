@@ -2,7 +2,7 @@ namespace ParentalControl.Core;
 
 public static class AppVersion
 {
-    public const string Current = "1.7.3";
-    public const string DisplayName = "v1.7.3";
+    public const string Current = "1.7.4";
+    public const string DisplayName = "v1.7.4";
     public const string GitHubRepo = "nick-beee/WindowsParentalControl";
 }
