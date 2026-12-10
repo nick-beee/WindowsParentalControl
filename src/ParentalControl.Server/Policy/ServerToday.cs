@@ -99,6 +99,22 @@ public static class ServerToday
     public static bool ExtendTo(DbSession db, PolicyUserRow user, DateOnly today, TimeOnly end, DateTimeOffset nowUtc) =>
         Current(db, user.Id, today) is { } current && end > current.End && MoveEnd(db, user.Id, today, end, nowUtc);
 
+    /// <summary>
+    /// A Bonus Grant (change <c>bonus-moves-today-end</c>, design D1): for a grant of today, the Fitting End of the grant
+    /// first (it reads today's grants and adds <paramref name="minutes"/>), then the grant, then today's end moves to the
+    /// Fitting End if it is later. A grant of another day only adds the grant. The caller makes the revision in the same
+    /// transaction. Returns the id of the grant and the moved end, or null if the end did not move.
+    /// </summary>
+    public static (string GrantId, TimeOnly? MovedEnd) Grant(DbSession db, DeviceRow device, PolicyUserRow user, DateOnly date, int minutes,
+        DateTimeOffset nowUtc)
+    {
+        var today = DeviceClock.ZoneOf(device.ControlTimeZone).Today(nowUtc);
+        var fit = date == today ? FitEnd(db, device.DeviceId, user, today, TimeOfDay(device, nowUtc), minutes) : null;
+        var grantId = ServerCommandCheck.NewCommandId();
+        PolicyRepository.InsertGrant(db, grantId, device.DeviceId, user.Id, date, minutes, nowUtc);
+        return (grantId, fit is { } end && ExtendTo(db, user, today, end, nowUtc) ? end : null);
+    }
+
     private static bool MoveEnd(DbSession db, long userId, DateOnly today, TimeOnly newEnd, DateTimeOffset nowUtc)
     {
         var existing = Exception(db, userId, today);

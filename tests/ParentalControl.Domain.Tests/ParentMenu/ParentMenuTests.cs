@@ -58,6 +58,7 @@ public class ParentMenuTests
     {
         Assert.Equal("Das Menü war veraltet. Hier ist es neu.", MenuTexts.Stale);
         Assert.Equal("✅ +30 Min. für heute gegeben.", MenuTexts.Granted(30));
+        Assert.Equal("✅ +30 Min. für heute gegeben. Heute bis 20:35 Uhr.", MenuTexts.Granted(30, new TimeOnly(20, 35)));
         Assert.Equal("🌙 <b>Schlafenszeit</b> für Kid\nHeute bis 20:30 Uhr (verlängert)",
             MenuTexts.BedtimeScreen(TelegramMarkup.Html, "Kid", new TimeOnly(20, 30), true));
         Assert.Contains("15 Sekunden", MenuTexts.LockQuestion(TelegramMarkup.Html, "Kid"));

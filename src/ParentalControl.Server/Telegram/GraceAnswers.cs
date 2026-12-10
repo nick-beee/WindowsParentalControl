@@ -29,30 +29,33 @@ internal static class GraceAnswers
     public static string PresetOption(int preset) => "p" + preset.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// The extra choice of a card (bedtime-extension, design D2): the requested minutes, the Fitting End and today's end
-    /// when the card was made. The tap option <c>x&lt;HHmm&gt;</c> carries the Fitting End, so a late tap applies the end
-    /// of the label. The ticket also keeps the marker <c>e&lt;HHmm&gt;</c> with today's end, so each edit of the card keeps
-    /// its line; the marker is not a button. A callback option has at most 8 letters and digits.
+    /// The ends of a card for minutes of today (change <c>bonus-moves-today-end</c>, design D3): today's end when the card
+    /// was made and the Fitting End of each approval option whose time does not fit. The ends are a preview; a tap
+    /// computes the Fitting End again (design D2). The ticket keeps the marker <c>e&lt;HHmm&gt;</c> with today's end, so
+    /// each edit of the card keeps its line; the marker is not a button.
     /// </summary>
-    public sealed record ExtraChoice(int Minutes, TimeOnly FitEnd, TimeOnly TodayEnd)
+    public sealed record CardEnds(TimeOnly TodayEnd, IReadOnlyDictionary<int, TimeOnly> FitEnds)
     {
-        public const char OptionPrefix = 'x';
-        public const char MarkerPrefix = 'e';
-
-        public string Option => OptionPrefix + ParentalControl.Domain.Schedule.TodayEnd.Compact(FitEnd);
-
-        public string Marker => MarkerPrefix + ParentalControl.Domain.Schedule.TodayEnd.Compact(TodayEnd);
-
-        /// <summary>The time of an option or a marker with <paramref name="prefix"/>, or null.</summary>
-        public static TimeOnly? TimeOf(string option, char prefix) =>
-            option.Length == 5 && option[0] == prefix ? ParentalControl.Domain.Schedule.TodayEnd.Parse(option[1..]) : null;
+        public string Marker => MarkerOf(TodayEnd);
     }
 
+    /// <summary>The prefix of the marker with today's end in the options of a ticket.</summary>
+    public const char MarkerPrefix = 'e';
+
+    /// <summary>The prefix of the extra choice of a card of change <c>bedtime-extension</c> (an old card, design D4).</summary>
+    public const char OldExtraPrefix = 'x';
+
+    private static string MarkerOf(TimeOnly end) => MarkerPrefix + TodayEnd.Compact(end);
+
+    /// <summary>The time of an option or a marker with <paramref name="prefix"/> ("x2015", "e2000"), or null.</summary>
+    public static TimeOnly? TimeOf(string option, char prefix) =>
+        option.Length == 5 && option[0] == prefix ? TodayEnd.Parse(option[1..]) : null;
+
     /// <summary>
-    /// The extra choice of a new card, or null: only a request for minutes of today with a Fitting End later than today's
-    /// end (design D2).
+    /// The ends of a new card, or null: only a request for minutes of today with at least one option whose Fitting End is
+    /// later than today's end (design D3).
     /// </summary>
-    public static ExtraChoice? Extra(DbSession db, DeviceRow device, GraceRow request, DateTimeOffset nowUtc)
+    public static CardEnds? Ends(DbSession db, DeviceRow device, GraceRow request, DateTimeOffset nowUtc)
     {
         if (request.Kind == DeviceGraceRequest.KindScheduleChange || request.Minutes <= 0 || device.IsRemoved)
             return null;
@@ -61,52 +64,50 @@ internal static class GraceAnswers
             return null;
         if (ServerToday.Current(db, user.Id, today) is not { } current)
             return null;
-        return ServerToday.FitEnd(db, device.DeviceId, user, today, ServerToday.TimeOfDay(device, nowUtc), request.Minutes) is { } fit
-            ? new ExtraChoice(request.Minutes, fit, current.End)
-            : null;
+        var now = ServerToday.TimeOfDay(device, nowUtc);
+        var ends = new Dictionary<int, TimeOnly>();
+        foreach (var minutes in ParentTelegramTexts.ApproveMinuteOptions(request.Minutes))
+        {
+            if (ServerToday.FitEnd(db, device.DeviceId, user, today, now, minutes) is { } fit)
+                ends[minutes] = fit;
+        }
+        return ends.Count > 0 ? new CardEnds(current.End, ends) : null;
     }
 
-    /// <summary>The extra choice that the ticket of a card offers, or null.</summary>
-    public static ExtraChoice? ExtraOf(TicketRow ticket, GraceRow request)
-    {
-        var fit = ticket.Options.Select(o => ExtraChoice.TimeOf(o, ExtraChoice.OptionPrefix)).FirstOrDefault(t => t is not null);
-        var end = ticket.Options.Select(o => ExtraChoice.TimeOf(o, ExtraChoice.MarkerPrefix)).FirstOrDefault(t => t is not null);
-        return fit is { } f && end is { } e ? new ExtraChoice(request.Minutes, f, e) : null;
-    }
+    /// <summary>Today's end of the line of a card, from the marker of its ticket, or null.</summary>
+    private static TimeOnly? LineEnd(TicketRow ticket) =>
+        ticket.Options.Select(o => TimeOf(o, MarkerPrefix)).FirstOrDefault(t => t is not null);
 
     /// <summary>The options of a new card.</summary>
-    public static List<string> Options(GraceRow request, ExtraChoice? extra = null)
+    public static List<string> Options(GraceRow request, CardEnds? ends = null)
     {
         if (request.Kind == DeviceGraceRequest.KindScheduleChange)
             return [ApproveDay, ApproveWeek, DeclineMenu];
         var options = ParentTelegramTexts.ApproveMinuteOptions(request.Minutes).Select(MinutesOption).ToList();
-        if (extra is not null)
-        {
-            options.Add(extra.Option);
-            options.Add(extra.Marker);
-        }
+        if (ends is not null)
+            options.Add(ends.Marker);
         options.Add(DeclineMenu);
         return options;
     }
 
-    /// <summary>The text of the card: the device, the request and the reason of the child, escaped; the line of the extra choice.</summary>
-    public static string Card(TelegramMarkup m, DeviceRow device, GraceRow request, ExtraChoice? extra = null)
+    /// <summary>The text of the card: the device, the request and the reason of the child, escaped; the line about today's end.</summary>
+    public static string Card(TelegramMarkup m, DeviceRow device, GraceRow request, TimeOnly? lineEnd = null)
     {
         var created = TimeZoneInfo.ConvertTime(request.CreatedAt, DeviceClock.ZoneOf(device.ControlTimeZone).Zone).DateTime;
         var body = request.Kind == DeviceGraceRequest.KindScheduleChange
             ? ParentTelegramTexts.GraceRequestScheduleChange(request.Username, request.TargetDate ?? request.Date, request.Minutes,
                 request.RequestedStart ?? "", request.RequestedEnd ?? "", request.Reason, created, m)
             : ParentTelegramTexts.GraceRequestExtension(request.Username, request.Minutes, request.Reason, created, m);
-        var line = extra is null ? "" : "\n" + TodayTelegramTexts.CardLine(extra.TodayEnd, extra.FitEnd);
+        var line = lineEnd is { } end ? "\n" + TodayTelegramTexts.CardLine(end) : "";
         return ParentTelegramTexts.DeviceHeader(device.Name, m) + "\n" + body + line;
     }
 
-    /// <summary>The card of a ticket, with the line of its extra choice.</summary>
+    /// <summary>The card of a ticket, with the line of its marker.</summary>
     private static string Card(TelegramMarkup m, DeviceRow device, GraceRow request, TicketRow ticket) =>
-        Card(m, device, request, ExtraOf(ticket, request));
+        Card(m, device, request, LineEnd(ticket));
 
-    /// <summary>The keyboard of a new card: the buttons of the PC bot, and the extra choice as its own row.</summary>
-    public static JsonObject CardKeyboard(long ticketId, GraceRow request, ExtraChoice? extra = null)
+    /// <summary>The keyboard of a new card: the buttons of the PC bot, with the end on each approval that moves it.</summary>
+    public static JsonObject CardKeyboard(long ticketId, GraceRow request, CardEnds? ends = null)
     {
         if (request.Kind == DeviceGraceRequest.KindScheduleChange)
             return Keyboard.Rows(ticketId,
@@ -115,14 +116,10 @@ internal static class GraceAnswers
                 [(ParentTelegramTexts.ApproveWeeklyButton, ApproveWeek)],
                 [(ParentTelegramTexts.DeclineButton, DeclineMenu)],
             ]);
-        var buttons = ParentTelegramTexts.ApproveMinuteOptions(request.Minutes)
-            .Select(v => (ParentTelegramTexts.ApproveMinutesButton(v), MinutesOption(v)))
-            .Append((ParentTelegramTexts.DeclineButton, DeclineMenu)).ToList();
-        var rows = buttons.Count <= 3
-            ? [buttons]
-            : buttons.Select((b, i) => (b, i)).GroupBy(x => x.i / 2).Select(g => g.Select(x => x.b).ToList()).ToList();
-        if (extra is not null)
-            rows.Insert(0, [(TodayTelegramTexts.ExtendButton(extra.Minutes, extra.FitEnd), extra.Option)]);
+        var approvals = ParentTelegramTexts.ApproveMinuteOptions(request.Minutes)
+            .Select(v => (TodayTelegramTexts.ApproveButton(v, ends?.FitEnds.TryGetValue(v, out var end) == true ? end : null), MinutesOption(v)))
+            .ToList();
+        var rows = TodayTelegramTexts.CardRows(approvals, (ParentTelegramTexts.DeclineButton, DeclineMenu), ends is not null);
         return Keyboard.Rows(ticketId, rows.Select(r => r.AsEnumerable()));
     }
 
@@ -133,8 +130,8 @@ internal static class GraceAnswers
 
     private static bool IsAllowed(TicketRow ticket, string option)
     {
-        // The marker of the extra choice is data of the card, not a button.
-        if (ExtraChoice.TimeOf(option, ExtraChoice.MarkerPrefix) is not null)
+        // The marker of today's end is data of the card, not a button.
+        if (TimeOf(option, MarkerPrefix) is not null)
             return false;
         if (ticket.Options.Contains(option))
             return true;
@@ -194,13 +191,13 @@ internal static class GraceAnswers
         }
         if (tap.Option.StartsWith('m') && int.TryParse(tap.Option[1..], NumberStyles.None, CultureInfo.InvariantCulture, out var minutes))
         {
-            ApproveMinutes(c, bot, ticket, request, device, minutes, null, target);
+            ApproveMinutes(c, bot, ticket, request, device, minutes, target);
             return;
         }
-        if (ExtraChoice.TimeOf(tap.Option, ExtraChoice.OptionPrefix) is { } fitEnd)
+        if (TimeOf(tap.Option, OldExtraPrefix) is not null)
         {
-            // The extra choice is only for the requested minutes (design D2).
-            ApproveMinutes(c, bot, ticket, request, device, request.Minutes, fitEnd, target);
+            // The extra row of a card from before the update: an approval of the requested minutes (design D4).
+            ApproveMinutes(c, bot, ticket, request, device, request.Minutes, target);
             return;
         }
         c.Actions.Add(new AnswerAction(tap.CallbackId, ServerTelegramTexts.UnknownButton));
@@ -254,40 +251,34 @@ internal static class GraceAnswers
         }
     }
 
-    /// <param name="laterEnd">The end of the extra choice (bedtime-extension, design D2), or null for the plain approval.</param>
+    /// <summary>
+    /// An approval of minutes: the Bonus Grant and, for a request of today whose time does not fit, today's end at the
+    /// Fitting End of the tap (change <c>bonus-moves-today-end</c>, design D1, D2), one revision and the decision.
+    /// </summary>
     private static void ApproveMinutes(TelegramBot.UpdateContext c, TelegramBot bot, TicketRow ticket, GraceRow request, DeviceRow device,
-        int minutes, TimeOnly? laterEnd, CardTarget target)
+        int minutes, CardTarget target)
     {
-        var today = DeviceClock.ZoneOf(device.ControlTimeZone).Today(c.Now);
-        if (laterEnd is not null && request.Date != today)
-        {
-            // The request stays open; the plain approval and the decline still work.
-            Answer(c, target, TodayTelegramTexts.DayOver);
-            return;
-        }
         if (PolicyRepository.GetUserBySid(c.Db, device.DeviceId, request.Sid) is not { Removed: false } user)
         {
             Answer(c, target, ServerTelegramTexts.UserGone);
             return;
         }
+        TimeOnly? movedEnd = null;
         var committed = Commit(c, bot, ticket, request, device, target, db =>
         {
-            var grantId = ServerCommandCheck.NewCommandId();
-            PolicyRepository.InsertGrant(db, grantId, device.DeviceId, user.Id, request.Date, minutes, c.Now);
-            // An end that is already the same or later stays (design D2).
-            var moved = laterEnd is { } end && ServerToday.ExtendTo(db, user, today, end, c.Now);
+            var (grantId, moved) = ServerToday.Grant(db, device, user, request.Date, minutes, c.Now);
+            movedEnd = moved;
             return (RequestDecisionKinds.ApprovedMinutes, minutes, request.Date, null, null, null,
-                $"+{minutes} min for {PolicyRepository.Date(request.Date)} ({grantId})" + (moved ? $", end {TodayEnd.Text(laterEnd!.Value)}" : ""));
+                $"+{minutes} min for {PolicyRepository.Date(request.Date)} ({grantId})" + (moved is { } end ? $", end {TodayEnd.Text(end)}" : ""));
         });
         if (!committed)
             return;
         var offline = IsOffline(device, c.Now);
         var local = Local(device, c.Now);
-        var finalEnd = laterEnd is null ? null : ServerToday.Current(c.Db, user.Id, today)?.End;
-        Answer(c, target, finalEnd is { } shown ? TodayTelegramTexts.ApprovedUntilShort(minutes, shown) : $"+{minutes} Min. erlaubt!");
+        Answer(c, target, movedEnd is { } shown ? TodayTelegramTexts.ApprovedUntilShort(minutes, shown) : $"+{minutes} Min. erlaubt!");
         c.Actions.Add(new EditAction(target.ChatId, target.MessageId,
             m => Card(m, device, request, ticket) + "\n\n"
-                 + (finalEnd is { } e ? TodayTelegramTexts.ApprovedUntil(minutes, e, local) : ServerTelegramTexts.ApprovedMinutes(minutes, local))
+                 + (movedEnd is { } e ? TodayTelegramTexts.ApprovedUntil(minutes, e, local) : ServerTelegramTexts.ApprovedMinutes(minutes, local))
                  + (offline ? "\n" + ServerTelegramTexts.Offline : ""),
             Keyboard.None()));
     }

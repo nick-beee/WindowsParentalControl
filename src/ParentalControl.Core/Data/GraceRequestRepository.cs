@@ -128,6 +128,26 @@ public static class GraceRequestRepository
         };
     }
 
+    /// <summary>
+    /// Resolves the request only if it is still PENDING. Returns false if another answer came first, so a double click
+    /// or a retry does not grant the bonus two times.
+    /// </summary>
+    public static bool TryResolvePending(int requestId, string status)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            UPDATE grace_requests
+            SET status = @status,
+                resolved_at = @resolvedAt
+            WHERE id = @id AND status = 'PENDING'
+            """;
+        cmd.Parameters.AddWithValue("@status", status.ToUpperInvariant());
+        cmd.Parameters.AddWithValue("@resolvedAt", DateTime.Now.ToString("o"));
+        cmd.Parameters.AddWithValue("@id", requestId);
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
     public static void Resolve(int requestId, string status, string? declineReason = null)
     {
         using var connection = DatabaseManager.CreateConnection();

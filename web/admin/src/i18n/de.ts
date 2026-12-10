@@ -648,8 +648,8 @@ export const de = {
   todayBreaksOnDone: (user: string) => `Die Pausen für ${user} gelten heute wieder.`,
   todayLoadFailed: 'Der Stand von heute ist nicht geladen.',
   todayGroupLabel: (user: string) => `Heute für ${user}`,
-  approveUntil: (minutes: number, end: string) => `+${minutes} Min. und bis ${end} Uhr`,
-  approveUntilHint: (end: string) => `Damit die Zeit reicht, braucht es bis ${end} Uhr.`,
+  approveUntil: (end: string) => `Annehmen (bis ${end})`,
+  approveUntilHint: (end: string) => `Das Ende von heute geht auf ${end} Uhr, damit die Zeit reicht.`,
   offTodayBadge: 'Heute aus',
 }
 

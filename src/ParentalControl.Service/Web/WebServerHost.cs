@@ -236,12 +236,15 @@ public sealed class WebServerHost : BackgroundService
                 ?? UserRepository.GetAll().FirstOrDefault(u => u.Username.Equals(targetUsername, StringComparison.OrdinalIgnoreCase));
             if (user != null)
             {
-                var today = ControlTime.Current.Today;
-                UsageRepository.AddBonusMinutes(user.Id, today, minutes);
-                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Admin granted +{minutes}m via Telegram");
-                return Task.FromResult(true);
+                // bonus-moves-today-end, design D1, D5: the grant moves today's end when its time does not fit. No bonus
+                // message here (telegram-menu); the tick shows the message of a later end.
+                var movedEnd = TodayCommands.GrantToday(user.Id, ControlTime.Current.Today, minutes);
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, movedEnd is { } end
+                    ? $"Admin granted +{minutes}m via Telegram, today until {TodayEnd.Text(end)}"
+                    : $"Admin granted +{minutes}m via Telegram");
+                return Task.FromResult<(bool, TimeOnly?)>((true, movedEnd));
             }
-            return Task.FromResult(false);
+            return Task.FromResult<(bool, TimeOnly?)>((false, null));
         };
 
         TelegramBotService.OnGetActiveSessionsRequested = () =>
@@ -917,24 +920,25 @@ public sealed class WebServerHost : BackgroundService
             var userId = doc.RootElement.GetProperty("userId").GetInt32();
             var minutes = doc.RootElement.GetProperty("minutes").GetInt32();
 
-            var today = ControlTime.Current.Today;
-            UsageRepository.AddBonusMinutes(userId, today, minutes);
+            // bonus-moves-today-end, design D1, D5, D6: the grant moves today's end when its time does not fit; the child
+            // gets one message, with the end if it moved; the answer names the moved end.
+            var endBefore = TodayNotices.EndToday(userId);
+            var movedEnd = TodayCommands.GrantToday(userId, ControlTime.Current.Today, minutes);
             var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == userId);
             if (user != null)
             {
-                EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin granted +{minutes}m bonus");
+                EventRepository.LogEvent(user.Sid, EventType.LOGIN, movedEnd is { } until
+                    ? $"Web Admin granted +{minutes}m bonus, today until {TodayEnd.Text(until)}"
+                    : $"Web Admin granted +{minutes}m bonus");
+                var laterEnd = TodayNotices.Take(userId, endBefore);
                 var active = SessionManager.GetSessionsForInfo(user.Sid).FirstOrDefault();
                 if (active.Sid != null)
-                {
-                    var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
-                    {
-                        ["minutes"] = minutes.ToString()
-                    });
-                    NotificationManager.SendMessage(active.SessionId, "Parental Control", msg, false, 15);
-                }
+                    ShowBonusMessage(active.SessionId, minutes, laterEnd);
             }
 
-            return Results.Ok(new { success = true });
+            return movedEnd is { } end
+                ? Results.Ok(new { success = true, todayEnd = TodayEnd.Text(end) })
+                : Results.Ok(new { success = true });
         });
 
         // Web Admin Force Logoff API. The Server Command sign_out runs the same code (ParentActions).
@@ -1036,56 +1040,34 @@ public sealed class WebServerHost : BackgroundService
             var requestId = doc.RootElement.GetProperty("requestId").GetInt32();
             var action = doc.RootElement.GetProperty("action").GetString();
             var minutes = doc.RootElement.TryGetProperty("minutes", out var m) ? m.GetInt32() : 0;
-            // bedtime-extension, design D2: an approval with a later end carries the end of its button.
-            TimeOnly? extendEnd = null;
-            if (doc.RootElement.TryGetProperty("extendEnd", out var e) && e.ValueKind != JsonValueKind.Null)
-            {
-                extendEnd = e.ValueKind == JsonValueKind.String ? TodayEnd.Parse(e.GetString()) : null;
-                if (extendEnd is null)
-                    return Results.BadRequest(new { error = "Das Ende ist nicht gültig (Format HH:mm)." });
-            }
-
+            // bonus-moves-today-end, design D3: each approval of a request of today moves today's end when its time does
+            // not fit. The field "extendEnd" of change bedtime-extension is ignored.
             var req = GraceRequestRepository.GetById(requestId);
             if (req == null) return Results.NotFound();
-            if (extendEnd is not null && (action != "approve" || req.Date != ControlTime.Current.Today))
-                return Results.Conflict(new { error = TodayTelegramTexts.DayOver });
 
+            TimeOnly? movedEnd = null;
             if (action == "approve")
             {
                 var endBefore = TodayNotices.EndToday(req.UserId);
-                GraceRequestRepository.Resolve(requestId, "APPROVED");
-                UsageRepository.AddBonusMinutes(req.UserId, req.Date, minutes);
-                if (extendEnd is { } end)
-                    TodayCommands.ExtendTo(req.UserId, end);
+                if (!GraceRequestRepository.TryResolvePending(requestId, "APPROVED"))
+                    return Results.Conflict(new { error = "already_resolved" });
+                movedEnd = TodayCommands.GrantToday(req.UserId, req.Date, minutes);
                 var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
                 if (user != null)
                 {
-                    EventRepository.LogEvent(user.Sid, EventType.LOGIN, extendEnd is { } until
+                    EventRepository.LogEvent(user.Sid, EventType.LOGIN, movedEnd is { } until
                         ? $"Web Admin approved Request #{requestId} (+{minutes}m, today until {TodayEnd.Text(until)})"
                         : $"Web Admin approved Request #{requestId} (+{minutes}m)");
                     var laterEnd = TodayNotices.Take(req.UserId, endBefore);
                     var active = SessionManager.GetSessionsForInfo(user.Sid).FirstOrDefault();
                     if (active.Sid != null)
-                    {
-                        if (laterEnd is not null)
-                        {
-                            var (title, body) = TodayNotices.BonusMessage(SessionTexts.For(SettingsRepository.GetLanguagePreset()), minutes, laterEnd);
-                            NotificationManager.SendMessage(active.SessionId, title, body, false, 20);
-                        }
-                        else
-                        {
-                            var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
-                            {
-                                ["minutes"] = minutes.ToString()
-                            });
-                            NotificationManager.SendMessage(active.SessionId, "Parental Control", msg, false, 15);
-                        }
-                    }
+                        ShowBonusMessage(active.SessionId, minutes, laterEnd);
                 }
             }
             else
             {
-                GraceRequestRepository.Resolve(requestId, "DECLINED");
+                if (!GraceRequestRepository.TryResolvePending(requestId, "DECLINED"))
+                    return Results.Conflict(new { error = "already_resolved" });
                 var user = UserRepository.GetAll().FirstOrDefault(u => u.Id == req.UserId);
                 if (user != null)
                 {
@@ -1093,7 +1075,9 @@ public sealed class WebServerHost : BackgroundService
                 }
             }
 
-            return Results.Ok(new { success = true });
+            return movedEnd is { } end
+                ? Results.Ok(new { success = true, todayEnd = TodayEnd.Text(end) })
+                : Results.Ok(new { success = true });
         });
 
         // Admin Trigger Capture API (Single-shot or Watch mode)
@@ -1951,6 +1935,25 @@ public sealed class WebServerHost : BackgroundService
         breaksOff = item.BreaksOff,
         breaksFeature = true,
     };
+
+    /// <summary>
+    /// The bonus message of a grant of the web admin: with a later end one message with both values (bedtime-extension,
+    /// design D7), else the bonus text that the parent can edit.
+    /// </summary>
+    private static void ShowBonusMessage(int sessionId, int minutes, TimeOnly? laterEnd)
+    {
+        if (laterEnd is not null)
+        {
+            var (title, body) = TodayNotices.BonusMessage(SessionTexts.For(SettingsRepository.GetLanguagePreset()), minutes, laterEnd);
+            NotificationManager.SendMessage(sessionId, title, body, false, 20);
+            return;
+        }
+        var msg = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
+        {
+            ["minutes"] = minutes.ToString()
+        });
+        NotificationManager.SendMessage(sessionId, "Parental Control", msg, false, 15);
+    }
 
     private static TimeOnly? TryFitEnd(GraceRequest request)
     {

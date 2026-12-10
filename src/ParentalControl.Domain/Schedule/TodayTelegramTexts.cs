@@ -4,9 +4,9 @@ using ParentalControl.Domain.Messages;
 namespace ParentalControl.Domain.Schedule;
 
 /// <summary>
-/// The German Telegram and admin texts of change <c>bedtime-extension</c>: the extra approval choice, the card line, the
-/// command <c>/heute</c> and the answers of the today commands. The bot of the PC (Markdown) and of the server (HTML) use
-/// the same words.
+/// The German Telegram and admin texts of change <c>bedtime-extension</c>: the approval buttons with an end and the card
+/// line (change <c>bonus-moves-today-end</c>), the command <c>/heute</c> and the answers of the today commands. The bot of
+/// the PC (Markdown) and of the server (HTML) use the same words.
 /// </summary>
 public static class TodayTelegramTexts
 {
@@ -27,25 +27,40 @@ public static class TodayTelegramTexts
     /// <summary>The refusal of the day off for a PC without the feature <c>breaks_off_today</c>.</summary>
     public const string FeatureMissing = "Dieser PC kennt „Pausen heute aus“ noch nicht. Bitte aktualisiere Parental Control auf dem PC.";
 
-    /// <summary>The answer of the extra choice for a request whose day is over.</summary>
-    public const string DayOver = "Der Tag der Anfrage ist schon vorbei. Die spätere Zeit gilt nur für heute.";
-
     public const string NoUsers = "Kein eingeschränkter Benutzer.";
 
-    /// <summary>The extra choice of an approval, for example "⏰ +30 Min. und bis 20:15 Uhr".</summary>
-    public static string ExtendButton(int minutes, TimeOnly end) =>
-        $"⏰ +{minutes.ToString(CultureInfo.InvariantCulture)} Min. und bis {TodayEnd.Text(end)} Uhr";
+    /// <summary>
+    /// The label of an approval button (change <c>bonus-moves-today-end</c>, design D3): "✅ +30 Min. erlauben" if the time
+    /// fits before today's end, else "✅ +30 Min. (bis 20:30)" with the Fitting End at the time of the card.
+    /// </summary>
+    public static string ApproveButton(int minutes, TimeOnly? fittingEnd) => fittingEnd is { } end
+        ? $"✅ +{minutes.ToString(CultureInfo.InvariantCulture)} Min. (bis {TodayEnd.Text(end)})"
+        : ParentTelegramTexts.ApproveMinutesButton(minutes);
 
-    /// <summary>The line of a card with the extra choice (design D2).</summary>
-    public static string CardLine(TimeOnly todayEnd, TimeOnly fittingEnd) =>
-        $"⏰ Heute ist um {TodayEnd.Text(todayEnd)} Uhr Schluss. Damit die Zeit reicht, braucht es bis {TodayEnd.Text(fittingEnd)} Uhr.";
+    /// <summary>
+    /// The rows of the buttons of a card for minutes (design D3): with a label that names an end, each approval is its own
+    /// row and the decline is the last row; else all buttons are one row with at most three buttons, or rows of two.
+    /// </summary>
+    public static List<List<T>> CardRows<T>(IReadOnlyList<T> approvals, T decline, bool withEnds)
+    {
+        if (withEnds)
+            return approvals.Select(a => new List<T> { a }).Append([decline]).ToList();
+        var buttons = approvals.Append(decline).ToList();
+        return buttons.Count <= 3
+            ? [buttons]
+            : buttons.Select((b, i) => (b, i)).GroupBy(x => x.i / 2).Select(g => g.Select(x => x.b).ToList()).ToList();
+    }
 
-    /// <summary>The line below a card after the extra choice.</summary>
+    /// <summary>The line of a card with at least one button that moves today's end (design D3).</summary>
+    public static string CardLine(TimeOnly todayEnd) =>
+        $"⏰ Heute ist um {TodayEnd.Text(todayEnd)} Uhr Schluss. Eine Zustimmung verschiebt das Ende, damit die Zeit reicht.";
+
+    /// <summary>The line below a card after an approval that moved today's end.</summary>
     public static string ApprovedUntil(int minutes, TimeOnly end, DateTime answeredLocal) =>
         $"✅ Erlaubt: +{minutes.ToString(CultureInfo.InvariantCulture)} Min. und heute bis {TodayEnd.Text(end)} Uhr " +
         $"(beantwortet um {answeredLocal.ToString("HH:mm:ss", CultureInfo.InvariantCulture)})";
 
-    /// <summary>The short answer of a tap on the extra choice.</summary>
+    /// <summary>The short answer of an approval that moved today's end.</summary>
     public static string ApprovedUntilShort(int minutes, TimeOnly end) =>
         $"+{minutes.ToString(CultureInfo.InvariantCulture)} Min. und bis {TodayEnd.Text(end)} Uhr erlaubt!";
 

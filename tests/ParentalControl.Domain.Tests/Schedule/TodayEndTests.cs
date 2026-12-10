@@ -94,6 +94,14 @@ public class TodayEndTests
         Assert.Equal(T("20:40"), TodayEnd.FittingEnd(T("20:10"), T("08:00"), T("20:00"), 30, null));
 
     [Fact]
+    public void LateTapCountsFromTheTimeOfTheTap()
+    {
+        // bonus-moves-today-end, design D2: no time left at 19:45, +30. The card shows 20:15; a tap at 20:05 needs 20:35.
+        Assert.Equal(T("20:15"), TodayEnd.FittingEnd(T("19:45"), T("08:00"), T("20:00"), 30, null));
+        Assert.Equal(T("20:35"), TodayEnd.FittingEnd(T("20:05"), T("08:00"), T("20:00"), 30, null));
+    }
+
+    [Fact]
     public void ExistingExceptionKeepsMinutesAndStart()
     {
         var limit = new TodaySchedule(120, T("08:00"), T("20:00"));

@@ -40,7 +40,7 @@ export interface GraceRequest {
   createdAt: string
   /**
    * The Fitting End ("HH:mm") of a pending request for minutes of today, if the granted time does not fit before
-   * today's end (bedtime-extension, design D2). Null or missing: no extra choice.
+   * today's end. The approval moves today's end to it (bonus-moves-today-end, design D3). Null or missing: the time fits.
    */
   fitEnd?: string | null
 }

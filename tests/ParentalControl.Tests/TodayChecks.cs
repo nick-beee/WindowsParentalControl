@@ -8,7 +8,8 @@ using ParentalControl.Domain.PolicySync;
 
 /// <summary>
 /// Self-checks of change bedtime-extension (task 2.7): the table <c>today_overrides</c>, the field <c>breaksOffDate</c>
-/// of a Policy Revision, and the schedule exception of a Bedtime Extension. Program.cs calls them; a failed Debug.Assert
+/// of a Policy Revision, and the schedule exception of a Bedtime Extension; and of change bonus-moves-today-end (task
+/// 2.5): a grant that moves today's end. Program.cs calls them; a failed Debug.Assert
 /// stops the run. The checks use their own data folder.
 /// </summary>
 internal static class TodayChecks
@@ -27,6 +28,7 @@ internal static class TodayChecks
             DatabaseManager.Initialize();
             CheckTable(dir);
             CheckBedtime();
+            CheckGrant();
             CheckRevision();
         }
         finally
@@ -113,6 +115,70 @@ internal static class TodayChecks
         Debug.Assert(breaks.BreaksOff && TodayCommands.Item(kid).BreaksOff, "2.7: SetBreaksOff(true) should set the day");
         breaks = TodayCommands.SetBreaksOff(kid, false);
         Debug.Assert(!breaks.BreaksOff && TodayOverrideRepository.GetBreaksOffDate(kid.Id) is null, "2.7: SetBreaksOff(false) should clear the day");
+    }
+
+    /// <summary>
+    /// Change bonus-moves-today-end (task 2.5): a grant of today whose time does not fit moves today's end to the Fitting
+    /// End of the grant, counted once; a grant that fits and a grant of another day move no end.
+    /// </summary>
+    private static void CheckGrant()
+    {
+        var moment = ControlTime.Current.Read();
+        if (moment.TimeOfDay > new TimeOnly(22, 50))
+        {
+            Console.WriteLine("ℹ️ Grant checks skipped: too late in the day for a window end after now.");
+            return;
+        }
+        var user = UserRepository.Upsert("S-1-5-21-999999999-999999999-999999999-9973", "TodayGrant", true);
+        var start = new TimeOnly(0, 0);
+        var end = moment.TimeOfDay.AddMinutes(1);
+        LimitRepository.Upsert(new LimitConfig { UserId = user.Id, DailyMinutes = 20, ScheduleStart = start, ScheduleEnd = end });
+        ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, moment.Today);
+        // No Breaks: the default rule 45/10 would add a Break to the 50 minutes.
+        BreakRepository.SetRule(user.Id, new ParentalControl.Domain.Breaks.BreakRule(false, 45, 10));
+
+        // 20 minutes left and +30: now + 50 minutes, rounded up to 5. A double count would give now + 80.
+        var expected = TodayCommands.FitEnd(user.Id, moment.Today, 30);
+        Debug.Assert(expected is { } e && e > end, "2.5: the time of +30 should not fit before the end " + end);
+        var moved = TodayCommands.GrantToday(user.Id, moment.Today, 30);
+        var exception = ScheduleExceptionRepository.GetForDate(user.Id, moment.Today);
+        Debug.Assert(moved == expected, $"2.5: the grant should move the end to {expected}, moved {moved}");
+        Debug.Assert(exception is { DailyMinutes: 20 } && exception.ScheduleStart == start && exception.ScheduleEnd == expected,
+            "2.5: the exception of today should keep 20 minutes and the start and have the Fitting End");
+        Debug.Assert(UsageRepository.GetUsage(user.Id, moment.Today)?.BonusMinutes == 30, "2.5: the grant should add 30 Bonus Minutes once");
+        Debug.Assert(expected!.Value <= moment.TimeOfDay.AddMinutes(55), "2.5: the Fitting End should count the grant once");
+
+        // A grant that fits (20 + 30 + 5 minutes before 23:58): no new end.
+        LimitRepository.Upsert(new LimitConfig { UserId = user.Id, DailyMinutes = 20, ScheduleStart = start, ScheduleEnd = new TimeOnly(23, 58) });
+        ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, moment.Today);
+        moved = TodayCommands.GrantToday(user.Id, moment.Today, 5);
+        Debug.Assert(moved is null && ScheduleExceptionRepository.GetForDate(user.Id, moment.Today) is null,
+            "2.5: a grant that fits should move no end");
+
+        // A grant of another day: only the bonus of that day.
+        var yesterday = moment.Today.AddDays(-1);
+        LimitRepository.Upsert(new LimitConfig { UserId = user.Id, DailyMinutes = 20, ScheduleStart = start, ScheduleEnd = end });
+        moved = TodayCommands.GrantToday(user.Id, yesterday, 30);
+        Debug.Assert(moved is null && ScheduleExceptionRepository.GetForDate(user.Id, moment.Today) is null
+            && ScheduleExceptionRepository.GetForDate(user.Id, yesterday) is null, "2.5: a grant of yesterday should move no end");
+        Debug.Assert(UsageRepository.GetUsage(user.Id, yesterday)?.BonusMinutes == 30, "2.5: the grant of yesterday should add its bonus");
+
+        // Server Mode (design D7): the schedule belongs to the Policy Server, so a grant on the PC only adds the bonus.
+        using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        ServerLinkRepository.Save(new ServerLink("https://policy.test:8443", "today-grant-device", key.ExportSubjectPublicKeyInfo(), null));
+        try
+        {
+            var bonusBefore = UsageRepository.GetUsage(user.Id, moment.Today)?.BonusMinutes ?? 0;
+            moved = TodayCommands.GrantToday(user.Id, moment.Today, 30);
+            Debug.Assert(moved is null && ScheduleExceptionRepository.GetForDate(user.Id, moment.Today) is null,
+                "2.5: a grant in Server Mode should move no end");
+            Debug.Assert(UsageRepository.GetUsage(user.Id, moment.Today)?.BonusMinutes == bonusBefore + 30,
+                "2.5: a grant in Server Mode should add the bonus");
+        }
+        finally
+        {
+            ServerLinkRepository.Delete();
+        }
     }
 
     /// <summary>Design D4: a revision with <c>breaksOffDate</c> stores the day, a revision without it clears it.</summary>

@@ -88,6 +88,40 @@ public static class TodayCommands
         return MoveEnd(userId, moment.Today, moment.DayOfWeek, end) == TodayRefusal.None;
     }
 
+    /// <summary>
+    /// A grant of Bonus Minutes (change <c>bonus-moves-today-end</c>, design D1): for a grant of today, the Fitting End
+    /// of the grant first (it reads the stored bonus and adds <paramref name="minutes"/>), then the bonus, then today's end
+    /// moves to the Fitting End if it is later. A grant of another day only adds the bonus. In Server Mode the schedule
+    /// belongs to the Policy Server, so a grant on the PC only adds the bonus (design D7). Returns the moved end, or null
+    /// if the end did not move.
+    /// </summary>
+    public static TimeOnly? GrantToday(int userId, DateOnly date, int minutes)
+    {
+        // The bonus is always added. A request can already be APPROVED when this runs, so an error of the end move must
+        // not cancel the bonus; the parent can still move the end with "Schlafenszeit".
+        TimeOnly? fit = null;
+        try
+        {
+            if (minutes > 0 && date == ControlTime.Current.Today && !ServerMode.IsServerModeNow())
+                fit = FitEnd(userId, date, minutes);
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Error(ex, "Grant of {Minutes} min for user {UserId}: the Fitting End failed; only the bonus is added", minutes, userId);
+        }
+        UsageRepository.AddBonusMinutes(userId, date, minutes);
+        if (fit is not { } end) return null;
+        try
+        {
+            return ExtendTo(userId, end) ? end : null;
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Error(ex, "Grant of {Minutes} min for user {UserId}: today's end did not move to {End}", minutes, userId, end);
+            return null;
+        }
+    }
+
     private static TodayRefusal MoveEnd(int userId, DateOnly today, DayOfWeek day, TimeOnly newEnd)
     {
         var existing = ScheduleExceptionRepository.GetForDate(userId, today);

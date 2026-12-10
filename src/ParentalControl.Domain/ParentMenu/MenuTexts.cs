@@ -50,7 +50,10 @@ public static class MenuTexts
         "➕ " + m.Bold("Zeit geben") + " für " + Name(m, name) + "\nWie viel Zeit gibt es heute zusätzlich?";
 
     /// <summary>The result of a grant, for example "✅ +30 Min. für heute gegeben."</summary>
-    public static string Granted(int minutes) => "✅ +" + minutes.ToString(CultureInfo.InvariantCulture) + " Min. für heute gegeben.";
+    /// <summary>The result of a grant; with <paramref name="movedEnd"/> it names today's new end (change <c>bonus-moves-today-end</c>).</summary>
+    public static string Granted(int minutes, TimeOnly? movedEnd = null) =>
+        "✅ +" + minutes.ToString(CultureInfo.InvariantCulture) + " Min. für heute gegeben."
+        + (movedEnd is { } end ? " " + TodayTelegramTexts.EndText(end) + "." : "");
 
     public static string BedtimeScreen(TelegramMarkup m, string name, TimeOnly? end, bool extended) =>
         "🌙 " + m.Bold("Schlafenszeit") + " für " + Name(m, name) + "\n"

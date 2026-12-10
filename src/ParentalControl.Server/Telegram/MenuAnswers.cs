@@ -270,9 +270,10 @@ internal static class MenuAnswers
         }
 
         string? refusal;
+        TimeOnly? movedEnd = null;
         try
         {
-            refusal = Change(c, bot, device, user, today, code);
+            refusal = Change(c, bot, device, user, today, code, out movedEnd);
         }
         catch (PolicyRefusedException)
         {
@@ -283,7 +284,8 @@ internal static class MenuAnswers
         Func<TelegramMarkup, string> screen;
         if (MenuCodes.GrantMinutes(code) is { } minutes)
         {
-            result = refusal ?? MenuTexts.Granted(minutes);
+            // bonus-moves-today-end, design D6: the result names today's end if the grant moved it.
+            result = refusal ?? MenuTexts.Granted(minutes, movedEnd);
             screen = m => MenuTexts.TimeScreen(m, name);
         }
         else if (function == MenuCodes.Bedtime)
@@ -306,9 +308,11 @@ internal static class MenuAnswers
     /// The change of a grant, a bedtime or a breaks code with a new revision, in one savepoint. Returns the German
     /// refusal, or null after a change.
     /// </summary>
-    private static string? Change(TelegramBot.UpdateContext c, TelegramBot bot, DeviceRow device, PolicyUserRow user, DateOnly today, string code)
+    private static string? Change(TelegramBot.UpdateContext c, TelegramBot bot, DeviceRow device, PolicyUserRow user, DateOnly today, string code,
+        out TimeOnly? movedEnd)
     {
         var db = c.Db;
+        movedEnd = null;
         db.Execute("SAVEPOINT pcs_menu");
         try
         {
@@ -330,9 +334,10 @@ internal static class MenuAnswers
             var detail = code;
             if (MenuCodes.GrantMinutes(code) is { } minutes)
             {
-                var grantId = ServerCommandCheck.NewCommandId();
-                PolicyRepository.InsertGrant(db, grantId, device.DeviceId, user.Id, today, minutes, c.Now);
-                detail = $"+{minutes} min for {PolicyRepository.Date(today)} ({grantId})";
+                // bonus-moves-today-end, design D1: the grant moves today's end in the same revision when its time does not fit.
+                var (grantId, moved) = ServerToday.Grant(db, device, user, today, minutes, c.Now);
+                movedEnd = moved;
+                detail = $"+{minutes} min for {PolicyRepository.Date(today)} ({grantId})" + (moved is { } end ? $", end {TodayEnd.Text(end)}" : "");
             }
             var revision = RevisionBuilder.BuildAndStore(db, bot.Key, device.DeviceId, c.Now);
             AuditLog.Write(db, c.Now, ActorTelegram, "telegram.menu", device.DeviceId, $"user {user.Id}: {detail}, revision {revision}");
