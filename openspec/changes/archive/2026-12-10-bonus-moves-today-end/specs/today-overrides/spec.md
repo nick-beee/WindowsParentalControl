@@ -40,7 +40,7 @@ For each grant of Bonus Minutes for today, the service SHALL compute the Fitting
 ## MODIFIED Requirements
 
 ### Requirement: The Fitting End of an approval
-For a grant of N minutes of today, the service SHALL compute the Fitting End: the later of now and today's start, plus the remaining Allowance Time with the N minutes, plus the Breaks of the Break Plan of that time (none if the rule is off or off today), rounded up to 5 minutes, at most 23:59. Without a daily allowance below 1440 minutes there is no Fitting End. "Now" and the remaining Allowance Time SHALL be the values at the moment of the grant.
+For a grant of N minutes of today, the service SHALL compute the Fitting End: the later of now and today's start, plus the remaining Allowance Time with the N minutes, plus the Breaks of the Break Plan of that time and one more Break (no Break if the rule is off or off today), rounded up to 5 minutes, at most 23:59. The extra Break covers the Continuous Use of the running cycle. Without a daily allowance below 1440 minutes there is no Fitting End. "Now" and the remaining Allowance Time SHALL be the values at the moment of the grant.
 
 #### Scenario: Real case
 - **WHEN** it is 19:25, today's end is 20:00, 20 minutes of Allowance Time are left, the parent approves 30 minutes and the Break Rule is off
@@ -48,7 +48,11 @@ For a grant of N minutes of today, the service SHALL compute the Fitting End: th
 
 #### Scenario: Breaks in the time
 - **WHEN** it is 18:00, 0 minutes are left, the parent approves 60 minutes and the Break Rule is 45/10 on
-- **THEN** the Break Plan of 60 minutes has one Break and the Fitting End is 19:10
+- **THEN** the Break Plan of 60 minutes has one Break, the running cycle adds one more, and the Fitting End is 19:20
+
+#### Scenario: A Break near the grant
+- **WHEN** it is 10:14, today's end is 10:20, 16 minutes are left after the grant, the Break Rule is 45/10 on and the child used the PC for 39 minutes without a Break
+- **THEN** the Fitting End is 10:40, so the Break of 10 minutes comes and the child still uses all 16 minutes
 
 #### Scenario: Time fits
 - **WHEN** the Fitting End is not later than today's end

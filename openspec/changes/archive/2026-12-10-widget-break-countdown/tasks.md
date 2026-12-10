@@ -21,7 +21,7 @@
 
 ## 4. Verification
 
-- [ ] 4.1 On the Mac: `dotnet build -p:EnableWindowsTargeting=true` passes, `dotnet test tests/ParentalControl.Domain.Tests` passes, `openspec validate widget-break-countdown --strict` passes. CI is green.
+- [x] 4.1 On the Mac: `dotnet build -p:EnableWindowsTargeting=true` passes, `dotnet test tests/ParentalControl.Domain.Tests` passes, `openspec validate widget-break-countdown --strict` passes. CI is green.
 - [x] 4.2 Run `scripts/vm-test.sh` on VM 102 (only VM 102 runs). Expect: `ALL ASSERTIONS PASSED`.
   - Done on 2026-12-09 with 624451a.
 - [x] 4.3 On VM 103 (Windows 11, snapshot `w11-base`, VM 102 stopped, `Kid` restricted, `Kid` signed in on the Proxmox console, not RDP). Install the build of this branch. Set the Break Rule of `Kid` to on, 10 minutes of use, 5 minutes of break, and a daily allowance large enough that the day does not end near the Break.

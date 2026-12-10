@@ -201,7 +201,7 @@ public class TelegramMenuTests
     public async Task Zeit_geben_moves_the_end_in_the_same_revision_and_names_it()
     {
         // bonus-moves-today-end: 90 minutes left at 19:30 and +30 are 120 minutes; the Break Rule 45/10 of the Pairing adds
-        // two Breaks of 10 minutes: 19:30 + 140 = 21:50. The end is 20:00.
+        // two Breaks of 10 minutes and one more for the running cycle: 19:30 + 150 = 22:00. The end is 20:00.
         var (server, admin, pc) = await StartAsync();
         await using var _ = server;
         using var __ = admin;
@@ -212,10 +212,10 @@ public class TelegramMenuTests
         var time = await TapAsync(server, menu, "Zeit geben");
         var result = await TapAsync(server, time, "+30 Min.");
 
-        Assert.Contains("✅ +30 Min. für heute gegeben. Heute bis 21:50 Uhr.", result.Text);
+        Assert.Contains("✅ +30 Min. für heute gegeben. Heute bis 22:00 Uhr.", result.Text);
         Assert.Equal(revision + 1, AdminSide.NewestRevision(server, pc));
         Assert.Equal(30, Assert.Single(AdminSide.NewestDocument(server, pc).Policy.BonusGrants).Minutes);
-        Assert.Equal(new PolicyScheduleException(Today(server), 90, "08:00", "21:50"), ExceptionOfToday(server, pc));
+        Assert.Equal(new PolicyScheduleException(Today(server), 90, "08:00", "22:00"), ExceptionOfToday(server, pc));
     }
 
     [Fact]
