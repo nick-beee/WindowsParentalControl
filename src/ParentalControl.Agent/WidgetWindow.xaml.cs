@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -24,6 +25,10 @@ public partial class WidgetWindow : Window
     private int _remainingSeconds;
     // The Break Countdown of the last status answer, counted down each second (widget-break-countdown, design D4).
     private int? _breakInSeconds;
+    // The Break Countdown parts on the screen: the Runs change only when the parts change (widget-minutes-only, design D3).
+    private BreakInParts? _shownBreakParts;
+    // The size of the number of the Break Countdown; the words keep the size of their TextBlock (design D3).
+    private const double BreakNumberFontSize = 18;
     private bool _isLocked;
     private LockReason _lockReason;
     private bool _isCurfewRestricted;
@@ -386,8 +391,11 @@ public partial class WidgetWindow : Window
 
     private void UpdateDisplay()
     {
-        CountdownText.Text = AgentTexts.WidgetTime(_remainingSeconds);
-        MiniCountdownText.Text = AgentTexts.TodayLeft(_texts, _remainingSeconds);
+        // Whole minutes, rounded up: the text changes one time per minute (widget-minutes-only, design D1).
+        var time = AgentTexts.WidgetTime(_texts, _remainingSeconds);
+        if (CountdownText.Text != time) CountdownText.Text = time;
+        var todayLeft = AgentTexts.TodayLeft(_texts, _remainingSeconds);
+        if (MiniCountdownText.Text != todayLeft) MiniCountdownText.Text = todayLeft;
         UpdateBreakRows();
 
         if (_isLocked)
@@ -451,9 +459,13 @@ public partial class WidgetWindow : Window
         if (!visible) return;
 
         var seconds = _breakInSeconds!.Value;
-        var text = AgentTexts.BreakIn(_texts, seconds);
-        MiniBreakText.Text = text;
-        BreakText.Text = text;
+        var parts = AgentTexts.BreakInSplit(_texts, seconds);
+        if (parts != _shownBreakParts)
+        {
+            _shownBreakParts = parts;
+            ShowBreakParts(MiniBreakText, parts);
+            ShowBreakParts(BreakText, parts);
+        }
         var brush = seconds <= 300
             ? new SolidColorBrush(MediaColor.FromRgb(0xf5, 0x9e, 0x0b))
             : new SolidColorBrush(MediaColor.FromRgb(0xf8, 0xfa, 0xfc));
@@ -461,6 +473,19 @@ public partial class WidgetWindow : Window
         MiniBreakText.Foreground = brush;
         BreakIcon.Foreground = brush;
         BreakText.Foreground = brush;
+    }
+
+    /// <summary>
+    /// Shows the Break Countdown as Runs with a larger, bold number (widget-minutes-only, design D3). The Runs have no
+    /// own colour, so the colour of the TextBlock (amber in the last 5 minutes) applies to all of them.
+    /// </summary>
+    private static void ShowBreakParts(System.Windows.Controls.TextBlock block, BreakInParts parts)
+    {
+        block.Inlines.Clear();
+        block.Inlines.Add(new Run(parts.Before));
+        if (parts.Number is null) return;
+        block.Inlines.Add(new Run(parts.Number) { FontSize = BreakNumberFontSize, FontWeight = FontWeights.Bold });
+        block.Inlines.Add(new Run(parts.After));
     }
 
     private void StartPulsing()

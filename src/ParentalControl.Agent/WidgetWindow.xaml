@@ -60,7 +60,7 @@
         <!-- ═══ COMPACT COUNTER ═══ -->
         <Border x:Name="CollapsedPanel"
                 Visibility="Collapsed"
-                Width="230"
+                Width="250"
                 Margin="10"
                 Background="#F20F172A"
                 BorderBrush="#38BDF8"
@@ -120,8 +120,12 @@
                     <StackPanel HorizontalAlignment="Center">
                         <TextBlock x:Name="RemainingLabel" FontSize="10" FontWeight="Bold" Foreground="#94A3B8"
                                    HorizontalAlignment="Center" Margin="0,0,0,2" />
-                        <TextBlock x:Name="CountdownText" Text="--:--" FontSize="28" FontWeight="ExtraBold" Foreground="#38BDF8"
-                                   FontFamily="Consolas, Monaco, monospace" HorizontalAlignment="Center" />
+                        <!-- Whole minutes in the font of the card (widget-minutes-only, design D4). The Viewbox only
+                             makes a text smaller that does not fit the card, for example "23 Std. 59 Min.". -->
+                        <Viewbox StretchDirection="DownOnly" Stretch="Uniform" HorizontalAlignment="Center">
+                            <TextBlock x:Name="CountdownText" Text="--:--" FontSize="26" FontWeight="ExtraBold"
+                                       Foreground="#38BDF8" />
+                        </Viewbox>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
                             <TextBlock x:Name="CurfewIcon" Text="🌙 " FontSize="11" Foreground="#94A3B8" Visibility="Collapsed" />
                             <TextBlock x:Name="CurfewText" Text="--:--" FontSize="11" Foreground="#94A3B8" />
