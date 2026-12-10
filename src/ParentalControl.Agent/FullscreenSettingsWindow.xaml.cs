@@ -92,7 +92,9 @@ public partial class FullscreenSettingsWindow : Window
             FullscreenOpacity = OpacitySlider.Value / 100.0,
             AutoCollapseSingleScreen = AutoCollapseCheck.IsChecked ?? true,
             LastUserX = _settings.LastUserX,
-            LastUserY = _settings.LastUserY
+            LastUserY = _settings.LastUserY,
+            HasUserPosition = _settings.HasUserPosition,
+            UserCollapsed = _settings.UserCollapsed
         };
         return settings;
     }

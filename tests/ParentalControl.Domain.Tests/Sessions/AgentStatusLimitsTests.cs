@@ -66,7 +66,8 @@ public class AgentStatusLimitsTests
             notices: AgentStatusLimits.Notices(Enumerable.Range(0, 10).Select(i => new ParentalControl.Domain.Notices.ChildNotice(
                 long.MaxValue - i, int.MaxValue, ParentalControl.Domain.Notices.NoticeKind.Warning,
                 Worst(AgentStatusLimits.MaxNoticeTitleChars), Worst(AgentStatusLimits.MaxNoticeTextChars), int.MinValue,
-                DateTime.MaxValue))));
+                DateTime.MaxValue))),
+            breakInSeconds: int.MinValue);
 
         // The same envelope and serializer as AgentChannelHost.StatusAnswer.
         var json = JsonSerializer.SerializeToUtf8Bytes(new { id = long.MaxValue, type = "status", ok = true, status });

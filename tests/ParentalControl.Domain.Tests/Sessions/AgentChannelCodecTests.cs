@@ -151,6 +151,17 @@ public class AgentChannelCodecTests
         Assert.Equal([new AgentStatusRequest(1, 8), new AgentStatusRequest(2, 0), new AgentStatusRequest(3)], messages);
     }
 
+    [Fact]
+    public void Status_poll_with_a_break_countdown_of_the_agent_ignores_it()
+    {
+        // widget-break-countdown: the service computes the Break Countdown; a value from the agent is no input.
+        var codec = new AgentChannelCodec();
+        var messages = new List<AgentMessage>();
+        Assert.True(codec.Feed(Json("""{"type":"status","id":1,"breakInSeconds":0}"""), messages));
+        Assert.Equal([new AgentStatusRequest(1)], messages);
+        Assert.Null(codec.Error);
+    }
+
     [Theory]
     [InlineData("""{"type":"status","id":1,"noticeAck":-1}""")]
     [InlineData("""{"type":"status","id":1,"noticeAck":"8"}""")]

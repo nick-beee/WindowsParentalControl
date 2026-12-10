@@ -30,6 +30,10 @@ public static class AgentTexts
         // One line per running Category Break (category-breaks, design D7), in the widget and the tray tooltip.
         ("category_break_line", "{name}: Pause bis {break_end}", "{name}: break until {break_end}"),
         ("widget_remaining_label", "RESTZEIT HEUTE", "TIME LEFT TODAY"),
+        // The Break Countdown and the remaining time of the Compact Counter (widget-break-countdown, design D6).
+        ("widget_break_in", "Pause in {minutes} Min.", "Break in {minutes} min"),
+        ("widget_break_now", "Pause gleich", "Break now"),
+        ("widget_today_left", "Heute noch {time}", "{time} left today"),
         ("widget_settings_tooltip", "Einstellungen für Vollbild", "Fullscreen Settings"),
         ("widget_collapse_tooltip", "Widget verkleinern", "Collapse Widget"),
         ("widget_expand_tooltip", "Widget vergrößern", "Expand Widget"),
@@ -110,6 +114,29 @@ public static class AgentTexts
     {
         var text = breakLines.Count == 0 ? baseText : baseText + "\n" + string.Join("\n", breakLines);
         return text.Length > TrayTooltipMaxLength ? text[..TrayTooltipMaxLength] : text;
+    }
+
+    /// <summary>
+    /// The text of the Break Countdown (widget-break-countdown, design D6): whole minutes, rounded up, for example
+    /// "Pause in 12 Min."; 0 seconds or less gives "Pause gleich", because the Break starts at the next break tick.
+    /// </summary>
+    public static string BreakIn(TextSet texts, int seconds) =>
+        seconds <= 0
+            ? texts["widget_break_now"]
+            : texts.Format("widget_break_in", ("minutes", (seconds + 59) / 60));
+
+    /// <summary>The row of the remaining time of the Compact Counter, for example "Heute noch 1:05:23".</summary>
+    public static string TodayLeft(TextSet texts, int seconds) =>
+        texts.Format("widget_today_left", ("time", WidgetTime(seconds)));
+
+    /// <summary>The time format of the widget: "mm:ss" under one hour, else "h:mm:ss"; 0 or less gives "00:00".</summary>
+    public static string WidgetTime(int totalSeconds)
+    {
+        if (totalSeconds <= 0) return "00:00";
+        var hours = totalSeconds / 3600;
+        var minutes = totalSeconds % 3600 / 60;
+        var seconds = totalSeconds % 60;
+        return hours > 0 ? $"{hours}:{minutes:D2}:{seconds:D2}" : $"{minutes:D2}:{seconds:D2}";
     }
 
     /// <summary>The tooltip of the tray icon for the remaining time.</summary>

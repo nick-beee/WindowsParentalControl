@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using ParentalControl.Domain.Notices;
+using ParentalControl.Domain.Widget;
 using WpfColor = System.Windows.Media.Color;
 using WpfSize = System.Windows.Size;
 
@@ -34,9 +35,12 @@ public partial class NoticeOverlayWindow : Window
     private const double TopMargin = 32;
 
     private IntPtr _hwnd;
+    // The visible card of the widget, or null if it is hidden (widget-break-countdown, design D10).
+    private readonly Func<ScreenRect?> _widgetBounds;
 
-    public NoticeOverlayWindow()
+    public NoticeOverlayWindow(Func<ScreenRect?> widgetBounds)
     {
+        _widgetBounds = widgetBounds;
         InitializeComponent();
         // Make the handle now: the extended styles are set before the first show (SourceInitialized).
         _hwnd = new WindowInteropHelper(this).EnsureHandle();
@@ -85,6 +89,8 @@ public partial class NoticeOverlayWindow : Window
     public void KeepOnTop()
     {
         if (_hwnd == IntPtr.Zero || !IsVisible) return;
+        // The child can drag the widget during a notice: the overlay follows it (design D10).
+        PlaceOnForegroundMonitor();
         SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
     }
 
@@ -102,7 +108,7 @@ public partial class NoticeOverlayWindow : Window
             {
                 var area = SystemParameters.WorkArea;
                 Left = area.Left + Math.Max(0, (area.Width - width) / 2);
-                Top = area.Top + TopMargin;
+                Top = AwayFromWidget(Left, area.Top + TopMargin, width, new ScreenRect(area.Left, area.Top, area.Width, area.Height));
                 return;
             }
 
@@ -111,12 +117,27 @@ public partial class NoticeOverlayWindow : Window
             var left = rect.Left / dpi.DpiScaleX;
             var monitorWidth = (rect.Right - rect.Left) / dpi.DpiScaleX;
             Left = left + Math.Max(0, (monitorWidth - width) / 2);
-            Top = rect.Top / dpi.DpiScaleY + TopMargin;
+            var monitorTop = rect.Top / dpi.DpiScaleY;
+            var monitorRect = new ScreenRect(left, monitorTop, monitorWidth, (rect.Bottom - rect.Top) / dpi.DpiScaleY);
+            Top = AwayFromWidget(Left, monitorTop + TopMargin, width, monitorRect);
         }
         catch (Exception ex)
         {
             AgentLog.Logger.Warning(ex, "Notice Overlay: the position failed");
         }
+    }
+
+    /// <summary>
+    /// The top of the overlay: the normal top, or below (or above) the widget if the overlay would cover it
+    /// (widget-break-countdown, design D10). The overlay card is inside a margin of 10 for its shadow.
+    /// </summary>
+    private double AwayFromWidget(double left, double top, double width, ScreenRect monitor)
+    {
+        const double shadowMargin = 10;
+        var height = IsVisible && ActualHeight > 0 ? ActualHeight : DesiredSize.Height;
+        var card = new ScreenRect(left + shadowMargin, top + shadowMargin,
+            Math.Max(0, width - 2 * shadowMargin), Math.Max(0, height - 2 * shadowMargin));
+        return WidgetPlacement.NoticeTop(card, _widgetBounds(), monitor) - shadowMargin;
     }
 
     private static bool IsExclusiveFullscreen()

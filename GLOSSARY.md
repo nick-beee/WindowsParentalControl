@@ -283,3 +283,9 @@ The end of today that the time of a grant needs (change `bedtime-extension`): th
 
 ## Parent Menu
 The menu of inline buttons of the Telegram bot for the Parent Chat (change `telegram-menu`): "📊 Status", "➕ Zeit geben", "🌙 Schlafenszeit", "⏸ Pausen heute aus", "🔒 PC sperren", and "⏹ Pause beenden" while a Break runs. `/menu` and `/start` (after the binding) open it, and the bot edits the same message for each step and offers "⬅️ Zurück". Its actions are the existing parent commands: a Bonus Grant, a Bedtime Extension, Breaks Off Today, the lock of the parent with the Lock Deferral, and the end of a Break. Only the bound Parent Chat can use it. A tap on a menu of more than 1 hour or of an earlier step does nothing and shows a fresh menu. The lock never closes a program.
+
+## Break Countdown
+The seconds until the next Break of a Restricted User starts (change `widget-break-countdown`). The service computes it only from its own state, with the same Break Point and the same end-of-day rule as the break tick, and sends it as `breakInSeconds` in the status answer of the Agent Channel. It is null if the Break Rule is off, Breaks Off Today applies, a Break runs, or no Break starts before the end of the day. The widget shows it and counts it down between two status answers. It is a display only: it never moves a Break.
+
+## Compact Counter
+The small form of the widget (change `widget-break-countdown`; before: the mini pill): a card in the style of the Notice Overlay with the Break Countdown ("Pause in 12 Min.") and the remaining time of today ("Heute noch 1:05:23"). It is the default form at the first start, at the top right. The child can drag it without an activation, and a button opens the big form with the request button. The Fullscreen Layout uses it on one monitor.

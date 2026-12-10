@@ -27,6 +27,29 @@ public class AgentTextsTests
     public void RemainingTooltip(string preset, int seconds, string expected) =>
         Assert.Equal(expected, AgentTexts.RemainingTooltip(AgentTexts.For(preset), seconds));
 
+    // widget-break-countdown, design D6: whole minutes, rounded up; 0 gives "Pause gleich".
+    [Theory]
+    [InlineData("de", 720, "Pause in 12 Min.")]
+    [InlineData("de", 661, "Pause in 12 Min.")]
+    [InlineData("de", 61, "Pause in 2 Min.")]
+    [InlineData("de", 60, "Pause in 1 Min.")]
+    [InlineData("de", 1, "Pause in 1 Min.")]
+    [InlineData("de", 0, "Pause gleich")]
+    [InlineData("de", -3, "Pause gleich")]
+    [InlineData("en", 720, "Break in 12 min")]
+    [InlineData("en", 0, "Break now")]
+    public void BreakIn(string preset, int seconds, string expected) =>
+        Assert.Equal(expected, AgentTexts.BreakIn(AgentTexts.For(preset), seconds));
+
+    [Theory]
+    [InlineData("de", 3923, "Heute noch 1:05:23")]
+    [InlineData("de", 59, "Heute noch 00:59")]
+    [InlineData("de", 600, "Heute noch 10:00")]
+    [InlineData("de", 0, "Heute noch 00:00")]
+    [InlineData("en", 3923, "1:05:23 left today")]
+    public void TodayLeft(string preset, int seconds, string expected) =>
+        Assert.Equal(expected, AgentTexts.TodayLeft(AgentTexts.For(preset), seconds));
+
     [Fact]
     public void GermanWidgetTexts()
     {

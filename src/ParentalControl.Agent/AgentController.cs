@@ -34,7 +34,8 @@ public sealed record AgentStatusResponse(
     List<AgentAppDto>? pendingApps = null,
     string? lockReason = null,
     List<AgentCategoryBreakDto>? categoryBreaks = null,
-    List<AgentNoticeDto>? notices = null);
+    List<AgentNoticeDto>? notices = null,
+    int? breakInSeconds = null); // the Break Countdown (widget-break-countdown, design D1); missing from an older service
 
 /// <summary>An open Child Notice of the session in the status answer (child-overlay-notices, design D3).</summary>
 public sealed record AgentNoticeDto(long id, string? kind, string? title, string? text, int holdSeconds, DateTime createdUtc);
@@ -251,7 +252,8 @@ internal sealed class AgentController : IDisposable
                 status.curfew ?? _texts["widget_curfew_empty"],
                 LockReasons.FromWire(status.isLocked, status.lockReason),
                 status.username ?? Environment.UserName,
-                status.isCurfewClamped);
+                status.isCurfewClamped,
+                status.breakInSeconds);
 
             var breakLines = AgentTexts.CategoryBreakLines(_texts,
                 (status.categoryBreaks ?? []).Select(b => (b.category, b.endsLocal)));
@@ -470,7 +472,7 @@ internal sealed class AgentController : IDisposable
                 }
                 else
                 {
-                    _noticeOverlay ??= new NoticeOverlayWindow();
+                    _noticeOverlay ??= new NoticeOverlayWindow(_widgetWindow.VisibleBounds);
                     var exclusive = _noticeOverlay.ShowNotice(shown);
                     _lastTopmostMs = Environment.TickCount64;
                     // The number and the kind, never the text (design D7).
