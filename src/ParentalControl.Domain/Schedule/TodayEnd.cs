@@ -34,7 +34,9 @@ public static class TodayEnd
     /// <summary>
     /// The Fitting End of an approval (design D1): from the later of <paramref name="now"/> and <paramref name="start"/>,
     /// plus <paramref name="remainingAfterGrant"/>, plus the Breaks of the Break Plan of that time under
-    /// <paramref name="effectiveRule"/>, rounded up to 5 minutes, at most 23:59. Null if there is no daily allowance
+    /// <paramref name="effectiveRule"/> and one more Break, rounded up to 5 minutes, at most 23:59. The extra Break
+    /// covers the Continuous Use of the running cycle: a Break can come before the plan of the remaining time has one
+    /// (VM 102, 2026-12-10). A later end costs no time, because the Allowance Time still ends the use. Null if there is no daily allowance
     /// (null), no time, an end of 23:59, or if the time fits before <paramref name="end"/>.
     /// </summary>
     public static TimeOnly? FittingEnd(TimeOnly now, TimeOnly start, TimeOnly end, int? remainingAfterGrant, BreakRule? effectiveRule)
@@ -42,8 +44,11 @@ public static class TodayEnd
         if (remainingAfterGrant is not { } remaining || remaining <= 0 || end >= NoEnd) return null;
         var from = now > start ? now : start;
         var breakMinutes = 0;
-        if (effectiveRule is { Enabled: true } rule && BreakPacing.Plan(rule.UseMinutes, rule.BreakMinutes, remaining, null) is { } pace)
-            breakMinutes = pace.Breaks * rule.BreakMinutes;
+        if (effectiveRule is { Enabled: true } rule)
+        {
+            var planned = BreakPacing.Plan(rule.UseMinutes, rule.BreakMinutes, remaining, null)?.Breaks ?? 0;
+            breakMinutes = (planned + 1) * rule.BreakMinutes;
+        }
         var needed = (int)from.ToTimeSpan().TotalMinutes + remaining + breakMinutes;
         var rounded = (needed + RoundMinutes - 1) / RoundMinutes * RoundMinutes;
         var noEnd = (int)NoEnd.ToTimeSpan().TotalMinutes;

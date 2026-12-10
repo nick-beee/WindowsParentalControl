@@ -78,6 +78,15 @@ The task lists the Parent Menu, the web admin of both hosts and the PC bot. The 
 ### D8. No change of the Server Mode protocol
 
 The server writes the exception into the same Policy Revision as the Bonus Grant and sends the existing Request Decision `approved_minutes`. A PC of an older version applies the exception as each other exception. No new decision kind (an older PC refuses an unknown kind with `ShapeError`, `bedtime-extension` D7), and no new Policy Feature.
+### D9. The Fitting End adds one more Break (after the VM 102 check)
+
+The check 6.3 on VM 102 (2026-12-10, `docs/test-runs/2026-12-10-bonus-moves-today-end-vm102.md`) found a gap: the Fitting End planned the Breaks of the remaining minutes only, without the Continuous Use of the running cycle. A grant of +15 at 10:14 with 16 minutes left and 39 minutes of Continuous Use (rule 45/10) gave the end 10:35 with no Break in it. A Break then ran from 10:20 to 10:29, and the end locked the session with 7 granted minutes unused.
+
+Decision (by the orchestrator under the user's delegation, 2026-12-10): when the Break Rule is on, the Fitting End adds one more Break to the Breaks of the plan. Within one cycle the Continuous Use brings at most one Break more than the plan of the remaining time, so the time is usable again.
+
+Why not the exact next Break Point: the server computes the Fitting End in Server Mode and has no Break state of the PC. One rule for both hosts keeps the PC and the server equal. A later end costs no time: the Allowance Time still ends the use, and the Compact Counter shows the remaining time.
+
+Trade-off: the end can be up to one Break later than needed. The answer names the end, so the parent sees it.
 
 ## WinAPI
 

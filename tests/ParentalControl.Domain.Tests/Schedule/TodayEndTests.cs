@@ -47,17 +47,27 @@ public class TodayEndTests
     [Fact]
     public void BreaksOfThePlanAreAdded()
     {
-        // 60 minutes with 45/10: two blocks, one Break of 10 minutes: 18:00 + 70 = 19:10.
-        Assert.Equal(T("19:10"), TodayEnd.FittingEnd(T("18:00"), T("08:00"), T("19:00"), 60, new BreakRule(true, 45, 10)));
+        // 60 minutes with 45/10: two blocks, one Break of 10 minutes, and one more Break for the running cycle:
+        // 18:00 + 80 = 19:20.
+        Assert.Equal(T("19:20"), TodayEnd.FittingEnd(T("18:00"), T("08:00"), T("19:00"), 60, new BreakRule(true, 45, 10)));
+    }
+
+    [Fact]
+    public void ABreakNearTheGrantFits()
+    {
+        // VM 102: 10:14, 16 minutes left with 45/10 and a Break due in a few minutes. The plan of 16 minutes has no
+        // Break; the extra Break keeps the time usable: 10:14 + 16 + 10 = 10:40.
+        Assert.Equal(T("10:40"), TodayEnd.FittingEnd(T("10:14"), T("00:00"), T("10:20"), 16, new BreakRule(true, 45, 10)));
     }
 
     [Fact]
     public void RuleOffAddsNoBreak() =>
         Assert.Equal(T("19:00"), TodayEnd.FittingEnd(T("18:00"), T("08:00"), T("18:30"), 60, new BreakRule(false, 45, 10)));
 
+    // One block has no Break in its plan, but the running cycle can bring one (VM 102, 2026-12-10): 18:00 + 30 + 10.
     [Fact]
     public void OneBlockHasNoBreak() =>
-        Assert.Equal(T("18:30"), TodayEnd.FittingEnd(T("18:00"), T("08:00"), T("18:15"), 30, new BreakRule(true, 45, 10)));
+        Assert.Equal(T("18:40"), TodayEnd.FittingEnd(T("18:00"), T("08:00"), T("18:15"), 30, new BreakRule(true, 45, 10)));
 
     [Fact]
     public void CountsFromTheStartBeforeTheWindow() =>
