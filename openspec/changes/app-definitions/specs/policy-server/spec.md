@@ -14,11 +14,18 @@ At a Pairing the PC SHALL send its current policy. The server SHALL keep the App
 ## ADDED Requirements
 
 ### Requirement: Apps on the server
-The server SHALL store Apps with their App Label, category, App Limit, Rule Exception, rules and device scope: for all devices or for one device. All rules of an App SHALL have the device scope of the App. A match SHALL belong to one App within a device scope, as `app-definitions` "A match belongs to one App" states. A change of an App SHALL make a new revision for each device that the App applies to.
+The server SHALL store Apps with their App Label, category, App Limit, Rule Exception, rules and device scope: for all devices or for one device. All rules of an App SHALL have the device scope of the App. A match SHALL belong to one App within a device scope. A change of an App SHALL make a new revision for each device that the App applies to.
 
 #### Scenario: App for one PC
 - **WHEN** the parent adds the App "Foo Racing" for the device "Kinder-PC" only
 - **THEN** only "Kinder-PC" gets a new revision, and its revision has the App
+
+### Requirement: A device App replaces the same match of a global App
+In the revision of a device, a rule of an App for that device SHALL replace the rule with the same match of an App for all devices. A global App with no rule left for that device SHALL NOT be in its revision. A revision SHALL never have one match in two Apps.
+
+#### Scenario: PC rule after a Pairing
+- **WHEN** the global App "Roblox" has the rule `RobloxPlayerBeta.exe` in Games, and the App "Roblox" of the device "Kinder-PC" has the same rule in Video
+- **THEN** the revision of "Kinder-PC" has the rule only in its own App, in Video, and no global App "Roblox"
 
 ### Requirement: The revision carries the Apps and their rules
 Each revision SHALL contain the list `apps` with the Apps of the device, each with a key that stays the same for the App, and the list `appRules` with one rule for each rule of these Apps, with the category, the App Limit and the Rule Exception of its App. For a device without `category_modes`, `appRules` SHALL be in the Legacy Shape of `category-allow-deny`. The Apps SHALL add no guard key.

@@ -96,3 +96,43 @@ When the parent assigns a category to a row of the App Usage table or of the box
 #### Scenario: The rule is one of two rules of an App
 - **WHEN** the row `FooLauncher.exe` resolves to the App "Foo Racing" with two rules in Games, and the parent assigns the row to Video
 - **THEN** the system changes the category of the App "Foo Racing" to Video, for both rules
+
+### Requirement: Each App Category has a Category Mode
+Each App Category SHALL have a Category Mode: Allowed or Blocked. The mode SHALL be global, for all Restricted Users. Browser SHALL be Blocked when the system creates it; each other category SHALL be Allowed when the system creates its mode. A later start SHALL NOT overwrite a mode that the parent changed. In a Blocked category each exe whose selected App Rule belongs to an App with the Rule Exception `inherit` SHALL be a Blocked Program, as `blocked-programs` states.
+
+#### Scenario: Default modes after the update
+- **WHEN** the service starts for the first time with the version of `category-allow-deny`
+- **THEN** Browser is Blocked and Games, Video, Social, Study, Creative, System and Unknown are Allowed
+
+#### Scenario: Mode survives a restart
+- **WHEN** the parent sets Video to Blocked and the service restarts
+- **THEN** Video is still Blocked
+
+### Requirement: The limits of a Blocked category stay
+The Category Limit, the App Limits and the Category Break Rules of a Blocked category SHALL stay stored. They SHALL apply to the exes of that category that are not blocked, that is, the exes whose selected rule belongs to an App with the Rule Exception `allow`. In an Allowed category the limits apply as before.
+
+#### Scenario: Limit kept while Blocked
+- **WHEN** Games has the weekday limit 120, the parent sets Games to Blocked and later to Allowed
+- **THEN** Games still has the weekday limit 120
+
+#### Scenario: Allowed exception in a Blocked category counts for its category
+- **WHEN** Games is Blocked with the weekday limit 120, the App "Minecraft" has the Rule Exception `allow`, and the child plays Minecraft on a Tuesday
+- **THEN** Minecraft runs and its time counts for Games
+- **AND** Minecraft is suspended when the Games usage reaches 120 minutes
+
+### Requirement: A Rule Exception on each App Rule
+Each App SHALL have one Rule Exception: `inherit`, `allow` or `block`, and it SHALL apply to each App Rule of the App. A new App SHALL have `inherit` if the parent selects no other value. `allow` SHALL make the exes of the App not blocked, also in a Blocked category. `block` SHALL make them blocked, also in an Allowed category. `inherit` SHALL follow the Category Mode of the category of the App. The rule precedence SHALL select the one rule whose App decides.
+
+#### Scenario: Allow one game in a Blocked category
+- **WHEN** Games is Blocked, the App "Roblox" has `inherit`, the App "Minecraft" has `allow`, and the child starts both
+- **THEN** Roblox is closed as a Blocked Start
+- **AND** Minecraft runs
+
+#### Scenario: Block one program in an Allowed category
+- **WHEN** Video is Allowed and the App "VLC" in Video with the rule `vlc.exe` has `block`
+- **THEN** `vlc.exe` is a Blocked Program
+
+#### Scenario: Allow in an Allowed category
+- **WHEN** Study is Allowed and the App "Word" with the rule `WINWORD.EXE` has `allow`
+- **THEN** `WINWORD.EXE` is not blocked, and its time counts for Study as before
+- **AND** it stays not blocked if the parent later sets Study to Blocked

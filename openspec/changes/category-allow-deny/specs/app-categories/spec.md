@@ -159,7 +159,7 @@ In the same transaction as the migration of the block switch, the system SHALL m
 - **THEN** no rule for `opera.exe` exists after the update
 
 ### Requirement: The stored rules stay readable for an older version
-The PC SHALL keep in its App Rules the category and the block in the form that a version before this change reads (the Legacy Shape): Browser as Unknown, and the block as the Effective Block of the rule. It SHALL update this form in the same transaction as each change of a rule or of a Category Mode. A version before this change that the parent installs over this version SHALL thus block each exe that this version blocked when it stopped.
+The PC SHALL keep in its App Rules the category and the block in the form that a version before this change reads (the Legacy Shape): Browser as Unknown, and the block as the field `isBlocked` of `policy-server` "The block field of a revision". It SHALL update this form in the same transaction as each change of a rule or of a Category Mode. A version before this change that the parent installs over this version SHALL thus block each exe that this version blocked when it stopped.
 
 #### Scenario: Rollback with the default browsers
 - **WHEN** this version has the default browser rules in Browser with `inherit` and Browser Blocked, and the parent installs the version before this change

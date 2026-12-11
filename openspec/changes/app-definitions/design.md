@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for the motivation and the delta specs for the required behavior. This design assumes the change `category-allow-deny` is built: the category Browser, `app_categories.mode`, the Rule Exception on each App Rule, the Legacy Shape columns of `app_rules`, the projection `LegacyShape.Project`, and the Policy Feature `category_modes`. The delta specs of this change that modify `app-categories` and `blocked-programs` are written against the text after that change. Archive `category-allow-deny` first.
+See proposal.md for the motivation and the delta specs for the required behavior. This design assumes the change `category-allow-deny` is built: the category Browser, `app_categories.mode`, the Rule Exception on each App Rule, the Legacy Shape columns of `app_rules`, the projection `LegacyShape.Project`, and the Policy Feature `category_modes`. The delta specs of this change that modify `app-categories` and `blocked-programs` are written against the text after that change. Three of them modify requirements that only `category-allow-deny` adds ("Each App Category has a Category Mode", "The limits of a Blocked category stay", "A Rule Exception on each App Rule"); `openspec validate` reports that the archive refuses them until that change is archived. Archive `category-allow-deny` first.
 
 The current state that shapes the approach:
 
@@ -40,7 +40,8 @@ The precedence file → package → longest folder selects a rule, then its App.
 - *Rejected:* a precedence between Apps (for example "the App with more rules wins"). It is hard to predict, and the rule precedence is known and specified.
 
 ### D3. One match, one App; an App has at least one rule
-- The unique index of `app_rules` stays (PC: `UNIQUE (match_type, pattern COLLATE NOCASE)`; server: with the device scope). A second App with the same match gets 409 with the German text of the spec and the label of the other App.
+- The unique index of `app_rules` stays (PC: `UNIQUE (match_type, pattern COLLATE NOCASE)`; server: with the device scope). A second App with the same match in the same scope gets 409 with the German text of the spec and the label of the other App.
+- On the server, a match of an App for one device and the same match of an App for all devices stay possible, as for rules today (`RevisionBuilder.EffectiveRules`): in the revision of that device the rule of the device App replaces the rule of the global App. A global App that loses all of its rules in this way is not in that revision. So a revision never has one match in two Apps, and the PC check of D9 holds. The Pairing stores the Apps of the PC for that device, so this case is normal after a Pairing.
 - An App with no rule has no effect and confuses the parent. The routes refuse a change that removes the last rule (400). The delete of an App deletes its rules in the same transaction. Open question 4.
 - *Rejected:* move the rule to the new App without a question. The parent can lose a category or a block of the other App without a notice.
 

@@ -22,7 +22,7 @@ The rule precedence of `app-categories` SHALL select one App Rule for an exe. Th
 - **THEN** `FooLauncher.exe` and each exe below `C:\Games\Foo\` are Blocked Programs
 
 ### Requirement: A match belongs to one App
-Two App Rules with the same match type and the same pattern (without letter case) SHALL NOT exist, also not in two Apps. The system SHALL refuse such a rule with status 409 and the German text "Diese Regel gehört schon zur App „{Name}“." and SHALL store nothing. Two different rules of two Apps that match the same exe SHALL stay possible; the rule precedence decides.
+Two App Rules with the same match type and the same pattern (without letter case) SHALL NOT exist in one scope, also not in two Apps (on the Policy Server, the scope is all devices or one device). The system SHALL refuse such a rule with status 409 and the German text "Diese Regel gehört schon zur App „{Name}“." and SHALL store nothing. Two different rules of two Apps that match the same exe SHALL stay possible; the rule precedence decides.
 
 #### Scenario: Same exe name in a second App
 - **WHEN** the App "Roblox" has the file rule `RobloxPlayerBeta.exe` and the parent adds the same file rule to the App "Online-Spiele"

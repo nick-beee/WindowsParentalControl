@@ -43,3 +43,24 @@ The admin API SHALL let a signed-in admin read and set the Rule Exception of eac
 #### Scenario: Rule added to a blocked App
 - **WHEN** the App "Foo Racing" has "Immer sperren", Foo.exe runs below `C:\Games\Foo2\`, and the parent adds the folder rule `C:\Games\Foo2\` to the App
 - **THEN** the running Foo.exe is suspended within 70 seconds and is not closed
+
+### Requirement: The block follows the rule precedence
+The system SHALL decide the block of an exe from the App of the one App Rule that the rule precedence of `app-categories` selects for that exe. A file rule of an App without the Effective Block SHALL thus allow an exe below a blocked folder, and a rule of an App with `allow` SHALL allow an exe below a folder of a Blocked category.
+
+#### Scenario: Exception in a blocked folder
+- **WHEN** the App of a folder rule for `C:\Tools\` has `block`, the App of a file rule `calc2.exe` is in Study with `inherit`, Study is Allowed, and the child runs `C:\Tools\calc2.exe`
+- **THEN** the exe is not a Blocked Program and counts in Study
+
+#### Scenario: Longest folder decides
+- **WHEN** the App of a rule for `C:\Apps\` has `block` and the App of a rule for `C:\Apps\School\` is in Study with `inherit` and Study is Allowed
+- **THEN** `C:\Apps\School\x.exe` is not a Blocked Program
+- **AND** `C:\Apps\Other\y.exe` is a Blocked Program
+
+#### Scenario: Blocked file rule for a Store exe
+- **WHEN** the App of a file rule for `Notepad.exe` has `block`, the default Package Rule maps `Microsoft.WindowsNotepad_8wekyb3d8bbwe` to System, and the child starts the Store Notepad below `C:\Program Files\WindowsApps\`
+- **THEN** the exe is a Blocked Program, and the system closes it as a Blocked Start
+
+#### Scenario: Allowed game below a folder of a Blocked category
+- **WHEN** Games is Blocked, the default App "Steam-Spiele" with the folder rule `C:\Program Files (x86)\Steam\steamapps\common\` has `inherit`, and the App "Beach Buggy Racing 2" with the folder rule `C:\Program Files (x86)\Steam\steamapps\common\Beach Buggy Racing 2\` in Games has `allow`
+- **THEN** `Game_x64.exe` below the Beach Buggy Racing 2 folder is not a Blocked Program
+- **AND** each other game below `steamapps\common` is a Blocked Program

@@ -15,7 +15,7 @@ The server SHALL refuse with status 400 a Blocked mode for System or Unknown and
 - **THEN** the server answers 400 and stores nothing
 
 ### Requirement: The Legacy Shape for a device without category_modes
-For a device that does not report the Policy Feature `category_modes`, the server SHALL write each revision in the Legacy Shape: each App Rule of Browser in Unknown, `isBlocked` as the Effective Block of the rule, no field `mode`, no field `exception`, no category Browser in the App Categories, and no Category Break Rule of Browser. For a device with the feature, the server SHALL write the revision with the modes, the exceptions and Browser.
+For a device that does not report the Policy Feature `category_modes`, the server SHALL write each revision in the Legacy Shape: each App Rule of Browser in Unknown, `isBlocked` as "The block field of a revision" states, no field `mode`, no field `exception`, no category Browser in the App Categories, and no Category Break Rule of Browser. For a device with the feature, the server SHALL write the revision with the modes, the exceptions and Browser.
 
 #### Scenario: Default browsers to an older PC
 - **WHEN** Browser is Blocked with the 15 default browser rules in Browser with `inherit`, and a device without `category_modes` polls
@@ -25,6 +25,13 @@ For a device that does not report the Policy Feature `category_modes`, the serve
 #### Scenario: Blocked Games to an older PC
 - **WHEN** Games is Blocked, the rule for `RobloxPlayerBeta.exe` has `inherit`, the rule for `Minecraft.Windows.exe` has `allow`, and a device without `category_modes` polls
 - **THEN** its revision has the Roblox rule with `isBlocked` true and the Minecraft rule with `isBlocked` false
+
+### Requirement: The block field of a revision
+In each shape, the field `isBlocked` of an App Rule SHALL be the Effective Block of the rule, except for a rule that cannot carry a block: a folder rule for the Windows folder or the install folder or a folder below them, or a file rule for `msedgewebview2.exe` or for an exe name of Parental Control. For such a rule it SHALL be false. These programs are never blocked, so the enforcement does not change.
+
+#### Scenario: Game folder below the Windows folder in a Blocked category
+- **WHEN** Games is Blocked and a folder rule maps `C:\Windows\Games\` to Games with `inherit`, and a device without `category_modes` polls
+- **THEN** its revision has that rule with `isBlocked` false, the Legacy Shape stays exact, and the device applies the revision
 
 ### Requirement: An exact Legacy Shape
 The Legacy Shape of a policy SHALL be exact only if each App Rule of Browser has the Effective Block, no Package Rule has the Effective Block, and no Category Break Rule of Browser is on. Then a PC before this change enforces the same blocks and limits as a PC of this version.

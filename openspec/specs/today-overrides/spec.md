@@ -89,7 +89,7 @@ For a grant of N minutes of today, the service SHALL compute the Fitting End: th
 - **THEN** the grant does not move today's end
 
 ### Requirement: The inputs of the Fitting End
-The extra Break covers the Continuous Use of the running cycle. Without a daily allowance below 1440 minutes there is no Fitting End. "Now" and the remaining Allowance Time SHALL be the values at the moment of the grant.
+The extra Break of the Fitting End covers the Continuous Use of the running cycle. Without a daily allowance below 1440 minutes there is no Fitting End. "Now" and the remaining Allowance Time SHALL be the values at the moment of the grant.
 
 #### Scenario: A Break near the grant
 - **WHEN** it is 10:14, today's end is 10:20, 16 minutes are left after the grant, the Break Rule is 45/10 on and the child used the PC for 39 minutes without a Break

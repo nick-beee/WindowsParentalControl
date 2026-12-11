@@ -1,6 +1,6 @@
 # Tasks
 
-Start only after the change `category-allow-deny` is built and archived.
+Start only after the change `category-allow-deny` is built and archived. Then run `openspec validate app-definitions --strict` again: the deltas of "Each App Category has a Category Mode", "The limits of a Blocked category stay" and "A Rule Exception on each App Rule" must apply to the archived text.
 
 ## 1. Domain: Apps (pure logic, xUnit on the Mac)
 
@@ -28,7 +28,7 @@ Start only after the change `category-allow-deny` is built and archived.
 ## 4. Policy Server
 
 - [ ] 4.1 Add the schema step of design D8 (table `apps`, rebuild of `app_rules` with `app_id`, the migration). Verify: an xUnit test upgrades a server database of `category-allow-deny` with global and device-scoped rules and checks one App per rule with the same scope.
-- [ ] 4.2 Build each revision with `apps` and the flat `appRules` (full shape or Legacy Shape). Verify: xUnit tests for a device with `category_modes` and for "Revision for an older PC".
+- [ ] 4.2 Build each revision with `apps` and the flat `appRules` (full shape or Legacy Shape), with the replace of a global match by a device App (design D3). Verify: xUnit tests for a device with `category_modes`, for "Revision for an older PC" and for "PC rule after a Pairing".
 - [ ] 4.3 Add the routes of design D10 below `/api/admin/devices/{deviceId}`, with the 409 of D3 within a device scope and the check of `category-allow-deny` D10. Verify: xUnit tests send the same bodies as the PC tests of task 3.1.
 - [ ] 4.4 Keep the Apps of a Pairing for that device, and make one App per rule for a first policy without `apps`. Verify: xUnit tests for "First PC" and "PC before this change".
 - [ ] 4.5 Add the seen programs of a device from its uploaded App Usage (spec "Seen programs on the server"). Verify: an xUnit test with a row with and a row without `exePath`.
