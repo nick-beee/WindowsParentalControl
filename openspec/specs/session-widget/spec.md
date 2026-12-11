@@ -103,12 +103,15 @@ The Fullscreen Layout, the Fullscreen Hold and their end SHALL change only the p
 - **THEN** the Category Break, the Suspended Apps and the remaining time stay as they were
 
 ### Requirement: The widget shows the Break Countdown
-The widget SHALL show the Break Countdown of the last status answer in both forms: in the Compact Counter as a row above the remaining time, and in the big form as a line under the Schedule Window line. The text SHALL give whole minutes, rounded up ("Pause in 12 Min."), and "Pause gleich" for 0 seconds. The number of the minutes SHALL be larger and bolder than the words of the row; "Pause gleich" has no number and keeps one size. The widget SHALL take the words from the text `widget_break_in` of the Language Preset. The widget SHALL hide the row and the line when the status answer has no Break Countdown.
+The widget SHALL show the Break Countdown of the last status answer in both forms: in the Compact Counter as a row above the remaining time, and in the big form as a line under the Schedule Window line. The text SHALL give whole minutes, rounded up ("Pause in 12 Min."), and "Pause gleich" for 0 seconds. The widget SHALL hide the row and the line when the status answer has no Break Countdown.
 
 #### Scenario: Break Rule on
 - **WHEN** the status answer gives a Break Countdown of 720 seconds and a remaining time of 3923 seconds
 - **THEN** the Compact Counter shows "⏸ Pause in 12 Min." and "⏱ Heute noch 1 Std. 6 Min."
 - **AND** the number "12" is larger than the words "Pause in" and "Min.", and the row stays on one line
+
+### Requirement: The look of the Break Countdown row
+The number of the minutes SHALL be larger and bolder than the words of the row; "Pause gleich" has no number and keeps one size. The widget SHALL take the words from the text `widget_break_in` of the Language Preset.
 
 #### Scenario: Break now
 - **WHEN** the Break Countdown of the widget is 0 seconds
