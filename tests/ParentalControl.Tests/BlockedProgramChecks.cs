@@ -22,32 +22,32 @@ internal static class BlockedProgramChecks
 
         // 5.4: a new database has the 15 blocked browsers.
         var rules = AppRuleRepository.GetAll();
-        var blocked = rules.Where(r => r.IsBlocked).ToList();
+        var blocked = rules.Where(IsBlocked).ToList();
         Debug.Assert(blocked.Count == CategoryDefaults.BlockedBrowsers.Count, $"A new database should have 15 blocked rules, has {blocked.Count}");
-        Debug.Assert(blocked.All(r => r.MatchType == RuleMatchType.File && r.Category == AppCategory.Unknown), "Default blocked rules should be Unknown file rules");
-        Debug.Assert(CategoryConfigCache.Current.Resolver.Resolve(@"C:\Program Files\Mozilla Firefox\firefox.exe").Rule?.IsBlocked == true,
+        Debug.Assert(blocked.All(r => r.MatchType == RuleMatchType.File && r.Category == AppCategory.Browser), "Default blocked rules should be file rules of Browser");
+        Debug.Assert(CategoryConfigCache.Current.Resolver.Resolve(@"C:\Program Files\Mozilla Firefox\firefox.exe").IsBlocked,
             "The resolver should see the block of firefox.exe");
 
-        // 5.2: insert, update, read of the block. An update without a block value keeps the stored value.
-        var id = AppRuleRepository.Insert(RuleMatchType.File, "game2.exe", AppCategory.Games, null, isBlocked: true);
-        Debug.Assert(AppRuleRepository.GetById(id)!.IsBlocked, "Inserted rule should have the block");
+        // 5.2: insert, update, read of the block. An update without an exception keeps the stored one.
+        var id = AppRuleRepository.Insert(RuleMatchType.File, "game2.exe", AppCategory.Games, null, RuleException.Block);
+        Debug.Assert(IsBlocked(AppRuleRepository.GetById(id)!), "Inserted rule should have the block");
         AppRuleRepository.Update(id, RuleMatchType.File, "game2.exe", AppCategory.Video, new DailyLimit(30, 30));
         var updated = AppRuleRepository.GetById(id)!;
-        Debug.Assert(updated.IsBlocked && updated.Category == AppCategory.Video, "An update without a block value should keep the block");
-        AppRuleRepository.Update(id, RuleMatchType.File, "game2.exe", AppCategory.Video, null, isBlocked: false);
-        Debug.Assert(!AppRuleRepository.GetById(id)!.IsBlocked, "An update with blocked=false should remove the block");
+        Debug.Assert(IsBlocked(updated) && updated.Category == AppCategory.Video, "An update without an exception should keep the block");
+        AppRuleRepository.Update(id, RuleMatchType.File, "game2.exe", AppCategory.Video, null, RuleException.Inherit);
+        Debug.Assert(!IsBlocked(AppRuleRepository.GetById(id)!), "An update with the exception inherit should remove the block");
         var refused = false;
-        try { AppRuleRepository.Insert(RuleMatchType.File, "msedgewebview2.exe", AppCategory.Unknown, null, isBlocked: true); }
+        try { AppRuleRepository.Insert(RuleMatchType.File, "msedgewebview2.exe", AppCategory.Unknown, null, RuleException.Block); }
         catch (ArgumentException) { refused = true; }
         Debug.Assert(refused, "A blocked rule for msedgewebview2.exe should be refused");
         refused = false;
-        AppRuleRepository.Update(id, RuleMatchType.File, "game2.exe", AppCategory.Video, null, isBlocked: true);
+        AppRuleRepository.Update(id, RuleMatchType.File, "game2.exe", AppCategory.Video, null, RuleException.Block);
         try { AppRuleRepository.Update(id, RuleMatchType.File, "game2.exe", AppCategory.System, null); }
         catch (ArgumentException) { refused = true; }
         Debug.Assert(refused, "A change of a blocked rule to System should be refused");
         Debug.Assert(AppRuleRepository.GetById(id)!.Category == AppCategory.Video, "A refused change should keep the rule");
         refused = false;
-        try { AppRuleRepository.Insert(RuleMatchType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.Windows), AppCategory.Unknown, null, isBlocked: true); }
+        try { AppRuleRepository.Insert(RuleMatchType.Folder, Environment.GetFolderPath(Environment.SpecialFolder.Windows), AppCategory.Unknown, null, RuleException.Block); }
         catch (ArgumentException) { refused = true; }
         catch (InvalidOperationException) { refused = true; } // the default System rule has this folder already
         Debug.Assert(refused, "A blocked rule for the Windows folder should be refused");
@@ -162,6 +162,9 @@ internal static class BlockedProgramChecks
             Console.WriteLine($"[{logEvent.Level}] {logEvent.RenderMessage()} {logEvent.Exception}");
     }
 
+    /// <summary>The Effective Block of a stored rule.</summary>
+    private static bool IsBlocked(AppRule rule) => EffectiveBlock.Of(rule, CategoryRepository.GetModes());
+
     private static void CheckStageOneMigration()
     {
         const string envName = "PARENTAL_CONTROL_DATA_DIR";
@@ -198,20 +201,20 @@ internal static class BlockedProgramChecks
 
             DatabaseManager.Initialize();
             var chrome = AppRuleRepository.GetAll().Single(r => r.Pattern == "chrome.exe");
-            Debug.Assert(chrome.IsBlocked && chrome.Category == AppCategory.Video && chrome.AppLimit == new DailyLimit(60, 90),
+            Debug.Assert(IsBlocked(chrome) && chrome.Category == AppCategory.Video && chrome.AppLimit == new DailyLimit(60, 90),
                 "The existing chrome.exe rule should get the block and keep Video and its App Limit");
-            Debug.Assert(AppRuleRepository.GetAll().Count(r => r.IsBlocked) == 15, "An existing database should get the 15 blocked rules");
+            Debug.Assert(AppRuleRepository.GetAll().Count(IsBlocked) == 15, "An existing database should get the 15 blocked rules");
             var oldRecord = SuspensionRepository.GetAll().Single();
             Debug.Assert(oldRecord.Pid == 77 && oldRecord.Reason == SuspensionReason.Limit, "A record of stage 1 should read as Limit");
 
             // A deleted default stays deleted, and a removed block stays removed.
             var opera = AppRuleRepository.GetAll().Single(r => r.Pattern == "opera.exe");
             AppRuleRepository.Delete(opera.Id);
-            AppRuleRepository.Update(chrome.Id, RuleMatchType.File, "chrome.exe", AppCategory.Video, chrome.AppLimit, isBlocked: false);
+            AppRuleRepository.Update(chrome.Id, RuleMatchType.File, "chrome.exe", AppCategory.Video, chrome.AppLimit, RuleException.Inherit);
             DatabaseManager.Initialize();
             Debug.Assert(AppRuleRepository.GetAll().All(r => r.Pattern != "opera.exe"), "A deleted default should stay deleted");
-            Debug.Assert(!AppRuleRepository.GetAll().Single(r => r.Pattern == "chrome.exe").IsBlocked, "A second start should not block chrome.exe again");
-            Debug.Assert(AppRuleRepository.GetAll().Count(r => r.IsBlocked) == 13, "A second start should add nothing");
+            Debug.Assert(!IsBlocked(AppRuleRepository.GetAll().Single(r => r.Pattern == "chrome.exe")), "A second start should not block chrome.exe again");
+            Debug.Assert(AppRuleRepository.GetAll().Count(IsBlocked) == 13, "A second start should add nothing");
         }
         finally
         {

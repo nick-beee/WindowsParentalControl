@@ -13,10 +13,10 @@
 
 ## 2. Core: storage and migration on the PC
 
-- [ ] 2.1 Add the columns `app_categories.mode`, `app_rules.app_category` and `app_rules.exception` to the column list of `DatabaseManager`. Verify: a Windows test opens a v1.7.4 database copy and finds the columns, with the old rows unchanged.
-- [ ] 2.2 Run the migration of design D6 in one transaction with the key `category_modes_migrated`, in the start order schema → `SeedIfNeeded` → migration → `SeedBlockedBrowsersIfNeeded` → `SeedPackageRulesIfNeeded`. Verify: Windows tests for a new database (15 rules in Browser with `inherit`, Browser Blocked), a v1.7.4 database with untouched browsers, with an unblocked `firefox.exe`, with `chrome.exe` in Video, and a second start.
-- [ ] 2.3 Make `AppRuleRepository` and `CategoryRepository.SetMode` write the truth columns and the Legacy Shape columns in one transaction, and read rows of an older version as design D8 states. Verify: a Windows test checks the four columns after each insert, change, delete and mode change, and a row that an "older version" changed (only `category` and `is_blocked` changed by SQL) reads with the older values.
-- [ ] 2.4 Make `PolicyContentReader` and `PolicyRevisionStore` read and write the modes and exceptions, with the null rules of design D9. Verify: a Windows test applies a revision with modes, a revision without them (the stored modes stay) and a revision with `isBlocked` only.
+- [x] 2.1 Add the columns `app_categories.mode`, `app_rules.app_category` and `app_rules.exception` to the column list of `DatabaseManager`. Verify: a Windows test opens a v1.7.4 database copy and finds the columns, with the old rows unchanged.
+- [x] 2.2 Run the migration of design D6 in one transaction with the key `category_modes_migrated`, in the start order schema → `SeedIfNeeded` → migration → `SeedBlockedBrowsersIfNeeded` → `SeedPackageRulesIfNeeded`. Verify: Windows tests for a new database (15 rules in Browser with `inherit`, Browser Blocked), a v1.7.4 database with untouched browsers, with an unblocked `firefox.exe`, with `chrome.exe` in Video, and a second start.
+- [x] 2.3 Make `AppRuleRepository` and `CategoryRepository.SetMode` write the truth columns and the Legacy Shape columns in one transaction, and read rows of an older version as design D8 states. Verify: a Windows test checks the four columns after each insert, change, delete and mode change, and a row that an "older version" changed (only `category` and `is_blocked` changed by SQL) reads with the older values.
+- [x] 2.4 Make `PolicyContentReader` and `PolicyRevisionStore` read and write the modes and exceptions, with the null rules of design D9. Verify: a Windows test applies a revision with modes, a revision without them (the stored modes stay) and a revision with `isBlocked` only.
 
 ## 3. Service on the PC
 
