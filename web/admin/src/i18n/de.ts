@@ -2,7 +2,7 @@
 // The texts of the sign-in are copies of AdminAccessTexts (require-admin-sign-in). The setup and refused views need
 // them before any request; after a refused login the page shows the text that the service sends. The xUnit test
 // AdminSpaSourceTests checks that each copy equals its constant in AdminAccessTexts.
-import type { Category } from '../api/types'
+import type { Category, CategoryMode, RuleException } from '../api/types'
 
 export const de = {
   appTitle: 'Parental Control – Web-Verwaltung',
@@ -25,6 +25,7 @@ export const de = {
   partBreak: (user: string) => `Pausen: ${user}`,
   partCategoryBreak: (category: string, user: string) => `Pause ${category}: ${user}`,
   partLimit: (category: string) => `Limit: ${category}`,
+  partMode: (category: string) => `Modus: ${category}`,
   partRule: (pattern: string) => `Regel: ${pattern}`,
   partSettings: (fields: number) => (fields === 1 ? 'Einstellungen: 1 Feld' : `Einstellungen: ${fields} Felder`),
   delete: 'Löschen',
@@ -346,6 +347,11 @@ export const de = {
   colUsedToday: 'Heute genutzt',
   noLimit: 'kein Limit',
   systemNeverLimited: 'System hat nie ein Limit',
+  colMode: 'Modus',
+  modeName: (mode: CategoryMode): string => (({ allowed: 'Erlaubt', blocked: 'Gesperrt' }) as const)[mode],
+  modeHint:
+    'Modus „Gesperrt“: Das Kind kann kein Programm dieser Kategorie starten. Ein Programm, das schon läuft, pausiert. Eine App-Regel mit der Ausnahme „Immer erlauben“ bleibt erlaubt.',
+  modeLockedHint: 'System und Unbekannt kann man nicht sperren.',
   categoryName: (category: Category): string =>
     (
       {
@@ -356,6 +362,7 @@ export const de = {
         Creative: 'Kreativ',
         System: 'System',
         Unknown: 'Unbekannt',
+        Browser: 'Browser',
       } as const
     )[category],
   categoriesLoadFailed: (message: string) => `Kategorien nicht geladen: ${message}`,
@@ -378,7 +385,6 @@ export const de = {
   categoryPlaceholder: 'Kategorie',
   patternPlaceholder: 'spiel.exe oder C:\\Games\\',
   packagePlaceholder: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe',
-  packageNoBlock: 'Eine Store-App-Regel kann nicht sperren. Sperre die exe mit einer Dateinamen-Regel.',
   appLimitWeekdayPlaceholder: 'App-Limit Werktag',
   appLimitWeekendPlaceholder: 'App-Limit Wochenende',
   addRule: 'Regel hinzufügen',
@@ -389,13 +395,13 @@ export const de = {
   notAssigned: (message: string) => `Nicht zugeordnet: ${message}`,
 
   // ── Blocked programs ──
-  colBlocked: 'Gesperrt',
-  blockRule: (pattern: string) => `${pattern} sperren`,
-  blockedBadge: 'Gesperrt',
+  colException: 'Ausnahme',
+  exceptionName: (exception: RuleException): string =>
+    (({ inherit: 'Wie Kategorie', allow: 'Immer erlauben', block: 'Immer sperren' }) as const)[exception],
+  effectiveBlocked: 'gesperrt',
   defaultBrowserBadge: 'Standard-Browser',
-  newRuleBlocked: 'Sperren',
   blockHint:
-    'Gesperrt: Parental Control schließt das Programm sofort beim Start, und das Kind bekommt eine Nachricht. Ein Programm, das schon läuft, pausiert. Die 15 Standard-Browser sind gesperrt. System-Regeln und Programme von Windows und Parental Control kann man nicht sperren.',
+    'Gesperrt: Parental Control schließt das Programm sofort beim Start, und das Kind bekommt eine Nachricht. Ein Programm, das schon läuft, pausiert. Die 15 Standard-Browser sind in der Kategorie „Browser“, die gesperrt ist. System-Regeln und Programme von Windows und Parental Control kann man nicht sperren.',
   edgePdfHint:
     'Hinweis: Wenn Edge (msedge.exe) gesperrt ist, öffnet Windows PDF-Dateien nicht mehr in Edge. Installiere ein anderes PDF-Programm und mache es zum Standard für PDF-Dateien.',
   blockedStartsTitle: 'Gesperrte Starts',

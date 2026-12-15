@@ -11,6 +11,7 @@ import type {
   Capture,
   Categories,
   Category,
+  CategoryMode,
   Dashboard,
   DashboardQuery,
   EndBreakResult,
@@ -249,6 +250,9 @@ export function createApi(base: string = PC_ADMIN_BASE) {
     getCategories: () => request<Categories>('GET', `${base}/categories`),
     setCategoryLimit: (category: Category, weekdayMinutes: number | null, weekendMinutes: number | null) =>
       request<Success>('PUT', `${base}/categories`, { category, weekdayMinutes, weekendMinutes }),
+    /** Sets the Category Mode. 409 on the server if an older PC cannot enforce the result, with a German `error`. */
+    setCategoryMode: (category: Category, mode: CategoryMode) =>
+      request<Success>('PUT', `${base}/categories/${encodeURIComponent(category)}/mode`, { mode }),
     getAppRules: () => request<{ rules: AppRule[] }>('GET', `${base}/app-rules`),
     addAppRule: (rule: AppRuleInput) => request<Success & { id: number }>('POST', `${base}/app-rules`, rule),
     updateAppRule: (id: number, rule: AppRuleInput) => request<Success>('PUT', `${base}/app-rules/${id}`, rule),

@@ -307,7 +307,7 @@ describe('AdminApp', () => {
 
   it('changes the existing rule with the same match type and pattern', async () => {
     openPage('nutzung')
-    const folderRule = { id: 12, matchType: 'folder' as const, pattern: 'C:\\Program Files\\Epic Games\\OtherGame\\', category: 'Video' as const, weekdayMinutes: 30, weekendMinutes: null, isDefault: false, blocked: false, defaultBrowser: false }
+    const folderRule = { id: 12, matchType: 'folder' as const, pattern: 'C:\\Program Files\\Epic Games\\OtherGame\\', category: 'Video' as const, weekdayMinutes: 30, weekendMinutes: null, isDefault: false, blocked: false, exception: 'inherit' as const, defaultBrowser: false }
     const calls = mockFetch(routes({
       'GET /api/admin/dashboard': gameRows(),
       'GET /api/admin/app-rules': { rules: [...rules, folderRule] },
@@ -337,7 +337,7 @@ describe('AdminApp', () => {
       ruleTarget: { matchType: 'file', pattern: 'Minecraft.Windows.exe' },
       ruleCategory: 'Games',
     }]
-    const fileRule = { id: 21, matchType: 'file' as const, pattern: 'Minecraft.Windows.exe', category: 'Games' as const, weekdayMinutes: null, weekendMinutes: null, isDefault: true, blocked: false, defaultBrowser: false }
+    const fileRule = { id: 21, matchType: 'file' as const, pattern: 'Minecraft.Windows.exe', category: 'Games' as const, weekdayMinutes: null, weekendMinutes: null, isDefault: true, blocked: false, exception: 'inherit' as const, defaultBrowser: false }
     const calls = mockFetch(routes({
       'GET /api/admin/dashboard': data,
       'GET /api/admin/app-rules': { rules: [...rules, fileRule] },

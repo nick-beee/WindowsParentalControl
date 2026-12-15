@@ -40,9 +40,9 @@
 
 ## 5. Web admin
 
-- [ ] 5.1 Add `mode`, `modeEditable` and `exception` to the API types and the client. Verify: `npm run typecheck` is green.
-- [ ] 5.2 Change `CategoriesPanel.tsx`: the column "Modus", the column "Ausnahme", the badge "gesperrt", and Browser in `CategorySelect` (design D13). Verify: Vitest tests render the panel with Browser Blocked, a rule with each exception, System and Unknown with a disabled mode, and the 409 notice text.
-- [ ] 5.3 Add the German strings of design D13 to `web/admin/src/i18n/de.ts` and remove `packageNoBlock`. Verify: `npm run lint`, `npm run typecheck` and `npm test` are green, and `AdminSpaSourceTests` pass.
+- [x] 5.1 Add `mode`, `modeEditable` and `exception` to the API types and the client. Verify: `npm run typecheck` is green.
+- [x] 5.2 Change `CategoriesPanel.tsx`: the column "Modus", the column "Ausnahme", the badge "gesperrt", and Browser in `CategorySelect` (design D13). Verify: Vitest tests render the panel with Browser Blocked, a rule with each exception, System and Unknown with a disabled mode, and the 409 notice text.
+- [x] 5.3 Add the German strings of design D13 to `web/admin/src/i18n/de.ts` and remove `packageNoBlock`. Verify: `npm run lint`, `npm run typecheck` and `npm test` are green, and `AdminSpaSourceTests` pass.
 
 ## 6. Documents
 

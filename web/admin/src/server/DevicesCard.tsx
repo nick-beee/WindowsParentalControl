@@ -30,6 +30,7 @@ function DeviceState({ device }: { device: Device }) {
       )}
       {device.timeZoneWarning && <small className="warn-text">{device.timeZoneWarning}</small>}
       {device.categoryBreaksWarning && <small className="warn-text">{device.categoryBreaksWarning}</small>}
+      {device.categoryModesWarning && <small className="warn-text">{device.categoryModesWarning}</small>}
       {device.confirmed && !device.revisionBehind && <span className="badge badge-approved">{t.deviceCurrent}</span>}
     </div>
   )
