@@ -36,7 +36,7 @@
 - [x] 4.4 Add the routes of design D12 below `/api/admin/devices/{deviceId}` and report `category_modes`. Verify: an xUnit test sends the same request bodies to the server routes as the PC tests of task 3.2.
 - [x] 4.5 Migrate a first policy without `exception` at a Pairing (design D15). Verify: an xUnit test for "Pairing of an older PC".
 - [x] 4.6 Accept Browser in usage summaries. Verify: an xUnit test uploads a summary with a Browser row.
-- [ ] 4.7 Run `dotnet test tests/ParentalControl.Server.Tests` and the `server` job of CI. Verify: both green.
+- [x] 4.7 Run `dotnet test tests/ParentalControl.Server.Tests` and the `server` job of CI. Verify: both green.
 
 ## 5. Web admin
 
