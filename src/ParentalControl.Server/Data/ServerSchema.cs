@@ -540,6 +540,28 @@ public static class ServerSchema
         ALTER TABLE telegram_tickets_v5 RENAME TO telegram_tickets;
         CREATE INDEX ix_telegram_tickets_state ON telegram_tickets (state);
         """,
+        // Version 6: category-allow-deny (design D6, D17). The same migration as CategoryDefaults.PlanCategoryModeMigration
+        // on the PC: the block switch becomes the exception "block", and an untouched default browser rule moves to Browser.
+        // The browser names are literal: a step never changes after a release.
+        """
+        -- mode: the Category Mode. Browser is Blocked by default, each other category is Allowed.
+        ALTER TABLE app_categories ADD COLUMN mode TEXT NOT NULL DEFAULT 'allowed' CHECK (mode IN ('allowed', 'blocked'));
+        -- Only if the server has categories: an empty table means that the first Pairing gives the categories and the settings.
+        INSERT INTO app_categories (category, weekday_minutes, weekend_minutes, mode)
+            SELECT 'Browser', NULL, NULL, 'blocked' WHERE EXISTS (SELECT 1 FROM app_categories);
+
+        -- exception: the Rule Exception. It replaces is_blocked.
+        ALTER TABLE app_rules ADD COLUMN exception TEXT NOT NULL DEFAULT 'inherit' CHECK (exception IN ('inherit', 'allow', 'block'));
+        UPDATE app_rules SET exception = 'block' WHERE is_blocked <> 0;
+        UPDATE app_rules SET category = 'Browser', exception = 'inherit'
+            WHERE match_type = 'file' AND is_blocked <> 0 AND category = 'Unknown'
+            AND weekday_minutes IS NULL AND weekend_minutes IS NULL
+            AND pattern COLLATE NOCASE IN (
+            'chrome.exe', 'firefox.exe', 'msedge.exe', 'opera.exe', 'brave.exe', 'vivaldi.exe', 'browser.exe',
+            'iexplore.exe', 'chromium.exe', 'waterfox.exe', 'librewolf.exe', 'floorp.exe', 'palemoon.exe',
+            'thorium.exe', 'DuckDuckGo.exe');
+        ALTER TABLE app_rules DROP COLUMN is_blocked;
+        """,
     ];
 
     public static int CurrentVersion => Steps.Length;

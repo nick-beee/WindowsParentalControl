@@ -69,6 +69,11 @@ public static class AdminDevicesApi
                 && !DeviceRepository.HasPolicyFeature(db, device.DeviceId, PolicyFeatures.CategoryBreaks)
                 ? ServerTexts.CategoryBreaksNotKnown
                 : null,
+            // category-allow-deny (ADR 0020): a device without category_modes whose policy has no exact Legacy Shape (a
+            // downgraded PC). It refuses each revision because of the guard key.
+            categoryModesWarning = RevisionBuilder.DevicesWithoutExactShape(db, device.DeviceId, nowUtc).Count > 0
+                ? ServerTexts.CategoryModesNotKnown
+                : null,
             users = PolicyRepository.Users(db, device.DeviceId).Select(u => new
             {
                 userId = u.Id,

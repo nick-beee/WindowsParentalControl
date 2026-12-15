@@ -406,7 +406,9 @@
             "category": "Games",
             "weekdayMinutes": 60,
             "weekendMinutes": 90,
-            "editable": true
+            "editable": true,
+            "mode": "allowed",
+            "modeEditable": true
           }
         ],
         "usageToday": [
@@ -476,6 +478,108 @@
       }
     },
     {
+      "name": "category mode: block a category",
+      "method": "PUT",
+      "path": "/categories/Games/mode",
+      "body": {
+        "mode": "blocked"
+      },
+      "status": 200,
+      "response": {
+        "success": true
+      }
+    },
+    {
+      "name": "category mode: the saved mode",
+      "method": "GET",
+      "path": "/categories",
+      "status": 200,
+      "capture": {
+        "gamesMode": "categories[category=Games].mode",
+        "gamesModeEditable": "categories[category=Games].modeEditable",
+        "browserMode": "categories[category=Browser].mode",
+        "unknownModeEditable": "categories[category=Unknown].modeEditable",
+        "systemModeEditable": "categories[category=System].modeEditable"
+      },
+      "expect": {
+        "gamesMode": "blocked",
+        "gamesModeEditable": "true",
+        "browserMode": "blocked",
+        "unknownModeEditable": "false",
+        "systemModeEditable": "false"
+      }
+    },
+    {
+      "name": "category mode: allow the category again",
+      "method": "PUT",
+      "path": "/categories/Games/mode",
+      "body": {
+        "mode": "allowed"
+      },
+      "status": 200,
+      "response": {
+        "success": true
+      }
+    },
+    {
+      "name": "category mode: Unknown cannot be blocked",
+      "method": "PUT",
+      "path": "/categories/Unknown/mode",
+      "body": {
+        "mode": "blocked"
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "category mode: System cannot be blocked",
+      "method": "PUT",
+      "path": "/categories/System/mode",
+      "body": {
+        "mode": "blocked"
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "category mode: an unknown value",
+      "method": "PUT",
+      "path": "/categories/Games/mode",
+      "body": {
+        "mode": "Blocked"
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "category mode: no value",
+      "method": "PUT",
+      "path": "/categories/Games/mode",
+      "body": {},
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "category mode: an unknown category",
+      "method": "PUT",
+      "path": "/categories/Nothing/mode",
+      "body": {
+        "mode": "allowed"
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
       "name": "app rules: read",
       "method": "GET",
       "path": "/app-rules",
@@ -494,6 +598,7 @@
             "weekendMinutes": 30,
             "isDefault": false,
             "blocked": false,
+            "exception": "inherit",
             "defaultBrowser": false
           }
         ]
@@ -510,7 +615,7 @@
         "category": "Games",
         "weekdayMinutes": 30,
         "weekendMinutes": null,
-        "blocked": false
+        "exception": "inherit"
       },
       "status": 200,
       "response": {
@@ -591,7 +696,7 @@
         "category": "Video",
         "weekdayMinutes": null,
         "weekendMinutes": 20,
-        "blocked": true
+        "exception": "block"
       },
       "status": 200,
       "response": {
@@ -608,6 +713,188 @@
       },
       "expect": {
         "ruleBlocked": "true"
+      }
+    },
+    {
+      "name": "app rules: an old page without the exception",
+      "method": "PUT",
+      "path": "/app-rules/{ruleId}",
+      "body": {
+        "matchType": "file",
+        "pattern": "parity-{run}.exe",
+        "category": "Video",
+        "weekdayMinutes": null,
+        "weekendMinutes": 20,
+        "blocked": false
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "app rules: an unknown exception",
+      "method": "PUT",
+      "path": "/app-rules/{ruleId}",
+      "body": {
+        "matchType": "file",
+        "pattern": "parity-{run}.exe",
+        "category": "Video",
+        "weekdayMinutes": null,
+        "weekendMinutes": 20,
+        "exception": "deny"
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "app rules: an update without the exception keeps it",
+      "method": "PUT",
+      "path": "/app-rules/{ruleId}",
+      "body": {
+        "matchType": "file",
+        "pattern": "parity-{run}.exe",
+        "category": "Video",
+        "weekdayMinutes": null,
+        "weekendMinutes": 20
+      },
+      "status": 200,
+      "response": {
+        "success": true
+      }
+    },
+    {
+      "name": "app rules: the kept exception",
+      "method": "GET",
+      "path": "/app-rules",
+      "status": 200,
+      "capture": {
+        "ruleException": "rules[id={ruleId}].exception"
+      },
+      "expect": {
+        "ruleException": "block"
+      }
+    },
+    {
+      "name": "app rules: allow in a Blocked category",
+      "method": "PUT",
+      "path": "/app-rules/{ruleId}",
+      "body": {
+        "matchType": "file",
+        "pattern": "parity-{run}.exe",
+        "category": "Browser",
+        "weekdayMinutes": null,
+        "weekendMinutes": 20,
+        "exception": "allow"
+      },
+      "status": 200,
+      "response": {
+        "success": true
+      }
+    },
+    {
+      "name": "app rules: the allowed rule",
+      "method": "GET",
+      "path": "/app-rules",
+      "status": 200,
+      "capture": {
+        "ruleBlocked": "rules[id={ruleId}].blocked",
+        "ruleException": "rules[id={ruleId}].exception"
+      },
+      "expect": {
+        "ruleBlocked": "false",
+        "ruleException": "allow"
+      }
+    },
+    {
+      "name": "app rules: follow the Blocked category",
+      "method": "PUT",
+      "path": "/app-rules/{ruleId}",
+      "body": {
+        "matchType": "file",
+        "pattern": "parity-{run}.exe",
+        "category": "Browser",
+        "weekdayMinutes": null,
+        "weekendMinutes": 20,
+        "exception": "inherit"
+      },
+      "status": 200,
+      "response": {
+        "success": true
+      }
+    },
+    {
+      "name": "app rules: the Effective Block of the category",
+      "method": "GET",
+      "path": "/app-rules",
+      "status": 200,
+      "capture": {
+        "ruleBlocked": "rules[id={ruleId}].blocked"
+      },
+      "expect": {
+        "ruleBlocked": "true"
+      }
+    },
+    {
+      "name": "app rules: an old page cannot add a blocked rule",
+      "method": "POST",
+      "path": "/app-rules",
+      "body": {
+        "matchType": "file",
+        "pattern": "parity-old-{run}.exe",
+        "category": "Video",
+        "weekdayMinutes": null,
+        "weekendMinutes": 20,
+        "blocked": true
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "app rules: an exception on System",
+      "method": "POST",
+      "path": "/app-rules",
+      "body": {
+        "matchType": "file",
+        "pattern": "parity-system-{run}.exe",
+        "category": "System",
+        "exception": "allow"
+      },
+      "status": 400,
+      "response": {
+        "error": "text"
+      }
+    },
+    {
+      "name": "app rules: a block on a Package Rule",
+      "method": "POST",
+      "path": "/app-rules",
+      "body": {
+        "matchType": "package",
+        "pattern": "Parity.Game_8wekyb3d8bbwe",
+        "category": "Games",
+        "exception": "block"
+      },
+      "status": 200,
+      "response": {
+        "success": true,
+        "id": 1
+      },
+      "capture": {
+        "packageRuleId": "id"
+      }
+    },
+    {
+      "name": "app rules: delete the Package Rule",
+      "method": "DELETE",
+      "path": "/app-rules/{packageRuleId}",
+      "status": 200,
+      "response": {
+        "success": true
       }
     },
     {

@@ -5,6 +5,7 @@ using ParentalControl.Server.Admin;
 using ParentalControl.Server.Data;
 using ParentalControl.Server.Devices;
 using ParentalControl.Server.Policy;
+using ParentalControl.Server.Security;
 using ParentalControl.Server.Telegram;
 
 namespace ParentalControl.Server.Web;
@@ -97,7 +98,7 @@ public static class DeviceApi
     // ── GET /api/device/poll?after=<rev> ──
 
     private static async Task<IResult> PollAsync(HttpContext ctx, ServerDatabase database, DeviceSignals signals, TimeProvider time,
-        IHostApplicationLifetime lifetime)
+        IHostApplicationLifetime lifetime, ServerSigningKey key, ILoggerFactory loggers)
     {
         var device = DeviceAuthFilter.Device(ctx);
         if (!long.TryParse(ctx.Request.Query["after"].ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var reported))
@@ -113,6 +114,19 @@ public static class DeviceApi
             var clamped = Math.Clamp(reported, 0, DeviceRepository.NewestRevision(db, device.DeviceId));
             DeviceRepository.SetAppliedRevision(db, device.DeviceId, clamped);
             DeviceRepository.SetPolicyFeatures(db, device.DeviceId, features);
+            // category-allow-deny: the PC was updated or downgraded, so it needs the same policy in its other shape.
+            if (RevisionBuilder.HasOtherShape(db, device.DeviceId))
+            {
+                try
+                {
+                    RevisionBuilder.BuildAndStore(db, key, device.DeviceId, time.GetUtcNow());
+                }
+                catch (PolicyRefusedException ex)
+                {
+                    // The PC keeps its applied policy; the next poll tries again.
+                    loggers.CreateLogger(typeof(DeviceApi)).LogWarning("No revision in the new shape for device {DeviceId}: {Reason}", device.DeviceId, ex.Message);
+                }
+            }
             return clamped;
         });
 

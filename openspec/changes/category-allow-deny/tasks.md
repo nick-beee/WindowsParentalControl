@@ -30,12 +30,12 @@
 
 ## 4. Policy Server
 
-- [ ] 4.1 Add one schema step: `app_categories.mode`, `app_rules.exception`, the row Browser, and the migration of design D6 on the stored rules. Verify: an xUnit test upgrades a copy of a server database of `server-v0.2.3` and checks the 15 browser rules and a parent-changed rule.
-- [ ] 4.2 Build each revision per device as design D9 states (full shape, exact Legacy Shape, or full shape with the guard key). Verify: xUnit tests for a device with and without `category_modes`, and for a downgraded device (guard key, device list warning).
-- [ ] 4.3 Add the 409 check of design D10 to the routes of modes, rules and Category Break Rules. Verify: xUnit tests for "Browsers allowed with an older PC", "All PCs updated", "Exact change with an older PC", and a device-scoped rule that checks only its device.
-- [ ] 4.4 Add the routes of design D12 below `/api/admin/devices/{deviceId}` and report `category_modes`. Verify: an xUnit test sends the same request bodies to the server routes as the PC tests of task 3.2.
-- [ ] 4.5 Migrate a first policy without `exception` at a Pairing (design D15). Verify: an xUnit test for "Pairing of an older PC".
-- [ ] 4.6 Accept Browser in usage summaries. Verify: an xUnit test uploads a summary with a Browser row.
+- [x] 4.1 Add one schema step: `app_categories.mode`, `app_rules.exception`, the row Browser, and the migration of design D6 on the stored rules. Verify: an xUnit test upgrades a copy of a server database of `server-v0.2.3` and checks the 15 browser rules and a parent-changed rule.
+- [x] 4.2 Build each revision per device as design D9 states (full shape, exact Legacy Shape, or full shape with the guard key). Verify: xUnit tests for a device with and without `category_modes`, and for a downgraded device (guard key, device list warning).
+- [x] 4.3 Add the 409 check of design D10 to the routes of modes, rules and Category Break Rules. Verify: xUnit tests for "Browsers allowed with an older PC", "All PCs updated", "Exact change with an older PC", and a device-scoped rule that checks only its device.
+- [x] 4.4 Add the routes of design D12 below `/api/admin/devices/{deviceId}` and report `category_modes`. Verify: an xUnit test sends the same request bodies to the server routes as the PC tests of task 3.2.
+- [x] 4.5 Migrate a first policy without `exception` at a Pairing (design D15). Verify: an xUnit test for "Pairing of an older PC".
+- [x] 4.6 Accept Browser in usage summaries. Verify: an xUnit test uploads a summary with a Browser row.
 - [ ] 4.7 Run `dotnet test tests/ParentalControl.Server.Tests` and the `server` job of CI. Verify: both green.
 
 ## 5. Web admin

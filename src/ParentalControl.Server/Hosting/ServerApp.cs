@@ -138,7 +138,8 @@ public static class ServerDateExtensions
 
     /// <summary>The value of the features header.</summary>
     public const string ServerFeatures = ParentalControl.Domain.PolicySync.TelegramRoutes.FeatureTelegram + ","
-        + ParentalControl.Domain.PolicySync.TelegramRoutes.FeatureCategoryBreaks;
+        + ParentalControl.Domain.PolicySync.TelegramRoutes.FeatureCategoryBreaks + ","
+        + ParentalControl.Domain.PolicySync.TelegramRoutes.FeatureCategoryModes;
 
     /// <summary>The features of the server as a list, for the poll answer (server-telegram D14, category-breaks D10).</summary>
     public static IReadOnlyList<string> ServerFeatureList { get; } = ParentalControl.Domain.PolicySync.TelegramRoutes.ParseFeatures(ServerFeatures);
