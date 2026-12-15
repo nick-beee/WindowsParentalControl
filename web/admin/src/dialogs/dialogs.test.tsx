@@ -177,6 +177,15 @@ describe('CategoriesPanel', () => {
     expect(reload).toHaveBeenCalled()
   })
 
+  it('saves the exceptions before the modes', async () => {
+    const calls = mockFetch({ 'PUT /api/admin/categories/Games/mode': { success: true }, 'PUT /api/admin/app-rules/3': { success: true } })
+    renderPanel()
+    await userEvent.selectOptions(modeOf('Games'), 'blocked')
+    await userEvent.selectOptions(exceptionOf('Minecraft.exe'), 'allow')
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    expect(calls.map((c) => c.path)).toEqual(['/api/admin/app-rules/3', '/api/admin/categories/Games/mode'])
+  })
+
   it('shows each exception with its effect in a blocked category', () => {
     mockFetch({})
     const rule = (id: number, exception: AppRule['exception']): AppRule => ({ ...rules[1]!, id, pattern: `${exception}.exe`, exception })

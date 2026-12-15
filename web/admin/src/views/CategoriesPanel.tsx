@@ -380,7 +380,9 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
         },
       ]
     })
-    return [...limits, ...modeParts, ...ruleParts]
+    // The rules go before the modes: an allowed app of a category that becomes blocked is then never blocked between two
+    // requests, and the server checks the mode (409) with the new exceptions.
+    return [...limits, ...ruleParts, ...modeParts]
   }, [categories, rules, draft, api])
   useSaveSection('categories', parts, reload)
 

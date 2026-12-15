@@ -19,15 +19,20 @@ public sealed record LegacyShapeResult(PolicyContent Content, bool Exact);
 public static class LegacyShape
 {
     /// <summary>
-    /// The legacy form of one rule: Browser as Unknown, and the Effective Block as the block switch. A rule that cannot
-    /// carry a block (<see cref="AppRule.CanCarryBlock"/>) has no block: an older PC refuses a revision with it, and these
-    /// programs are never blocked, so the enforcement does not change.
+    /// The legacy form of one rule: Browser as Unknown, and the Effective Block as the block switch. A folder rule that cannot
+    /// carry a block (<see cref="AppRule.CanCarryBlock"/>) has no block: an older PC refuses a revision with it, and the
+    /// programs below these folders are never blocked, so the enforcement does not change. A file rule keeps its block, also
+    /// for <c>msedgewebview2.exe</c>: such an exe outside the trusted folder is an ordinary exe. An older PC refuses a
+    /// revision with this block, so the shape is then not exact (<see cref="Project"/>).
     /// </summary>
     /// <param name="modes">The Category Modes; null gives the defaults.</param>
     public static LegacyRule OfRule(AppRule rule, IReadOnlyDictionary<AppCategory, CategoryMode>? modes, ProtectedPrograms? protectedPrograms) =>
         new(rule.Category == AppCategory.Browser ? AppCategory.Unknown : rule.Category,
             EffectiveBlock.Of(rule, modes)
-            && AppRule.CanCarryBlock(rule.MatchType, AppRule.NormalizePattern(rule.MatchType, rule.Pattern) ?? rule.Pattern, protectedPrograms));
+            && (rule.MatchType != RuleMatchType.Folder || CanCarryBlock(rule, protectedPrograms)));
+
+    private static bool CanCarryBlock(AppRule rule, ProtectedPrograms? protectedPrograms) =>
+        AppRule.CanCarryBlock(rule.MatchType, AppRule.NormalizePattern(rule.MatchType, rule.Pattern) ?? rule.Pattern, protectedPrograms);
 
     /// <summary>
     /// Reads a stored rule of the PC (design D8). <paramref name="stored"/> has the category and the exception of the truth
@@ -44,8 +49,8 @@ public static class LegacyShape
     /// <summary>
     /// The Legacy Shape of a full policy: no category Browser, no field <c>mode</c>, no field <c>exception</c>, no Category
     /// Break Rule of Browser, and each rule as <see cref="OfRule"/> gives it. It is exact only if each rule of Browser has
-    /// the Effective Block, no Package Rule has the Effective Block, and no Category Break Rule of Browser is on (a removed
-    /// user has no rules on the PC).
+    /// the Effective Block, no Package Rule and no file rule for a protected file name has the Effective Block, and no
+    /// Category Break Rule of Browser is on (a removed user has no rules on the PC).
     /// </summary>
     /// <param name="policy">A policy that <see cref="PolicyContentValidator"/> accepts.</param>
     public static LegacyShapeResult Project(PolicyContent policy, ProtectedPrograms? protectedPrograms)
@@ -59,7 +64,9 @@ public static class LegacyShape
         {
             var rule = RuleOf(item);
             var blocked = EffectiveBlock.Of(rule, modes);
-            if ((rule.Category == AppCategory.Browser && !blocked) || (rule.MatchType == RuleMatchType.Package && blocked))
+            if ((rule.Category == AppCategory.Browser && !blocked)
+                || (blocked && rule.MatchType == RuleMatchType.Package)
+                || (blocked && rule.MatchType == RuleMatchType.File && !CanCarryBlock(rule, protectedPrograms)))
                 exact = false;
             var legacy = OfRule(rule, modes, protectedPrograms);
             rules.Add(item with { Category = legacy.Category.ToString(), IsBlocked = legacy.IsBlocked, Exception = null });

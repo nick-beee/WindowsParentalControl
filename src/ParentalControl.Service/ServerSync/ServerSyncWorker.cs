@@ -185,6 +185,7 @@ public sealed class ServerSyncWorker : BackgroundService
         // A new or a changed row: the Admin app can have applied the first revision of a Pairing in its own process,
         // which this process did not see. Read the category tables again and run the break rule path.
         _policySync.OnAppliedElsewhere();
+        ServerContact.WaitForFeatures();
 
         var session = new ServerSyncSession(client, _policySync, _runner, _reporter, _logger, _telegram);
         var cts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);

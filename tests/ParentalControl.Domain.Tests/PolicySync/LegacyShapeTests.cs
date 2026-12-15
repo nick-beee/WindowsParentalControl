@@ -84,10 +84,22 @@ public class LegacyShapeTests
     [Fact]
     public void Game_folder_below_the_Windows_folder_in_a_Blocked_category()
     {
-        var result = Project(Policy([Rule(@"C:\Windows\Games\", "Games", type: "folder"), Rule("msedgewebview2.exe", "Games")],
-            new Dictionary<string, string> { ["Games"] = "blocked" }));
+        var result = Project(Policy([Rule(@"C:\Windows\Games\", "Games", type: "folder")], new Dictionary<string, string> { ["Games"] = "blocked" }));
         Assert.True(result.Exact);
         Assert.All(result.Content.AppRules, r => Assert.False(r.IsBlocked));
+    }
+
+    [Theory]
+    [InlineData("msedgewebview2.exe")]
+    [InlineData("ParentalControl.Agent.exe")]
+    public void File_rule_for_a_protected_name_in_a_Blocked_category_is_not_exact(string name)
+    {
+        // This version blocks a game with this name outside the trusted folder; v1.7.4 refuses a rule with this block.
+        var result = Project(Policy([Rule(name, "Games")], new Dictionary<string, string> { ["Games"] = "blocked" }));
+        Assert.False(result.Exact);
+        Assert.True(result.Content.AppRules.Single().IsBlocked); // the stored row: v1.7.4 blocks it after a rollback
+        Assert.False(Legacy174.PolicyContentValidator.Validate(result.Content, Protected).IsValid);
+        Assert.True(Project(Policy([Rule(name, "Games")])).Exact);
     }
 
     [Fact]
@@ -119,7 +131,7 @@ public class LegacyShapeTests
             var rules = Enumerable.Range(0, 6).Select(i =>
             {
                 var category = AppCategories.All[random.Next(AppCategories.All.Count)];
-                return Rule($"a{i}.exe", category.ToString(), category == AppCategory.System ? "inherit" : exceptions[random.Next(3)]);
+                return Rule(i == 5 ? "msedgewebview2.exe" : $"a{i}.exe", category.ToString(), category == AppCategory.System ? "inherit" : exceptions[random.Next(i == 5 ? 2 : 3)]);
             }).ToList();
             var policy = Policy(rules, modes);
             var result = Project(policy);

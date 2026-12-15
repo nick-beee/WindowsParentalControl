@@ -47,10 +47,16 @@ public static class ServerContact
     public static bool HasFeature(string feature) => _features.Contains(feature, StringComparer.Ordinal);
 
     /// <summary>
-    /// True after the first server answer since the start of the service. Before it, <see cref="HasFeature"/> gives false for
+    /// True after the first server answer since the start of the connection. Before it, <see cref="HasFeature"/> gives false for
     /// each feature, also for a server that has it. The usage upload waits for this flag (category-allow-deny, design D14).
     /// </summary>
     public static bool FeaturesKnown => _featuresKnown;
+
+    /// <summary>
+    /// A new connection starts, maybe to another server after a new Pairing: <see cref="FeaturesKnown"/> is false until its
+    /// first answer.
+    /// </summary>
+    public static void WaitForFeatures() => _featuresKnown = false;
 
     /// <summary>True if the server named the feature <c>telegram</c> in its last answer.</summary>
     public static bool HasTelegram => _features.Contains(TelegramRoutes.FeatureTelegram, StringComparer.Ordinal);

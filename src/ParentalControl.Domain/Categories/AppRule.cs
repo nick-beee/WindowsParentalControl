@@ -96,8 +96,8 @@ public sealed record AppRule(long Id, RuleMatchType MatchType, string Pattern, A
 
     /// <summary>
     /// False for a folder rule for a protected folder or a folder below one, and for a file rule for a protected file name
-    /// (<see cref="ProtectedPrograms"/>). A block on such a rule is refused, and the field <c>isBlocked</c> of the Legacy
-    /// Shape is false for it. Without <paramref name="protectedPrograms"/>, only the file names are checked.
+    /// (<see cref="ProtectedPrograms"/>). The exception <c>block</c> on such a rule is refused. For the Legacy Shape see
+    /// <see cref="PolicySync.LegacyShape"/>. Without <paramref name="protectedPrograms"/>, only the file names are checked.
     /// </summary>
     /// <param name="normalizedPattern">The pattern in the form of <see cref="NormalizePattern"/>.</param>
     public static bool CanCarryBlock(RuleMatchType matchType, string normalizedPattern, ProtectedPrograms? protectedPrograms) => matchType switch

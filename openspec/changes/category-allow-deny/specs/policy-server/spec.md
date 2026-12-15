@@ -27,7 +27,7 @@ For a device that does not report the Policy Feature `category_modes`, the serve
 - **THEN** its revision has the Roblox rule with `isBlocked` true and the Minecraft rule with `isBlocked` false
 
 ### Requirement: The block field of a revision
-In each shape, the field `isBlocked` of an App Rule SHALL be the Effective Block of the rule, except for a rule that cannot carry a block: a folder rule for the Windows folder or the install folder or a folder below them, or a file rule for `msedgewebview2.exe` or for an exe name of Parental Control. For such a rule it SHALL be false. These programs are never blocked, so the enforcement does not change.
+In each shape, the field `isBlocked` of an App Rule SHALL be the Effective Block of the rule, except for a folder rule for the Windows folder or the install folder or a folder below them. For such a rule it SHALL be false. The programs below these folders are never blocked, so the enforcement does not change.
 
 #### Scenario: Game folder below the Windows folder in a Blocked category
 - **WHEN** Games is Blocked and a folder rule maps `C:\Windows\Games\` to Games with `inherit`, and a device without `category_modes` polls
@@ -41,11 +41,15 @@ If a poll reports features for which the newest revision of the device has the w
 - **THEN** the server makes a new revision with the modes, the exceptions and Browser, without a change of the parent
 
 ### Requirement: An exact Legacy Shape
-The Legacy Shape of a policy SHALL be exact only if each App Rule of Browser has the Effective Block, no Package Rule has the Effective Block, and no Category Break Rule of Browser is on. Then a PC before this change enforces the same blocks and limits as a PC of this version.
+The Legacy Shape of a policy SHALL be exact only if each App Rule of Browser has the Effective Block, no Package Rule has the Effective Block, no file rule for `msedgewebview2.exe` or for an exe name of Parental Control has the Effective Block, and no Category Break Rule of Browser is on. Then a PC before this change enforces the same blocks and limits as a PC of this version.
 
 #### Scenario: Browser rule allowed
 - **WHEN** Browser is Blocked and the rule `firefox.exe` in Browser has `allow`
 - **THEN** the Legacy Shape of the policy is not exact
+
+#### Scenario: Renamed game in a Blocked category
+- **WHEN** Games is Blocked and the file rule `msedgewebview2.exe` is in Games with `inherit`
+- **THEN** the Legacy Shape of the policy is not exact, because an older PC refuses a block on this file name
 
 #### Scenario: Blocked Store game
 - **WHEN** Games is Blocked and a Package Rule puts `Microsoft.MinecraftUWP_8wekyb3d8bbwe` into Games with `inherit`

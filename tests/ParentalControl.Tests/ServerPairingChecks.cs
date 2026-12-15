@@ -712,6 +712,13 @@ static class ServerPairingChecks
             Debug.Assert(next.Days.Single(d => d.Sid == KidSid).CategoryUsage["Browser"] == 4, "3.5: a server with category_modes should get the category Browser");
             Debug.Assert(next.Days.Where(d => d.Sid == KidSid).Select(d => d.Date).SequenceEqual([day]), "9.1: the next upload should send only today");
 
+            // 3.5: a new connection (maybe another server after a new Pairing) holds the upload until its first answer.
+            var sent = server.Requests.Count;
+            ServerContact.WaitForFeatures();
+            await uploader.UploadAsync(client, CancellationToken.None);
+            Debug.Assert(server.Requests.Count == sent, "3.5: a new connection should hold the upload");
+            await client.PollAsync(0, CancellationToken.None);
+
             // A failed upload keeps the saved day, so the days go again later.
             ServerLinkRepository.SetUsageConfirmedThrough(day.AddDays(-3));
             server.Answer = (_, _) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
