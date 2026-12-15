@@ -47,12 +47,12 @@ Out of scope:
 - No new WinAPI call. The block uses the existing path (WMI `Win32_ProcessStartTrace`, `TerminateProcess` for a Blocked Start, `NtSuspendProcess` and `NtResumeProcess`).
 - Release order: the Policy Server first, then the PCs. A PC before this change keeps its full policy through the Legacy Shape.
 
-## Open questions for the parent
+## Decisions of the parent (2026-12-15)
 
-Each question has a decision in `design.md`. The parent can change it before the build.
+The parent answered the open questions of this proposal.
 
-1. **Unknown cannot be Blocked** (design D2). An allow-list mode ("everything without a rule is blocked") stops installers, updaters, game launchers' helpers and Windows tools without a rule. Is "not in this version" correct?
-2. **A browser rule that the parent changed stays where it is** (design D6). Example: an unblocked `chrome.exe` in Unknown stays in Unknown with "Wie Kategorie", so it keeps the Unknown limit. If it moved to Browser, it would become blocked again, or (with Browser Allowed and no limit) get more time. Should the parent's changed browser rules move to Browser too?
-3. **Browser has no Category Limit by default** (design D5). When the parent sets Browser to Allowed, browsers run without a limit until the parent sets one. Should the switch to Allowed propose a default limit (for example 30 minutes)?
-4. **The Category Mode is global** (design D1), for all Restricted Users and, on the server, for all PCs. Is one mode for all children correct?
-5. **The server refuses a change for an older PC** (design D10). Example: Browser to Allowed while a paired PC has a version before this change. The parent must update that PC first, or remove it. Is this correct, or should the server accept the change and let the older PC keep its last policy?
+1. **Unknown cannot be Blocked** in this version (design D2).
+2. **A browser rule that the parent changed stays where it is** (design D6). Example: an unblocked `chrome.exe` in Unknown stays in Unknown with "Wie Kategorie".
+3. **Browser has no Category Limit by default** (design D5). The switch to Allowed proposes no limit.
+4. **The Category Mode is global** (design D1), for all Restricted Users and, on the server, for all PCs.
+5. **The server refuses a change that an older PC cannot enforce** (design D10), with a clear text that names the PC.

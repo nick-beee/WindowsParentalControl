@@ -20,7 +20,7 @@ The current state that shapes the approach:
 - A PC before this change and a PC of `category-allow-deny` enforce the same from a server of this version, with no guard key.
 
 **Non-Goals:**
-- A new limit or a new usage counter (open question 1).
+- A new limit or a new usage counter (decision 1 of the parent in `proposal.md`).
 - A change of the rule precedence or of the match types.
 - A match by the publisher signature of an exe (a later idea).
 
@@ -42,16 +42,18 @@ The precedence file → package → longest folder selects a rule, then its App.
 ### D3. One match, one App; an App has at least one rule
 - The unique index of `app_rules` stays (PC: `UNIQUE (match_type, pattern COLLATE NOCASE)`; server: with the device scope). A second App with the same match in the same scope gets 409 with the German text of the spec and the label of the other App.
 - On the server, a match of an App for one device and the same match of an App for all devices stay possible, as for rules today (`RevisionBuilder.EffectiveRules`): in the revision of that device the rule of the device App replaces the rule of the global App. A global App that loses all of its rules in this way is not in that revision. So a revision never has one match in two Apps, and the PC check of D9 holds. The Pairing stores the Apps of the PC for that device, so this case is normal after a Pairing.
-- An App with no rule has no effect and confuses the parent. The routes refuse a change that removes the last rule (400). The delete of an App deletes its rules in the same transaction. Open question 4.
+- An App with no rule has no effect and confuses the parent. The routes refuse a change that removes the last rule (400). The delete of an App deletes its rules in the same transaction. Decision 4 of the parent in `proposal.md`.
 - *Rejected:* move the rule to the new App without a question. The parent can lose a category or a block of the other App without a notice.
 
 ### D4. The App Limit keeps its meaning
-The App Limit stays a threshold on the Category Usage for the exes of the App. With Apps, this is exactly "one App Limit for launcher and game": both rules resolve to the same App Limit. A limit that counts only the time of one App needs a new counter per App and day, new upload fields and new texts; it is a later change. Open question 1.
+The App Limit stays a threshold on the Category Usage for the exes of the App. With Apps, this is exactly "one App Limit for launcher and game": both rules resolve to the same App Limit. A limit that counts only the time of one App needs a new counter per App and day, new upload fields and new texts; it is a later change. Decision 1 of the parent in `proposal.md`.
 
 ### D5. The App Label is trusted text; the App Name stays untrusted
 - `AppLabel.Clean(text)`: remove control characters (as the App Name lookup does), trim, refuse empty, refuse more than 64 characters. No other character check; the web admin shows it only as text (React text nodes; no `dangerouslySetInnerHTML`, `AdminSpaSourceTests`), and the Telegram texts escape it as each name.
 - Only a parent action (a save in the web admin, a revision of the server, which the parent made) sets a label. The App Name of an exe never changes a label. The migration (D6) and the proposals of the dialog (D12) take the App Name only from exes in folders that only an administrator can change.
-- Labels need not be unique (open question 5). The page shows the rules under each label, so two labels with the same text stay different for the parent.
+- Labels are unique in one scope, without letter case (decision of the parent, 2026-12-15). The scope is the PC, and on the server all devices or one device, as for a match (D3). A save with a label of another App in the same scope gets 409 with the German text of the spec. `AppLabel.SameLabel` compares after `AppLabel.Clean` with an ordinal compare that ignores case. The check runs in the transaction of the save; there is no unique index, because SQLite `NOCASE` folds only ASCII letters and the texts are German.
+- The migration (D6), the server step (D8), a Pairing and the repair of a row of an older version (D7) never fail for a double label: `AppLabel.MakeUnique(label, taken)` adds " (2)", " (3)" and so on, and shortens the text first if the result has more than 64 characters.
+- A global App and an App for one device can have the same label, and both can be in the revision of that device. So the PC accepts a revision with a double label, and `PolicyContentValidator` does not check it.
 - The child texts of an App Limit name the App Label (spec `category-limits` "App Limit messages name the App Label"). Before this change they named the app of the rule; now the parent's name is the more correct one, and it is trusted.
 
 ### D6. Migration on the PC
@@ -61,9 +63,9 @@ One transaction at the first start with this version, after the migration of `ca
    1. The fixed label of a default rule from `CategoryDefaults` (for example "Windows", "Parental Control", "Steam-Spiele", "Epic-Games-Spiele", "Riot-Games-Spiele", "Roblox", "Minecraft", "Word", "Excel", "PowerPoint", "OneNote", "Google Chrome", "Firefox", "Microsoft Edge", "Opera", "Brave", "Vivaldi", "Yandex Browser", "Internet Explorer", "Chromium", "Waterfox", "LibreWolf", "Floorp", "Pale Moon", "Thorium", "DuckDuckGo", "Editor", "Windows-Terminal", "Widgets", "Rechner", "Snipping Tool", "Uhr", "Paint").
    2. The App Name of the newest App Usage row of the last 30 days whose last exe path the rule matches, if that path is below the real WindowsApps folder, a Program Files folder or the Windows folder. Only an administrator can write there, so the child cannot choose this text.
    3. A name from the pattern: the exe file name without `.exe`, the last folder name, or the Name part of the Package Family Name.
-   The label then goes through `AppLabel.Clean`; a label that is empty after the clean falls to the next source.
+   The label then goes through `AppLabel.Clean`; a label that is empty after the clean falls to the next source. At the end `AppLabel.MakeUnique` (D5) makes it unique, in the order of the rule ids.
 - The plan has xUnit tests: each exe of a test set has the same category, App Limit and Effective Block before and after the plan.
-- *Rejected:* the App Name from each source. A game in the Downloads folder could name itself "Mathe" in its version information, and the parent's list would show that name in Games. Open question 2.
+- *Rejected:* the App Name from each source. A game in the Downloads folder could name itself "Mathe" in its version information, and the parent's list would show that name in Games. Decision 2 of the parent in `proposal.md`.
 
 ### D7. PC storage
 - New table `apps (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, category TEXT NOT NULL, weekday_minutes INTEGER NULL, weekend_minutes INTEGER NULL, exception TEXT NOT NULL CHECK (exception IN ('inherit', 'allow', 'block')), is_default INTEGER NOT NULL DEFAULT 0, policy_key TEXT NULL, created_at TEXT NOT NULL)`. `policy_key` is the key of the App in a Policy Revision (D9), NULL in Local Mode.
@@ -88,7 +90,7 @@ One schema step:
 
 ### D10. Admin routes on both hosts
 - `GET /api/admin/apps` → `200 { "apps": [{ "id", "label", "category", "weekdayMinutes", "weekendMinutes", "exception", "blocked" (the Effective Block), "isDefault", "defaultBrowser", "deviceScope" (server only), "usageTodayMinutes", "rules": [{ "id", "matchType", "pattern" }] }], "maxMinutes": 1440 }`.
-- `POST /api/admin/apps` with `{ "label", "category", "weekdayMinutes"?, "weekendMinutes"?, "exception"?, "rules": [{ "matchType", "pattern" }], "deviceScope"? }` → `200 { "id" }`; `400` for an invalid value; `409` for a match of another App (D3) and, on the server, for the check of `category-allow-deny` D10.
+- `POST /api/admin/apps` with `{ "label", "category", "weekdayMinutes"?, "weekendMinutes"?, "exception"?, "rules": [{ "matchType", "pattern" }], "deviceScope"? }` → `200 { "id" }`; `400` for an invalid value; `409` for a match of another App (D3), for a label of another App (D5) and, on the server, for the check of `category-allow-deny` D10.
 - `PUT /api/admin/apps/{id}` with the same body (the rules replace the rules of the App) → `200`; `400` for no rule; `404`; `409` as above.
 - `DELETE /api/admin/apps/{id}` → `200`; `404`.
 - `GET /api/admin/apps/seen?days=30` → `200 { "programs": [{ "processName", "appName", "exePath", "minutes", "lastSeen", "appId" (the App it resolves to, or null), "proposal": { "matchType", "pattern", "label", "appId" (the App of an existing rule with that match, or null) } }] }`. On the PC from `app_usage_named` of all Restricted Users; on the server from the uploaded App Usage of the device (spec "Seen programs on the server").
@@ -111,7 +113,7 @@ One schema step:
 - "App bearbeiten" is the same dialog with the values of the App.
 
 ### D13. The box "Neue Programme"
-- Source: the seen programs of the last 7 days with `appId` null (no rule matches; the exe is in Unknown), the most recent first, at most 10. Open question 3.
+- Source: the seen programs of the last 7 days with `appId` null (no rule matches; the exe is in Unknown), the most recent first, at most 10. Decision 3 of the parent in `proposal.md`.
 - Each row: App Name and exe name, the minutes of the 7 days, a category select "Einordnen…" and a button "Sperren" (lucide `Ban`), and "Bleibt unbekannt" (creates an App in Unknown with "Wie Kategorie", so the row leaves the box).
 - A category or "Sperren" creates an App with the first rule that applies (spec `app-categories` "Parent assigns a category from the App Usage table"), the label of D6, and the exception `inherit` or `block`.
 - The box is hidden when it is empty.

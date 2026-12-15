@@ -54,13 +54,13 @@ The mode is a column of `app_categories` (`mode TEXT NOT NULL DEFAULT 'allowed' 
 `AppCategory.Browser` is appended after `Unknown`, so the enum index of each existing category stays (the Telegram button of a Category Break carries the index). Names: "Browser" in the web admin and in the session texts of both presets (`CategoryNames`), "Browser" in the Admin app. Its row: no Category Limit, mode Blocked. It can have App Limits, a Category Limit and a Category Break Rule, as each category except System.
 - `CategoryDefaults.BlockedBrowserRules()` gives the 15 rules in Browser with `inherit`. The name of the list and the `defaultBrowser` mark stay.
 - *Rejected:* browsers as a mode of Unknown. Unknown cannot be Blocked (D2).
-- *Rejected:* a Browser limit by default. The parent turns browsers on deliberately; a default limit would be a guess. Open question 3.
+- *Rejected:* a Browser limit by default. The parent turns browsers on deliberately; a default limit would be a guess. Decision 3 of the parent in `proposal.md`.
 
 ### D6. Migration: the update changes no verdict
 One transaction at the first start with this version, after the schema columns and before the browser seed. Setting key `category_modes_migrated`.
 1. Each rule gets `app_category = category` and `exception = 'block'` if `is_blocked = 1`, else `'inherit'`. No rule gets `allow`: an `allow` from a migration would silently beat a later category block.
 2. A rule in its seed state (a file rule whose pattern is in `CategoryDefaults.BlockedBrowsers`, in Unknown, `is_blocked = 1`, no App Limit) gets `app_category = 'Browser'` and `exception = 'inherit'`. Browser is Blocked, so the verdict stays.
-3. Each other rule keeps its category. An unblocked `firefox.exe` stays in Unknown with `inherit` and keeps the Unknown limit; if it moved to Browser it would be blocked again, or get more time. Open question 2.
+3. Each other rule keeps its category. An unblocked `firefox.exe` stays in Unknown with `inherit` and keeps the Unknown limit; if it moved to Browser it would be blocked again, or get more time. Decision 2 of the parent in `proposal.md`.
 4. `app_categories` gets the row Browser (`mode = 'blocked'`, no limit) and `mode = 'allowed'` for each other row.
 
 The plan is a pure function `CategoryDefaults.PlanCategoryModeMigration(rules)` with xUnit tests: each rule of the input has the same Effective Block and the same limit after the plan.
@@ -97,7 +97,7 @@ One function serves three places, so they cannot disagree:
 
 ### D10. The server refuses a change that an older PC cannot enforce
 Each route that changes a Category Mode, an App Rule or a Category Break Rule computes, before it stores, the Legacy Shape of the policy after the change for each paired, not removed device without `category_modes` (a device that never sent features has none). A rule with `device_scope` checks only its device. If one of them is not exact, the route answers 409 with the German text of the spec and the device names, and stores nothing. This applies ADR 0017 decision 3 to global items: one older PC stops the change for all PCs, and the text tells the parent which PC to update or remove.
-- *Rejected:* accept the change and send the guard key to the older PC. That PC would then get no revision at all (also no Bonus Grant) until its update, and the parent sees only "PC hinkt hinterher" in the device list. Open question 5.
+- *Rejected:* accept the change and send the guard key to the older PC. That PC would then get no revision at all (also no Bonus Grant) until its update, and the parent sees only "PC hinkt hinterher" in the device list. Decision 5 of the parent in `proposal.md`.
 
 ### D11. A mode change is a block change
 `CategoryRepository.SetMode` writes the mode and the Legacy Shape columns of the rules of that category in one transaction, then calls `CategoryConfigCache.Invalidate()`. The snapshot carries the modes, so its new build time is the new block epoch of `BlockEnforcer`: a process of the category that started before the change is a Suspend, never a Close. `SuspensionPlanner` resumes a blocked record when `IsBlocked` turns false and the exe has time left, as for a rule change today. No new suspension path and no new WinAPI call.
@@ -135,7 +135,7 @@ D7 to D10 bind each later change of the policy format: a new restricting item fi
 - [The parent sets Games to Blocked while the child plays.] → The game is suspended within 70 seconds and stays open (D11); a new start closes. The child gets the blocked-program message one time per program and day.
 - [A Blocked category stops a helper exe that a rule puts into it, for example a launcher service of a game.] → Only exes that a rule puts into the category. The parent sees the closed starts in the card "Gesperrte Programme" and sets `allow` on the helper.
 - [Store games in a Blocked Games category are closed at their start.] → This is the intent (D4). A VM 103 check confirms that the close of a Store game leaves no broken package state, as today's blocked file rule for a Store exe.
-- [An older PC stops the parent's change on the server (D10).] → The 409 text names the PC; the parent updates or removes it. Open question 5.
+- [An older PC stops the parent's change on the server (D10).] → The 409 text names the PC; the parent updates or removes it. Decision 5 of the parent in `proposal.md`.
 - [The Legacy Shape columns and the truth columns disagree after a bug.] → One function writes both in one transaction (D7, D8); a Domain test checks the projection, and a Windows test checks the stored columns after each repository call.
 - [A rollback with Browser Allowed counts browser time in Unknown on the older version.] → Accepted: the older version knows no Browser. It does not block more or less than the Legacy Shape says.
 - [Two category names in one tick: a mode change and a limit end.] → The planner keeps the first reason in the order block, limit, Category Break, as today.

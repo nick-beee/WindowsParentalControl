@@ -44,7 +44,7 @@ The system SHALL refuse a change that leaves an App without a rule, with status 
 - **THEN** both rules are gone, and `FooLauncher.exe` is in Unknown
 
 ### Requirement: The App Label is text of the parent
-The App Label SHALL be text that the parent sets or confirms. The system SHALL remove control characters, trim it, and refuse an empty label or a label of more than 64 characters. Labels need not be unique. The web admin SHALL show the App Label only as text, never as HTML.
+The App Label SHALL be text that the parent sets or confirms. The system SHALL remove control characters, trim it, and refuse an empty label or a label of more than 64 characters. The web admin SHALL show the App Label only as text, never as HTML.
 
 #### Scenario: Label with markup
 - **WHEN** the parent sets the App Label `<b>Minecraft</b>`
@@ -53,6 +53,20 @@ The App Label SHALL be text that the parent sets or confirms. The system SHALL r
 #### Scenario: Empty label
 - **WHEN** the parent saves an App with a label of only spaces
 - **THEN** the system refuses the App
+
+### Requirement: An App Label is unique in its scope
+Two Apps in one scope SHALL NOT have the same App Label, without letter case (on the Policy Server, the scope is all devices or one device). The system SHALL refuse such a save with status 409 and the German text "Eine App mit dem Namen „{Name}“ gibt es schon." and SHALL store nothing.
+
+#### Scenario: Label of another App
+- **WHEN** the App "Minecraft" exists and the parent adds an App with the label "minecraft" in the same scope
+- **THEN** the system answers 409 with the text that names "Minecraft" and stores nothing
+
+### Requirement: A migration or a Pairing numbers a double label
+A migration or a Pairing SHALL NOT fail for a double App Label. If an App in the same scope already has the label, the system SHALL add the next free number, for example "Minecraft (2)".
+
+#### Scenario: Two rules with the same name
+- **WHEN** the file rules `Minecraft.exe` and `MinecraftLauncher.exe` migrate, and both give the label "Minecraft"
+- **THEN** the App Labels are "Minecraft" and "Minecraft (2)"
 
 ### Requirement: The App Label is not the App Name
 The App Label SHALL be separate from the App Name of `app-usage`, which comes from the exe and is untrusted. The App Name SHALL never change an App Label without a parent action. Neither the App Label nor the App Name SHALL match an exe or change a category, a limit or a block. The service SHALL send an App Label to an LLM only as a data value inside a strict JSON schema.

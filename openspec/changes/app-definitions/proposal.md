@@ -20,7 +20,7 @@ Today an App Rule is one pattern with its own category, App Limit and exception.
 
 Out of scope:
 - A match by the publisher signature of the exe (the signing certificate). A later idea: one rule for each exe of one publisher.
-- An App Limit that counts only the time of its own App. That needs a usage counter per App; the App Limit compares with the Category Usage as today. Open question 1.
+- An App Limit that counts only the time of its own App. That needs a usage counter per App; the App Limit compares with the Category Usage as today. Decision 1 of the parent in `proposal.md`.
 - Apps per Restricted User. Apps are global, as the App Rules are today (on the server: for all PCs or for one PC).
 - An automatic category for a new program (AI classification, roadmap stage 4).
 - Changes to the blocked-program message: it names the exe file name as today.
@@ -48,12 +48,12 @@ Out of scope:
 - No new WinAPI call.
 - Release order: after `category-allow-deny`; the server first, then the PCs.
 
-## Open questions for the parent
+## Decisions of the parent (2026-12-15)
 
-Each question has a decision in `design.md`. The parent can change it before the build.
+The parent answered the open questions of this proposal.
 
-1. **The App Limit compares with the time of the whole category** (design D4), as today. Example: Games 120, App "Minecraft" 180: Minecraft stops when all games together reach 180 minutes. Should an App Limit instead count only the time of that App ("Minecraft 60 minutes, other games their own time")? That is a new counter and a later change.
-2. **The migration takes the App Name only from exes in folders that only an administrator can change** (design D6). For a game in a folder of the child (for example the Downloads folder) the label is the file name, for example "Game_x64". Is that correct, or should the migration also take the App Name of such an exe?
-3. **"Neue Programme" shows the last 7 days and at most 10 programs** (design D13). Are these numbers good?
-4. **Removing the last rule of an App is refused** (design D3): the parent deletes the App instead. Is that clear enough, or should the App go away with its last rule?
-5. **Two Apps can have the same App Label** (design D5), for example "Minecraft" for all PCs and "Minecraft" for one PC on the server. Should the label be unique?
+1. **The App Limit compares with the time of the whole category** (design D4), as today. A limit that counts only the time of one App is a separate change after this one.
+2. **The migration takes the App Name only from exes in folders that only an administrator can change** (design D6).
+3. **"Neue Programme" shows the last 7 days and at most 10 programs** (design D13).
+4. **Removing the last rule of an App is refused** (design D3). The parent deletes the App instead.
+5. **App Labels are unique in one scope** (design D5).

@@ -4,7 +4,7 @@ Start only after the change `category-allow-deny` is built and archived. Then ru
 
 ## 1. Domain: Apps (pure logic, xUnit on the Mac)
 
-- [ ] 1.1 Add `Apps/App`, `AppRule.AppId`, and `AppLabel.Clean` (design D1, D5). Verify: xUnit tests for control characters, trim, empty and 65 characters.
+- [ ] 1.1 Add `Apps/App`, `AppRule.AppId`, and `AppLabel.Clean` (design D1, D5). Add `AppLabel.SameLabel` and `AppLabel.MakeUnique`. Verify: xUnit tests for control characters, trim, empty and 65 characters, for "Öko" and "öko", and for a number on a label of 64 characters.
 - [ ] 1.2 Make `CategoryResolver` return the rule and its App, and take the category, the App Limit and the Effective Block from the App; change `LimitStatus.Key` to `app:{id}`. Verify: xUnit tests for "One App Limit for launcher and game", "Block for the whole App" and "File rule beats the folder of another App"; the existing resolver tests pass with one App per rule.
 - [ ] 1.3 Add `AppMigrationPlan` with `LabelFor` and the fixed labels in `CategoryDefaults` (design D6). Verify: xUnit tests for the three label scenarios of the spec, and a property test that each exe keeps its category, App Limit and Effective Block.
 - [ ] 1.4 Add the seen-program proposal (rule from `AppRuleTarget.For`, label by the source order of D6, the App now and after a save). Verify: xUnit tests for a Steam game, a Store app, an exe in the Downloads folder and an exe of another App.
@@ -15,7 +15,7 @@ Start only after the change `category-allow-deny` is built and archived. Then ru
 
 - [ ] 2.1 Add the table `apps` and the column `app_rules.app_id` (design D7). Verify: a Windows test opens a database of `category-allow-deny` and finds them, with the old rows unchanged.
 - [ ] 2.2 Run the migration of design D6 with the key `apps_migrated`, after the migration of `category-allow-deny`. Verify: Windows tests for a new database (each default rule has its own App with its fixed label), an existing database with 40 rules, App Usage rows below Program Files and below the Downloads folder, and a second start.
-- [ ] 2.3 Add `AppRepository` (add, change, delete, rules replace) that writes the App and the copy columns of its rules in one transaction, with the 409 of design D3 and the 400 for no rule. Verify: Windows tests check the copy columns after each call.
+- [ ] 2.3 Add `AppRepository` (add, change, delete, rules replace) that writes the App and the copy columns of its rules in one transaction, with the 409 of design D3 and D5 and the 400 for no rule. Verify: Windows tests check the copy columns after each call.
 - [ ] 2.4 Read rule rows of an older version as design D7 states (own App). Verify: a Windows test changes a rule row by SQL as an older version would, then reads it as its own App with the row values.
 - [ ] 2.5 Make `PolicyContentReader` and `PolicyRevisionStore` read and write `apps` (keep the local id for a known `policy_key`) and derive Apps for a revision without `apps`. Verify: Windows tests for "App with two rules from the server" and "Older server".
 
@@ -29,7 +29,7 @@ Start only after the change `category-allow-deny` is built and archived. Then ru
 
 - [ ] 4.1 Add the schema step of design D8 (table `apps`, rebuild of `app_rules` with `app_id`, the migration). Verify: an xUnit test upgrades a server database of `category-allow-deny` with global and device-scoped rules and checks one App per rule with the same scope.
 - [ ] 4.2 Build each revision with `apps` and the flat `appRules` (full shape or Legacy Shape), with the replace of a global match by a device App (design D3). Verify: xUnit tests for a device with `category_modes`, for "Revision for an older PC" and for "PC rule after a Pairing".
-- [ ] 4.3 Add the routes of design D10 below `/api/admin/devices/{deviceId}`, with the 409 of D3 within a device scope and the check of `category-allow-deny` D10. Verify: xUnit tests send the same bodies as the PC tests of task 3.1.
+- [ ] 4.3 Add the routes of design D10 below `/api/admin/devices/{deviceId}`, with the 409 of D3 and D5 within a device scope and the check of `category-allow-deny` D10. Verify: xUnit tests send the same bodies as the PC tests of task 3.1.
 - [ ] 4.4 Keep the Apps of a Pairing for that device, and make one App per rule for a first policy without `apps`. Verify: xUnit tests for "First PC" and "PC before this change".
 - [ ] 4.5 Add the seen programs of a device from its uploaded App Usage (spec "Seen programs on the server"). Verify: an xUnit test with a row with and a row without `exePath`.
 - [ ] 4.6 Run `dotnet test tests/ParentalControl.Server.Tests` and the `server` job of CI. Verify: both green.
