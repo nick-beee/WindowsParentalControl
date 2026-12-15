@@ -24,6 +24,14 @@ public static class PolicyFeatures
     /// </summary>
     public const string BreaksOffToday = "breaks_off_today";
 
+    /// <summary>
+    /// The Category Modes, the Rule Exceptions and the category Browser (fields <c>mode</c> and <c>exception</c>, change
+    /// <c>category-allow-deny</c>, design D9). A PC without it gets each revision in the Legacy Shape
+    /// (<see cref="LegacyShape"/>, ADR 0020). Only if that shape is not exact, the server writes the full shape with this
+    /// feature in the guard key.
+    /// </summary>
+    public const string CategoryModes = "category_modes";
+
     /// <summary>The query parameter of the poll target with the features of the PC.</summary>
     public const string QueryParameter = "features";
 
@@ -85,11 +93,13 @@ public static class PolicyFeatures
     /// The policy with the guard key <see cref="PolicySettings.RequiresKey"/> when it needs a feature, and without the key
     /// otherwise (ADR 0017, decision 1). The Policy Server builds each revision through it.
     /// </summary>
-    public static PolicyContent WithGuard(PolicyContent policy)
+    /// <param name="requireCategoryModes">True adds <see cref="CategoryModes"/>: the full shape for a PC that does not know
+    /// it, because the Legacy Shape is not exact (ADR 0020, decision 3).</param>
+    public static PolicyContent WithGuard(PolicyContent policy, bool requireCategoryModes = false)
     {
         var settings = policy.Settings.Where(kv => kv.Key != PolicySettings.RequiresKey)
             .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
-        var required = Required(policy);
+        IReadOnlyList<string> required = requireCategoryModes ? [.. Required(policy), CategoryModes] : Required(policy);
         if (required.Count > 0)
             settings[PolicySettings.RequiresKey] = string.Join(',', required);
         return policy with { Settings = settings };

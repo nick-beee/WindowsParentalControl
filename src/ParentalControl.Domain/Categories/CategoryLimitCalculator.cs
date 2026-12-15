@@ -100,9 +100,13 @@ public sealed class CategoryLimitCalculator
 {
     private readonly IReadOnlyDictionary<AppCategory, DailyLimit> _categoryLimits;
     private readonly IReadOnlyList<AppRule> _rules;
+    private readonly IReadOnlyDictionary<AppCategory, CategoryMode>? _modes;
 
-    public CategoryLimitCalculator(IReadOnlyDictionary<AppCategory, DailyLimit> categoryLimits, IEnumerable<AppRule> rules)
+    /// <param name="modes">The Category Modes; null gives the defaults.</param>
+    public CategoryLimitCalculator(IReadOnlyDictionary<AppCategory, DailyLimit> categoryLimits, IEnumerable<AppRule> rules,
+        IReadOnlyDictionary<AppCategory, CategoryMode>? modes = null)
     {
+        _modes = modes;
         _categoryLimits = categoryLimits;
         _rules = rules.ToList();
     }
@@ -126,8 +130,8 @@ public sealed class CategoryLimitCalculator
         var appLimits = new Dictionary<long, LimitStatus>();
         foreach (var rule in _rules)
         {
-            // A blocked rule keeps its App Limit, but the App Limit has no effect while the block is on.
-            if (rule.Category == AppCategory.System || rule.IsBlocked || rule.AppLimit?.MinutesOn(date) is not { } minutes)
+            // A rule with the Effective Block keeps its App Limit, but the App Limit has no effect while the block is on.
+            if (rule.Category == AppCategory.System || EffectiveBlock.Of(rule, _modes) || rule.AppLimit?.MinutesOn(date) is not { } minutes)
                 continue;
             appLimits.TryAdd(rule.Id, new LimitStatus(rule.Category, rule, minutes + bonus, Used(rule.Category)));
         }

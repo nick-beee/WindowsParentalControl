@@ -40,7 +40,7 @@ public class CategoryBreakRuleTests
     public void Each_other_category_can_have_a_rule()
     {
         Assert.Equal(
-            [AppCategory.Games, AppCategory.Video, AppCategory.Social, AppCategory.Study, AppCategory.Creative, AppCategory.Unknown],
+            [AppCategory.Games, AppCategory.Video, AppCategory.Social, AppCategory.Study, AppCategory.Creative, AppCategory.Unknown, AppCategory.Browser],
             CategoryBreakRule.AllowedCategories);
         Assert.Null(CategoryBreakRule.Error(AppCategory.Games, 60, 15));
     }

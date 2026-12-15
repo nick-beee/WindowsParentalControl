@@ -36,6 +36,12 @@ public static class TelegramRoutes
     /// </summary>
     public const string FeatureCategoryBreaks = PolicyFeatures.CategoryBreaks;
 
+    /// <summary>
+    /// The feature of a server with the Category Modes, the Rule Exceptions and the category Browser (category-allow-deny,
+    /// ADR 0020). Without it, the PC adds the Browser minutes to Unknown in its usage upload.
+    /// </summary>
+    public const string FeatureCategoryModes = PolicyFeatures.CategoryModes;
+
     /// <summary><c>POST</c>, empty body: the PC applied (or refused for good) the Request Decision.</summary>
     public static string DecisionAck(string decisionId) => $"/api/device/decisions/{Uri.EscapeDataString(decisionId)}/ack";
 

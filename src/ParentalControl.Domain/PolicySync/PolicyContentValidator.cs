@@ -7,13 +7,19 @@ namespace ParentalControl.Domain.PolicySync;
 /// <summary>An App Rule of a Policy Revision after the check: the parsed match type and category, the stored pattern.</summary>
 /// <param name="Pattern">The pattern in the stored form of <see cref="AppRule.NormalizePattern"/>.</param>
 /// <param name="AppLimit">The App Limit, or null if the rule has no App Limit.</param>
+/// <param name="Exception">The Rule Exception. A rule without the field gets it from <c>isBlocked</c> (category-allow-deny, design D9).</param>
 public sealed record ValidPolicyRule(RuleMatchType MatchType, string Pattern, AppCategory Category, DailyLimit? AppLimit,
-    bool IsDefault, bool IsBlocked);
+    bool IsDefault, RuleException Exception);
 
 /// <summary>The result of <see cref="PolicyContentValidator.Validate"/>. The lists are set only if <see cref="Error"/> is null.</summary>
-/// <param name="CategoryLimits">A limit for each value of <see cref="AppCategories.All"/>; a category that the revision does not name has no limit.</param>
+/// <param name="CategoryLimits">
+/// A limit for each value of <see cref="AppCategories.All"/>; a category that the revision does not name has no limit. The
+/// one exception is Browser: without it in the revision (an older server), this map has no Browser, and the PC keeps its
+/// stored limit (category-allow-deny, design D9).
+/// </param>
+/// <param name="CategoryModes">Only the modes that the revision names. The PC keeps the stored mode of each other category.</param>
 public sealed record PolicyValidationResult(string? Error, IReadOnlyDictionary<AppCategory, DailyLimit> CategoryLimits,
-    IReadOnlyList<ValidPolicyRule> Rules)
+    IReadOnlyDictionary<AppCategory, CategoryMode> CategoryModes, IReadOnlyList<ValidPolicyRule> Rules)
 {
     public bool IsValid => Error is null;
 }
@@ -23,7 +29,7 @@ public sealed record PolicyValidationResult(string? Error, IReadOnlyDictionary<A
 /// SQL and skips the checks of the repositories, so this check refuses each value that the repositories and the
 /// readers of the enforcement refuse: a time that is not "HH:mm", minutes out of range, a weekday outside 0 to 6, a
 /// Break Rule out of range, a Category Break Rule for System, for an unknown category, two times for one category or out of
-/// range, an unknown App Category, an App Rule that <see cref="AppRule.Validate"/> refuses, and two
+/// range, an unknown App Category, a Category Mode or a Rule Exception that is not known or not allowed, an App Rule that <see cref="AppRule.Validate"/> refuses, and two
 /// rows with the same key. One bad value makes the whole revision invalid: the PC keeps the applied policy.
 /// </summary>
 public static class PolicyContentValidator
@@ -46,6 +52,7 @@ public static class PolicyContentValidator
         }
 
         var limits = AppCategories.All.ToDictionary(c => c, _ => DailyLimit.None);
+        var modes = new Dictionary<AppCategory, CategoryMode>();
         var namedCategories = new HashSet<AppCategory>();
         foreach (var item in policy.AppCategories)
         {
@@ -59,7 +66,17 @@ public static class PolicyContentValidator
             if (category == AppCategory.System && !limit.IsNone)
                 return Refused("System cannot have a limit.");
             limits[category] = limit;
+            if (item.Mode is not null)
+            {
+                if (!CategoryModes.TryParse(item.Mode, out var mode))
+                    return Refused($"The Category Mode '{item.Mode}' of {category} is not known.");
+                if (!CategoryModes.IsAllowed(category, mode))
+                    return Refused($"{category} cannot be blocked.");
+                modes[category] = mode;
+            }
         }
+        if (!namedCategories.Contains(AppCategory.Browser))
+            limits.Remove(AppCategory.Browser);
 
         var rules = new List<ValidPolicyRule>();
         var ruleKeys = new HashSet<(RuleMatchType, string)>(new RuleKeyComparer());
@@ -78,12 +95,18 @@ public static class PolicyContentValidator
             DailyLimit? appLimit = item.WeekdayMinutes is null && item.WeekendMinutes is null
                 ? null
                 : new DailyLimit(item.WeekdayMinutes, item.WeekendMinutes);
-            if (AppRule.Validate(type, item.Pattern, category, appLimit, item.IsBlocked, protectedPrograms) is { } error)
+            if (!RuleExceptions.TryParse(item.Exception, out var exception))
+            {
+                if (item.Exception is not null)
+                    return Refused($"The Rule Exception '{item.Exception}' of the App Rule '{item.Pattern}' is not known.");
+                exception = RuleExceptions.FromBlockSwitch(item.IsBlocked);
+            }
+            if (AppRule.Validate(type, item.Pattern, category, appLimit, exception, protectedPrograms) is { } error)
                 return Refused($"The App Rule '{item.Pattern}' is not valid: {error}");
             var pattern = AppRule.NormalizePattern(type, item.Pattern)!;
             if (!ruleKeys.Add((type, pattern)))
                 return Refused($"The App Rule '{pattern}' is two times in the revision.");
-            rules.Add(new ValidPolicyRule(type, pattern, category, appLimit, item.IsDefault, item.IsBlocked));
+            rules.Add(new ValidPolicyRule(type, pattern, category, appLimit, item.IsDefault, exception));
         }
 
         var grantIds = new HashSet<string>(StringComparer.Ordinal);
@@ -95,9 +118,9 @@ public static class PolicyContentValidator
                 return Refused($"The Bonus Grant {grant.Id} must have 1 to {MaxBonusGrantMinutes} minutes.");
         }
 
-        return new PolicyValidationResult(null, limits, rules);
+        return new PolicyValidationResult(null, limits, modes, rules);
 
-        PolicyValidationResult Refused(string error) => new(error, empty, []);
+        PolicyValidationResult Refused(string error) => new(error, empty, new Dictionary<AppCategory, CategoryMode>(), []);
     }
 
     /// <summary>True if the text is a time of day in the stored form "HH:mm" (00:00 to 23:59).</summary>

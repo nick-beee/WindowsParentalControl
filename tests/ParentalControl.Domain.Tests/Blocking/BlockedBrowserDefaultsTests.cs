@@ -19,9 +19,10 @@ public class BlockedBrowserDefaultsTests
         foreach (var rule in CategoryDefaults.BlockedBrowserRules())
         {
             Assert.Equal(rule.Pattern, AppRule.NormalizePattern(RuleMatchType.File, rule.Pattern));
-            Assert.Equal(AppCategory.Unknown, rule.Category);
-            Assert.True(rule.IsBlocked);
-            Assert.Null(AppRule.Validate(rule.MatchType, rule.Pattern, rule.Category, rule.AppLimit, rule.IsBlocked));
+            Assert.Equal(AppCategory.Browser, rule.Category);
+            Assert.Equal(RuleException.Inherit, rule.Exception);
+            Assert.True(EffectiveBlock.Of(rule, CategoryModes.Defaults));
+            Assert.Null(AppRule.Validate(rule.MatchType, rule.Pattern, rule.Category, rule.AppLimit, RuleException.Block));
         }
     }
 
@@ -40,8 +41,8 @@ public class BlockedBrowserDefaultsTests
     public void Tor_Browser_and_Opera_GX_are_blocked()
     {
         var resolver = new CategoryResolver(CategoryDefaults.BlockedBrowserRules(), TestFolders.WindowsApps);
-        Assert.True(resolver.Resolve(@"C:\Users\Kid\Desktop\Tor Browser\Browser\firefox.exe").Rule!.IsBlocked);
-        Assert.True(resolver.Resolve(@"C:\Users\Kid\AppData\Local\Programs\Opera GX\opera.exe").Rule!.IsBlocked);
+        Assert.True(resolver.Resolve(@"C:\Users\Kid\Desktop\Tor Browser\Browser\firefox.exe").IsBlocked);
+        Assert.True(resolver.Resolve(@"C:\Users\Kid\AppData\Local\Programs\Opera GX\opera.exe").IsBlocked);
     }
 
     [Fact]
@@ -74,12 +75,20 @@ public class BlockedBrowserDefaultsTests
     public void Existing_blocked_rule_and_folder_rules_add_nothing_and_block_nothing_new()
     {
         var plan = CategoryDefaults.PlanBlockedBrowserSeed([
-            new AppRule(1, RuleMatchType.File, "firefox.exe", AppCategory.Unknown, null, IsBlocked: true),
+            new AppRule(1, RuleMatchType.File, "firefox.exe", AppCategory.Unknown, null, Exception: RuleException.Block),
             new AppRule(2, RuleMatchType.Folder, @"C:\chrome.exe\", AppCategory.Games),
         ]);
         Assert.Empty(plan.ToBlock);
         Assert.Equal(14, plan.ToInsert.Count);
         Assert.Contains(plan.ToInsert, r => r.Pattern == "chrome.exe");
+    }
+
+    [Fact]
+    public void Existing_Browser_rule_keeps_its_exception()
+    {
+        var plan = CategoryDefaults.PlanBlockedBrowserSeed([new AppRule(4, RuleMatchType.File, "chrome.exe", AppCategory.Browser)]);
+        Assert.Empty(plan.ToBlock);
+        Assert.DoesNotContain(plan.ToInsert, r => r.Pattern == "chrome.exe");
     }
 
     [Fact]

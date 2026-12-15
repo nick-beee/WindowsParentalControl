@@ -7,7 +7,7 @@ public class BlockRuleTests
     private static readonly ProtectedPrograms Protected = new(@"C:\Windows", [@"C:\Program Files\ParentalControl"], new TrustedWebView2(@"C:\Program Files (x86)", @"C:\Program Files"));
 
     private static string? Validate(RuleMatchType type, string pattern, AppCategory category, DailyLimit? limit = null) =>
-        AppRule.Validate(type, pattern, category, limit, isBlocked: true, Protected);
+        AppRule.Validate(type, pattern, category, limit, RuleException.Block, Protected);
 
     // Requirement: Refuse a block that cannot apply
 
@@ -15,18 +15,25 @@ public class BlockRuleTests
     public void Block_on_System_is_refused() =>
         Assert.NotNull(Validate(RuleMatchType.File, "tool.exe", AppCategory.System));
 
-    // store-package-rules, design D6: a Package Rule never has a block.
+    [Fact]
+    public void Allow_on_System_is_refused() =>
+        Assert.NotNull(AppRule.Validate(RuleMatchType.Folder, @"C:\Windows\", AppCategory.System, null, RuleException.Allow, Protected));
+
+    // category-allow-deny, design D4: a Package Rule accepts each exception.
     [Theory]
-    [InlineData(AppCategory.Games)]
-    [InlineData(AppCategory.Unknown)]
-    public void Block_on_a_Package_Rule_is_refused(AppCategory category) =>
-        Assert.Equal("A rule for a Store app cannot have a block.",
-            Validate(RuleMatchType.Package, "Microsoft.MinecraftUWP_8wekyb3d8bbwe", category));
+    [InlineData(AppCategory.Games, RuleException.Block)]
+    [InlineData(AppCategory.Unknown, RuleException.Block)]
+    [InlineData(AppCategory.Games, RuleException.Allow)]
+    [InlineData(AppCategory.Games, RuleException.Inherit)]
+    public void Package_Rule_accepts_each_exception(AppCategory category, RuleException exception) =>
+        Assert.Null(AppRule.Validate(RuleMatchType.Package, "Microsoft.MinecraftUWP_8wekyb3d8bbwe", category, null, exception, Protected));
 
     [Fact]
-    public void Package_Rule_without_a_block_is_valid() =>
-        Assert.Null(AppRule.Validate(RuleMatchType.Package, "Microsoft.MinecraftUWP_8wekyb3d8bbwe", AppCategory.Games, null,
-            isBlocked: false, Protected));
+    public void Allow_on_a_protected_program_is_permitted()
+    {
+        Assert.Null(AppRule.Validate(RuleMatchType.Folder, @"C:\Windows\Games", AppCategory.Games, null, RuleException.Allow, Protected));
+        Assert.Null(AppRule.Validate(RuleMatchType.File, "msedgewebview2.exe", AppCategory.Games, null, RuleException.Allow, Protected));
+    }
 
     [Theory]
     [InlineData(@"C:\Windows")]
@@ -46,7 +53,7 @@ public class BlockRuleTests
     {
         Assert.NotNull(Validate(RuleMatchType.File, name, AppCategory.Unknown));
         // Without the protected folders, the file names are still checked.
-        Assert.NotNull(AppRule.Validate(RuleMatchType.File, name, AppCategory.Unknown, null, isBlocked: true));
+        Assert.NotNull(AppRule.Validate(RuleMatchType.File, name, AppCategory.Unknown, null, RuleException.Block));
     }
 
     [Fact]
@@ -67,7 +74,7 @@ public class BlockRuleTests
     [Fact]
     public void Rules_without_the_block_are_not_checked_for_protection()
     {
-        Assert.Null(AppRule.Validate(RuleMatchType.Folder, @"C:\Windows", AppCategory.System, null, isBlocked: false, Protected));
+        Assert.Null(AppRule.Validate(RuleMatchType.Folder, @"C:\Windows", AppCategory.System, null, RuleException.Inherit, Protected));
         Assert.Null(AppRule.Validate(RuleMatchType.File, "msedgewebview2.exe", AppCategory.Study, null));
     }
 
@@ -77,24 +84,24 @@ public class BlockRuleTests
     public void File_rule_without_the_block_makes_an_exception_in_a_blocked_folder()
     {
         var resolver = new CategoryResolver([
-            new AppRule(1, RuleMatchType.Folder, @"C:\Tools\", AppCategory.Unknown, IsBlocked: true),
+            new AppRule(1, RuleMatchType.Folder, @"C:\Tools\", AppCategory.Unknown, Exception: RuleException.Block),
             new AppRule(2, RuleMatchType.File, "calc2.exe", AppCategory.Study),
         ], TestFolders.WindowsApps);
         var r = resolver.Resolve(@"C:\Tools\calc2.exe");
-        Assert.False(r.Rule!.IsBlocked);
+        Assert.False(r.IsBlocked);
         Assert.Equal(AppCategory.Study, r.Category);
-        Assert.True(resolver.Resolve(@"C:\Tools\other.exe").Rule!.IsBlocked);
+        Assert.True(resolver.Resolve(@"C:\Tools\other.exe").IsBlocked);
     }
 
     [Fact]
     public void Longest_folder_decides_the_block()
     {
         var resolver = new CategoryResolver([
-            new AppRule(1, RuleMatchType.Folder, @"C:\Apps\", AppCategory.Unknown, IsBlocked: true),
+            new AppRule(1, RuleMatchType.Folder, @"C:\Apps\", AppCategory.Unknown, Exception: RuleException.Block),
             new AppRule(2, RuleMatchType.Folder, @"C:\Apps\School\", AppCategory.Study),
         ], TestFolders.WindowsApps);
-        Assert.False(resolver.Resolve(@"C:\Apps\School\x.exe").Rule!.IsBlocked);
-        Assert.True(resolver.Resolve(@"C:\Apps\Other\y.exe").Rule!.IsBlocked);
+        Assert.False(resolver.Resolve(@"C:\Apps\School\x.exe").IsBlocked);
+        Assert.True(resolver.Resolve(@"C:\Apps\Other\y.exe").IsBlocked);
     }
 
     [Fact]
@@ -102,10 +109,10 @@ public class BlockRuleTests
     {
         var resolver = new CategoryResolver([
             new AppRule(1, RuleMatchType.Folder, @"C:\Program Files\Google\", AppCategory.Study),
-            new AppRule(2, RuleMatchType.File, "chrome.exe", AppCategory.Unknown, IsBlocked: true),
+            new AppRule(2, RuleMatchType.File, "chrome.exe", AppCategory.Unknown, Exception: RuleException.Block),
         ], TestFolders.WindowsApps);
-        Assert.True(resolver.Resolve(@"C:\Program Files\Google\Chrome\Application\chrome.exe").Rule!.IsBlocked);
-        Assert.False(resolver.Resolve(@"C:\Program Files\Google\Drive\drive.exe").Rule!.IsBlocked);
+        Assert.True(resolver.Resolve(@"C:\Program Files\Google\Chrome\Application\chrome.exe").IsBlocked);
+        Assert.False(resolver.Resolve(@"C:\Program Files\Google\Drive\drive.exe").IsBlocked);
     }
 
     // Requirement: Block on an App Rule (design D1: the App Limit has no effect while the block is on)
@@ -115,7 +122,7 @@ public class BlockRuleTests
     [Fact]
     public void Blocked_rule_gives_no_App_Limit_and_no_App_Limit_warning()
     {
-        var chrome = new AppRule(5, RuleMatchType.File, "chrome.exe", AppCategory.Video, new DailyLimit(60, 60), IsBlocked: true);
+        var chrome = new AppRule(5, RuleMatchType.File, "chrome.exe", AppCategory.Video, new DailyLimit(60, 60), Exception: RuleException.Block);
         var day = new CategoryLimitCalculator(CategoryDefaults.Limits, [chrome])
             .Evaluate(Tuesday, new Dictionary<AppCategory, int> { [AppCategory.Video] = 57 }, 0);
         var resolution = new CategoryResolver([chrome], TestFolders.WindowsApps).Resolve(@"C:\Chrome\chrome.exe");

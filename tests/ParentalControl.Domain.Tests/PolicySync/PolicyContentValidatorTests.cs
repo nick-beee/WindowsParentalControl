@@ -34,7 +34,7 @@ public class PolicyContentValidatorTests
         ]), Protected);
 
         Assert.True(result.IsValid, result.Error);
-        Assert.Equal(AppCategories.All.Count, result.CategoryLimits.Count);
+        Assert.Equal(AppCategories.All.Count - 1, result.CategoryLimits.Count); // all but Browser (category-allow-deny, design D9)
         Assert.Equal(new DailyLimit(60, 120), result.CategoryLimits[AppCategory.Games]);
         Assert.True(result.CategoryLimits[AppCategory.Video].IsNone);
         Assert.Equal("game.exe", result.Rules[0].Pattern);
@@ -63,7 +63,15 @@ public class PolicyContentValidatorTests
         { "unknown match type", Policy(rules: [Rule("regex", "game.*")]) },
         { "rule with unknown category", Policy(rules: [Rule("file", "game.exe", "School")]) },
         { "file rule with a folder", Policy(rules: [Rule("file", @"C:\Games\game.exe")]) },
-        { "blocked Package Rule", Policy(rules: [Rule("package", "Microsoft.MinecraftUWP_8wekyb3d8bbwe", blocked: true)]) },
+        { "Unknown Blocked", Policy(categories: [new PolicyAppCategory("Unknown", null, null, "blocked")]) },
+        { "System Blocked", Policy(categories: [new PolicyAppCategory("System", null, null, "blocked")]) },
+        { "unknown mode", Policy(categories: [new PolicyAppCategory("Games", null, null, "Blocked ")]) },
+        { "empty mode", Policy(categories: [new PolicyAppCategory("Games", null, null, "")]) },
+        { "unknown exception", Policy(rules: [Rule("file", "game.exe") with { Exception = "deny" }]) },
+        { "empty exception", Policy(rules: [Rule("file", "game.exe") with { Exception = "" }]) },
+        { "System rule with allow", Policy(rules: [Rule("file", "tool.exe", "System") with { Exception = "allow" }]) },
+        { "System rule with block", Policy(rules: [Rule("file", "tool.exe", "System") with { Exception = "block" }]) },
+        { "exception block on the Windows folder", Policy(rules: [Rule("folder", @"C:\Windows\System32\") with { Exception = "block" }]) },
         { "blocked Windows folder", Policy(rules: [Rule("folder", @"C:\Windows\System32\", blocked: true)]) },
         { "blocked service exe", Policy(rules: [Rule("file", "ParentalControl.Service.exe", blocked: true)]) },
         { "System rule with an App Limit", Policy(rules: [Rule("file", "tool.exe", "System", weekday: 30)]) },
@@ -81,6 +89,53 @@ public class PolicyContentValidatorTests
         Assert.False(result.IsValid, name);
         Assert.NotNull(result.Error);
         Assert.Empty(result.Rules);
+    }
+
+    // category-allow-deny, design D9.
+
+    [Fact]
+    public void Modes_and_exceptions_of_a_revision()
+    {
+        var result = PolicyContentValidator.Validate(Policy(
+            categories: [new PolicyAppCategory("Games", 60, 120, "blocked"), new PolicyAppCategory("Browser", 30, null, "allowed"), new PolicyAppCategory("Video", null, null)],
+            rules:
+            [
+                Rule("file", "a.exe") with { Exception = "allow" },
+                Rule("file", "b.exe", "Browser") with { Exception = "inherit", IsBlocked = true },
+                Rule("package", "Microsoft.MinecraftUWP_8wekyb3d8bbwe") with { Exception = "block" },
+            ]), Protected);
+
+        Assert.True(result.IsValid, result.Error);
+        Assert.Equal(2, result.CategoryModes.Count); // Video has no mode: the PC keeps the stored one
+        Assert.Equal(CategoryMode.Blocked, result.CategoryModes[AppCategory.Games]);
+        Assert.Equal(CategoryMode.Allowed, result.CategoryModes[AppCategory.Browser]);
+        Assert.Equal(new DailyLimit(30, null), result.CategoryLimits[AppCategory.Browser]);
+        // The exception decides, not isBlocked.
+        Assert.Equal([RuleException.Allow, RuleException.Inherit, RuleException.Block], result.Rules.Select(r => r.Exception));
+    }
+
+    [Fact]
+    public void A_revision_of_an_older_server_gives_exceptions_from_isBlocked_and_no_Browser()
+    {
+        var result = PolicyContentValidator.Validate(Policy(rules: [Rule("file", "chrome.exe", "Unknown", blocked: true), Rule("file", "firefox.exe", "Unknown")]), Protected);
+        Assert.True(result.IsValid, result.Error);
+        Assert.Equal([RuleException.Block, RuleException.Inherit], result.Rules.Select(r => r.Exception));
+        Assert.Empty(result.CategoryModes);
+        Assert.DoesNotContain(AppCategory.Browser, result.CategoryLimits.Keys); // the PC keeps its stored limit and mode
+    }
+
+    [Fact]
+    public void The_fields_are_optional_in_JSON_and_null_is_not_written()
+    {
+        const string json = """{"deviceId":"d","revision":1,"createdUtc":"2026-11-30T18:00:00Z","policy":{"users":[],"appCategories":[{"category":"Games","weekdayMinutes":60,"weekendMinutes":null}],"appRules":[{"matchType":"file","pattern":"a.exe","category":"Games","weekdayMinutes":null,"weekendMinutes":null,"isDefault":false,"isBlocked":true}],"settings":{},"bonusGrants":[]}}""";
+        var document = PolicyJson.Deserialize<PolicyRevisionDocument>(System.Text.Encoding.UTF8.GetBytes(json));
+        Assert.Null(document.Policy.AppCategories[0].Mode);
+        Assert.Null(document.Policy.AppRules[0].Exception);
+        var written = System.Text.Encoding.UTF8.GetString(PolicyJson.Serialize(document));
+        Assert.DoesNotContain("\"mode\"", written);
+        Assert.DoesNotContain("\"exception\"", written);
+        var full = document with { Policy = document.Policy with { AppRules = [document.Policy.AppRules[0] with { Exception = "allow" }] } };
+        Assert.Contains("\"exception\":\"allow\"", System.Text.Encoding.UTF8.GetString(PolicyJson.Serialize(full)));
     }
 
     [Fact]

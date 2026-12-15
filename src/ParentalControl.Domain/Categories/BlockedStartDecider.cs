@@ -44,11 +44,11 @@ public static class BlockedStartDecider
     public static readonly TimeSpan StartWindow = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// True if the exe is a Blocked Program: its App Rule has the block, the rule is not for System,
+    /// True if the exe is a Blocked Program: its App Rule has the Effective Block, the rule is not for System,
     /// the path is readable and absolute, and <paramref name="protectedPrograms"/> does not protect it.
     /// </summary>
     public static bool IsBlockedProgram(CategoryResolution resolution, ProtectedPrograms protectedPrograms) =>
-        resolution.Rule is { IsBlocked: true }
+        resolution.IsBlocked
         && resolution.Category != AppCategory.System
         && resolution.CanonicalPath is not null
         && !protectedPrograms.IsProtected(resolution.CanonicalPath);

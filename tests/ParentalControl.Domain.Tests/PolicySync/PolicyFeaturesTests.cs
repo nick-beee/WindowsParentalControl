@@ -92,6 +92,18 @@ public class PolicyFeaturesTests
     }
 
     [Fact]
+    public void Category_modes_go_into_the_guard_key_on_request()
+    {
+        // ADR 0020, decision 3: only a revision in the full shape for a PC without the feature needs it.
+        Assert.Equal("category_modes", PolicyFeatures.WithGuard(Revision(8).Policy, requireCategoryModes: true).Settings[PolicySettings.RequiresKey]);
+        var both = PolicyFeatures.WithGuard(PolicyWithRule(enabled: true), requireCategoryModes: true);
+        Assert.Equal("category_breaks,category_modes", both.Settings[PolicySettings.RequiresKey]);
+        var (document, signature) = Signed(Revision(8) with { Policy = both });
+        Assert.Equal(PolicyRevisionRefusal.UnknownFeature,
+            PolicyRevisionCheck.Check(document, signature, ServerKey, DeviceId, 7, WithCategoryBreaks).Refusal);
+    }
+
+    [Fact]
     public void All_rules_off_give_no_guard_key()
     {
         // Spec scenario "All rules off": also a stale key of the input goes away.

@@ -19,6 +19,7 @@ public class CategoryDefaultsTests
     [InlineData(AppCategory.Study)]
     [InlineData(AppCategory.Creative)]
     [InlineData(AppCategory.System)]
+    [InlineData(AppCategory.Browser)]
     public void Other_categories_have_no_limit(AppCategory category) =>
         Assert.True(CategoryDefaults.Limits[category].IsNone);
 
@@ -95,7 +96,7 @@ public class CategoryDefaultsTests
             Assert.Null(AppRule.Validate(rule.MatchType, rule.Pattern, rule.Category, rule.AppLimit));
             Assert.Equal(rule.Pattern, AppRule.NormalizePattern(rule.MatchType, rule.Pattern));
             Assert.Null(rule.AppLimit);
-            Assert.False(rule.IsBlocked);
+            Assert.Equal(RuleException.Inherit, rule.Exception);
             Assert.Equal(0, rule.Id);
         }
         Assert.Equal(rules.Count, rules.Select(r => r.Pattern.ToUpperInvariant()).Distinct().Count());

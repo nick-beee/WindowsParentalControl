@@ -24,6 +24,7 @@ public static class CategoryDefaults
         [AppCategory.Study] = DailyLimit.None,
         [AppCategory.Creative] = DailyLimit.None,
         [AppCategory.System] = DailyLimit.None,
+        [AppCategory.Browser] = DailyLimit.None,
     };
 
     /// <summary>The default rules, without ids (Id = 0). The patterns are in their stored form.</summary>
@@ -63,7 +64,8 @@ public static class CategoryDefaults
     }
 
     /// <summary>
-    /// The file names of the default blocked browsers. Each one is a file rule with the category Unknown and the block on.
+    /// The file names of the default blocked browsers. Each one is a file rule in the category Browser with
+    /// <see cref="RuleException.Inherit"/>, and Browser is Blocked by default (category-allow-deny, design D5).
     /// <c>firefox.exe</c> covers Tor Browser, and <c>opera.exe</c> covers Opera GX. There is no rule for
     /// <c>launcher.exe</c>: many game launchers have this name.
     /// </summary>
@@ -82,13 +84,13 @@ public static class CategoryDefaults
 
     /// <summary>The default blocked browser rules, without ids (Id = 0).</summary>
     public static IReadOnlyList<AppRule> BlockedBrowserRules() =>
-        BlockedBrowsers.Select(name => new AppRule(0, RuleMatchType.File, name, AppCategory.Unknown, null, IsBlocked: true)).ToList();
+        BlockedBrowsers.Select(name => new AppRule(0, RuleMatchType.File, name, AppCategory.Browser)).ToList();
 
     /// <summary>
     /// The one-time seed of the default blocked browsers on a database with <paramref name="existing"/> rules.
-    /// A new rule for each browser without a file rule; the block on each existing file rule with the same pattern
-    /// (letter case ignored), which keeps its category and App Limit. A System rule keeps no block, because a
-    /// block on System is not valid.
+    /// A new rule for each browser without a file rule; the exception <see cref="RuleException.Block"/> on each existing
+    /// file rule outside Browser with the same pattern (letter case ignored), which keeps its category and App Limit. A
+    /// System rule keeps no block, because a block on System is not valid.
     /// </summary>
     public static BlockedBrowserSeedPlan PlanBlockedBrowserSeed(IEnumerable<AppRule> existing)
     {
@@ -100,11 +102,29 @@ public static class CategoryDefaults
             var match = fileRules.FirstOrDefault(r => string.Equals(r.Pattern, rule.Pattern, StringComparison.OrdinalIgnoreCase));
             if (match is null)
                 insert.Add(rule);
-            else if (!match.IsBlocked && match.Category != AppCategory.System)
+            else if (match.Exception != RuleException.Block && match.Category is not (AppCategory.System or AppCategory.Browser))
                 block.Add(match.Id);
         }
         return new BlockedBrowserSeedPlan(insert, block);
     }
+
+    /// <summary>
+    /// The one-time migration of the block switch to the Rule Exceptions (category-allow-deny, design D6). It changes no
+    /// Effective Block and no limit of a rule. The input has each rule with the exception of its block switch
+    /// (<see cref="RuleExceptions.FromBlockSwitch"/>); the result has the same rules in the same order. Only a default
+    /// browser rule in its seed state (Unknown, blocked, no App Limit) changes: it moves to Browser with
+    /// <see cref="RuleException.Inherit"/>. A browser rule that the parent changed stays where it is.
+    /// </summary>
+    /// <param name="browserMode">
+    /// The stored mode of Browser. If it is Allowed (a Policy Server on which the parent allowed the browsers, and a PC
+    /// before this change that pairs), no rule moves, because the move would end its block.
+    /// </param>
+    public static IReadOnlyList<AppRule> PlanCategoryModeMigration(IEnumerable<AppRule> rules, CategoryMode browserMode = CategoryMode.Blocked) =>
+        rules.Select(r => browserMode == CategoryMode.Blocked && IsBlockedBrowser(r.MatchType, r.Pattern)
+                          && r is { Category: AppCategory.Unknown, Exception: RuleException.Block } && r.AppLimit is null or { IsNone: true }
+                ? r with { Category = AppCategory.Browser, Exception = RuleException.Inherit }
+                : r)
+            .ToList();
 
     /// <summary>
     /// The Package Family Names of the default Package Rules and their categories (store-package-rules, design D5).

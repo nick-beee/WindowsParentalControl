@@ -14,6 +14,7 @@ public static class CategoryNames
         [AppCategory.Creative] = "Kreativ",
         [AppCategory.System] = "System",
         [AppCategory.Unknown] = "Sonstiges",
+        [AppCategory.Browser] = "Browser",
     };
 
     /// <summary>"de" gives the German name. Each other preset gives the enum name ("Games").</summary>
