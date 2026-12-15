@@ -2,15 +2,18 @@
 # The build has -p:VmTest=true: the test hooks of the probe and of SessionProbeHost (compile symbol VM_TEST, design D15)
 # exist only in it. The release (build.ps1) never sets it.
 # -Source: the copy of the working tree (default C:\dev\parental-control).
-param([string]$Source = 'C:\dev\parental-control')
+# -SelfContained: publish with the .NET runtime, as the installer does. Use it over an installed release: a build without
+# the runtime does not start beside the runtime files of the release.
+param([string]$Source = 'C:\dev\parental-control', [switch]$SelfContained)
 $ErrorActionPreference = 'Stop'
 $src = $Source
 $app = 'C:\Program Files\ParentalControl'
 $svc = 'ParentalControl.Service'
+$runtime = if ($SelfContained) { '-r', 'win-x64', '--self-contained', 'true' } else { @() }
 if (Get-Service $svc -ErrorAction SilentlyContinue) { sc.exe stop $svc | Out-Null; Start-Sleep 4 }
 Get-Process ParentalControl.Agent, ParentalControl.Probe -ErrorAction SilentlyContinue | Stop-Process -Force
 foreach ($p in 'Service', 'Agent', 'Admin', 'Probe') {
-    dotnet publish "$src\src\ParentalControl.$p\ParentalControl.$p.csproj" -c Release -p:VmTest=true -o "$app\$($p.ToLower())" --nologo -v q
+    dotnet publish "$src\src\ParentalControl.$p\ParentalControl.$p.csproj" -c Release -p:VmTest=true @runtime -o "$app\$($p.ToLower())" --nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "publish $p failed" }
 }
 if (-not (Get-Service $svc -ErrorAction SilentlyContinue)) {

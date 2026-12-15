@@ -54,15 +54,15 @@
 
 Use the snapshot `test-base-net10`. Run only one VM at a time.
 
-- [ ] 7.1 VM 102: install v1.7.4, block a test game file rule, unblock `firefox.exe`, then update to this build. Expected: Chrome closes at its start, Firefox runs and counts in Unknown, the test game closes at its start, the web admin shows Chrome in Browser with "Wie Kategorie" and Firefox in Unknown.
-- [ ] 7.2 VM 102 (console as `Kid`): Notepad++ (or another test exe) runs with a rule in Games; set Games to "Gesperrt". Expected: within 70 seconds the program is suspended and still open, its window is minimized; a new start closes at once with the blocked-program message. Set Games to "Erlaubt": the program resumes within 60 seconds.
-- [ ] 7.3 VM 102: set Browser to "Erlaubt" with a weekday limit of 2 minutes and use Firefox. Expected: Firefox runs, the 1-minute warning comes, then Firefox is suspended and not closed; the Browser usage grows and the Unknown usage does not.
-- [ ] 7.4 VM 102: set `allow` on one rule in a Blocked category and `block` on one rule in an Allowed category. Expected: the first program runs, the second closes at its start.
-- [ ] 7.5 VM 103 (Windows 11): set Creative to "Gesperrt" (default Package Rule of Paint) and start Paint from the Start menu. Expected: Paint closes at its start, the Store package works again after Creative is "Erlaubt" (Paint starts normally).
-- [ ] 7.6 VM 103: a Store game of the test account in a Blocked Games category with a Package Rule. Expected: a running game is suspended and stays open; a new start closes; no Child Resume is counted from Windows lifecycle events (#134).
-- [ ] 7.7 VM 102: rollback: with this build, Browser Blocked and Games Blocked with a test game rule, install v1.7.4 over it. Expected: Chrome and the test game close at their start in v1.7.4; then update to this build again, and the web admin shows the same modes and exceptions.
-- [ ] 7.8 VM 102 in Server Mode with a local server of this version: pair a v1.7.4 PC first. Expected: the PC applies each revision (Legacy Shape), Chrome stays blocked, and "Browser erlauben" in the server web admin answers 409 with the PC name. Update the PC: it reports `category_modes`, and the same change then works.
-- [ ] 7.9 VM 102 in Server Mode: downgrade the PC to v1.7.4 while Browser is Allowed. Expected: the PC refuses the revision with the guard key, keeps its last policy, and the device list shows the warning.
+- [x] 7.1 VM 102: install v1.7.4, block a test game file rule, unblock `firefox.exe`, then update to this build. Expected: Chrome closes at its start, Firefox runs and counts in Unknown, the test game closes at its start, the web admin shows Chrome in Browser with "Wie Kategorie" and Firefox in Unknown.
+- [x] 7.2 VM 102 (console as `Kid`): Notepad++ (or another test exe) runs with a rule in Games; set Games to "Gesperrt". Expected: within 70 seconds the program is suspended and still open, its window is minimized; a new start closes at once with the blocked-program message. Set Games to "Erlaubt": the program resumes within 60 seconds.
+- [x] 7.3 VM 102: set Browser to "Erlaubt" with a weekday limit of 2 minutes and use Firefox. Expected: Firefox runs, the 1-minute warning comes, then Firefox is suspended and not closed; the Browser usage grows and the Unknown usage does not.
+- [x] 7.4 VM 102: set `allow` on one rule in a Blocked category and `block` on one rule in an Allowed category. Expected: the first program runs, the second closes at its start.
+- [x] 7.5 VM 103 (Windows 11): set Creative to "Gesperrt" (default Package Rule of Paint) and start Paint from the Start menu. Expected: Paint closes at its start, the Store package works again after Creative is "Erlaubt" (Paint starts normally).
+- [x] 7.6 VM 103: a Store game of the test account in a Blocked Games category with a Package Rule. Expected: a running game is suspended and stays open; a new start closes; no Child Resume is counted from Windows lifecycle events (#134).
+- [x] 7.7 VM 102: rollback: with this build, Browser Blocked and Games Blocked with a test game rule, install v1.7.4 over it. Expected: Chrome and the test game close at their start in v1.7.4; then update to this build again, and the web admin shows the same modes and exceptions.
+- [x] 7.8 VM 102 in Server Mode with a local server of this version: pair a v1.7.4 PC first. Expected: the PC applies each revision (Legacy Shape), Chrome stays blocked, and "Browser erlauben" in the server web admin answers 409 with the PC name. Update the PC: it reports `category_modes`, and the same change then works.
+- [x] 7.9 VM 102 in Server Mode: downgrade the PC to v1.7.4 while Browser is Allowed. Expected: the PC refuses the revision with the guard key, keeps its last policy, and the device list shows the warning.
 
 ## 8. Check on the child's PC after a release
 
