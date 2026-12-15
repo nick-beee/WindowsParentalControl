@@ -33,6 +33,13 @@ In each shape, the field `isBlocked` of an App Rule SHALL be the Effective Block
 - **WHEN** Games is Blocked and a folder rule maps `C:\Windows\Games\` to Games with `inherit`, and a device without `category_modes` polls
 - **THEN** its revision has that rule with `isBlocked` false, the Legacy Shape stays exact, and the device applies the revision
 
+### Requirement: The shape follows the features of the last poll
+If a poll reports features for which the newest revision of the device has the wrong shape, the server SHALL make a new revision in the correct shape. At a Pairing, the server SHALL take a first policy with the field `mode` as the report of `category_modes`.
+
+#### Scenario: PC updated
+- **WHEN** a device without `category_modes` has its newest revision in the Legacy Shape, and after its update polls with `category_modes`
+- **THEN** the server makes a new revision with the modes, the exceptions and Browser, without a change of the parent
+
 ### Requirement: An exact Legacy Shape
 The Legacy Shape of a policy SHALL be exact only if each App Rule of Browser has the Effective Block, no Package Rule has the Effective Block, and no Category Break Rule of Browser is on. Then a PC before this change enforces the same blocks and limits as a PC of this version.
 
@@ -45,7 +52,7 @@ The Legacy Shape of a policy SHALL be exact only if each App Rule of Browser has
 - **THEN** the Legacy Shape of the policy is not exact
 
 ### Requirement: Refuse a change that an older device cannot enforce
-The server SHALL refuse a change of a Category Mode, an App Rule or a Category Break Rule with status 409 if, after the change, the Legacy Shape for a paired, not removed device without `category_modes` is not exact. A change for one device SHALL check only that device. The server SHALL store nothing. The answer SHALL have the German text "Diese Einstellung kennen diese PCs noch nicht: {Namen}. Aktualisiere zuerst Parental Control auf diesen PCs."
+The server SHALL refuse a change of a Category Mode, an App Rule (also its delete) or a Category Break Rule with status 409 if, after the change, the Legacy Shape for a paired, not removed device without `category_modes` is not exact. A change for one device SHALL check only that device. The server SHALL store nothing. The answer SHALL have the German text "Diese Einstellung kennen diese PCs noch nicht: {Namen}. Aktualisiere zuerst Parental Control auf diesen PCs."
 
 #### Scenario: Browsers allowed with an older PC
 - **WHEN** the device "Alter-PC" does not report `category_modes` and the parent sets Browser to Allowed
@@ -75,13 +82,20 @@ The server SHALL name the feature `category_modes` in its features, in the same 
 - **THEN** the features of the answer include `category_modes`
 
 ### Requirement: Migration of the rules on the server
-On the first start with this version, the server SHALL migrate its stored App Rules as the PC does (`app-categories` "Migration of the block switch and the default browser rules"), in the same schema step that adds the modes and the exceptions, and SHALL create the category Browser with the mode Blocked and no limit. A first policy of a Pairing without the field `exception` SHALL go through the same migration before the server stores its rules.
+On the first start with this version, the server SHALL migrate its stored App Rules as the PC does (`app-categories` "Migration of the block switch and the default browser rules"), in the same schema step that adds the modes and the exceptions, and SHALL create the category Browser with the mode Blocked and no limit.
 
 #### Scenario: Server update
 - **WHEN** the server has the 15 default browser rules in Unknown with the block on and no App Limit, and starts with this version
 - **THEN** the 15 rules are in Browser with `inherit`, and Browser is Blocked
 
+### Requirement: Migration of a first policy at a Pairing
+A first policy of a Pairing without the field `exception` SHALL go through the migration of "Migration of the rules on the server" before the server stores its rules. If Browser is Allowed on the server at that Pairing, the blocked browser rules SHALL stay in Unknown with `block`, so that the Pairing ends no block.
+
 #### Scenario: Pairing of an older PC
 - **WHEN** a PC of a version before this change pairs with the default rule `chrome.exe` in Unknown with the block on
 - **THEN** the server stores the rule `chrome.exe` for that PC in Browser with `inherit`
 - **AND** the first revision for that PC, in the Legacy Shape, has the rule in Unknown with `isBlocked` true
+
+#### Scenario: Pairing of an older PC while the browsers are allowed
+- **WHEN** Browser is Allowed on the server and a PC of a version before this change pairs with the default rule `chrome.exe` in Unknown with the block on
+- **THEN** the server stores the rule in Unknown with `block`, and Chrome stays a Blocked Program on that PC

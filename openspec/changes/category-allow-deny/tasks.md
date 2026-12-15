@@ -46,8 +46,8 @@
 
 ## 6. Documents
 
-- [ ] 6.1 Check `GLOSSARY.md` against the build (the terms of this proposal: Category Mode, Rule Exception, Effective Block, Legacy Shape, and the changed App Category, App Rule, Package Rule, Blocked Program, Policy Feature). Verify: each term names the field or the column that the build uses.
-- [ ] 6.2 Write the release notes draft `docs/releases/category-allow-deny.md` (German parent text and an English summary): Browser category, the exceptions, server first. Verify: the draft names the release order and the 409 rule.
+- [x] 6.1 Check `GLOSSARY.md` against the build (the terms of this proposal: Category Mode, Rule Exception, Effective Block, Legacy Shape, and the changed App Category, App Rule, Package Rule, Blocked Program, Policy Feature). Verify: each term names the field or the column that the build uses.
+- [x] 6.2 Write the release notes draft `docs/releases/category-allow-deny.md` (German parent text and an English summary): Browser category, the exceptions, server first. Verify: the draft names the release order and the 409 rule.
 - [ ] 6.3 Set ADR 0020 to Accepted after the build, with the PR numbers. Verify: the status line names the PRs.
 
 ## 7. Checks on the test VMs
