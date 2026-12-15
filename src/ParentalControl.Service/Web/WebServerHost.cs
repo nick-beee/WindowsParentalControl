@@ -1580,6 +1580,7 @@ public sealed class WebServerHost : BackgroundService
         app.MapGet("/api/admin/categories", (HttpContext ctx) =>
         {
             var limits = CategoryRepository.GetLimits();
+            var modes = CategoryRepository.GetModes();
             var today = ControlTime.Current.Today;
             var usageToday = UserRepository.GetAll().Where(u => u.IsRestricted).SelectMany(u =>
                 UsageLedger.Shared.CategoryUsage(u.Id, today).Select(kv => new
@@ -1596,6 +1597,8 @@ public sealed class WebServerHost : BackgroundService
                     weekdayMinutes = limits[c].WeekdayMinutes,
                     weekendMinutes = limits[c].WeekendMinutes,
                     editable = c != AppCategory.System,
+                    mode = CategoryModes.ToText(modes[c]),
+                    modeEditable = CategoryModes.IsEditable(c),
                 }),
                 usageToday,
                 maxMinutes = DailyLimit.MaxMinutes,
@@ -1627,8 +1630,31 @@ public sealed class WebServerHost : BackgroundService
             return Results.Ok(new { success = true });
         });
 
+        // The Category Mode (category-allow-deny, design D12). A change never closes a program that runs: the new rule
+        // snapshot moves the block epoch, so the enforcer suspends it (design D11).
+        app.MapPut("/api/admin/categories/{category}/mode", async (HttpContext ctx, string category) =>
+        {
+            if (!AppCategories.TryParse(category, out var parsed))
+                return Results.BadRequest(new { error = "Diese Kategorie gibt es nicht." });
+            JsonElement root;
+            try { root = (await JsonDocument.ParseAsync(ctx.Request.Body)).RootElement.Clone(); }
+            catch (JsonException) { return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." }); }
+            if (root.ValueKind != JsonValueKind.Object)
+                return Results.BadRequest(new { error = "Die Anfrage ist nicht gültig." });
+
+            if (!root.TryGetProperty("mode", out var m) || m.ValueKind != JsonValueKind.String || !CategoryModes.TryParse(m.GetString(), out var mode))
+                return Results.BadRequest(new { error = "Der Modus muss \"allowed\" oder \"blocked\" sein." });
+            if (!CategoryModes.IsAllowed(parsed, mode))
+                return Results.BadRequest(new { error = "Diese Kategorie kann nicht gesperrt werden." });
+
+            CategoryRepository.SetMode(parsed, mode);
+            _logger.Information("Web Admin set the mode of {Category} to {Mode}", parsed, mode);
+            return Results.Ok(new { success = true });
+        });
+
         app.MapGet("/api/admin/app-rules", (HttpContext ctx) =>
         {
+            var modes = CategoryRepository.GetModes();
             return Results.Ok(new
             {
                 rules = AppRuleRepository.GetAllRows().Select(r => new
@@ -1646,7 +1672,9 @@ public sealed class WebServerHost : BackgroundService
                     weekdayMinutes = r.Rule.AppLimit?.WeekdayMinutes,
                     weekendMinutes = r.Rule.AppLimit?.WeekendMinutes,
                     isDefault = r.IsDefault,
-                    blocked = r.Rule.IsBlocked,
+                    // The Effective Block (read only); the Rule Exception is the stored value.
+                    blocked = EffectiveBlock.Of(r.Rule, modes),
+                    exception = RuleExceptions.ToText(r.Rule.Exception),
                     defaultBrowser = CategoryDefaults.IsBlockedBrowser(r.Rule.MatchType, r.Rule.Pattern),
                 }),
             });
@@ -1696,9 +1724,9 @@ public sealed class WebServerHost : BackgroundService
             try
             {
                 var id = AppRuleRepository.Insert(rule.Value.MatchType, rule.Value.Pattern, rule.Value.Category, rule.Value.AppLimit,
-                    rule.Value.Blocked ?? false);
-                _logger.Information("Web Admin added App Rule {Id}: {Type} {Pattern} -> {Category}, blocked {Blocked}",
-                    id, rule.Value.MatchType, rule.Value.Pattern, rule.Value.Category, rule.Value.Blocked ?? false);
+                    rule.Value.Exception ?? RuleException.Inherit);
+                _logger.Information("Web Admin added App Rule {Id}: {Type} {Pattern} -> {Category}, exception {Exception}",
+                    id, rule.Value.MatchType, rule.Value.Pattern, rule.Value.Category, rule.Value.Exception ?? RuleException.Inherit);
                 return Results.Ok(new { success = true, id });
             }
             catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
@@ -1711,11 +1739,11 @@ public sealed class WebServerHost : BackgroundService
             if (rule is null) return Results.BadRequest(new { error });
             try
             {
-                // A missing "blocked" keeps the stored block, so an old client does not remove a block.
-                if (!AppRuleRepository.Update(id, rule.Value.MatchType, rule.Value.Pattern, rule.Value.Category, rule.Value.AppLimit, rule.Value.Blocked))
+                // A missing "exception" keeps the stored one, so a client that does not send it does not remove a block.
+                if (!AppRuleRepository.Update(id, rule.Value.MatchType, rule.Value.Pattern, rule.Value.Category, rule.Value.AppLimit, rule.Value.Exception))
                     return Results.NotFound(new { error = "Diese Regel gibt es nicht." });
-                _logger.Information("Web Admin changed App Rule {Id}: {Type} {Pattern} -> {Category}, blocked {Blocked}",
-                    id, rule.Value.MatchType, rule.Value.Pattern, rule.Value.Category, rule.Value.Blocked?.ToString() ?? "unchanged");
+                _logger.Information("Web Admin changed App Rule {Id}: {Type} {Pattern} -> {Category}, exception {Exception}",
+                    id, rule.Value.MatchType, rule.Value.Pattern, rule.Value.Category, rule.Value.Exception?.ToString() ?? "unchanged");
                 return Results.Ok(new { success = true });
             }
             catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
@@ -2022,10 +2050,10 @@ public sealed class WebServerHost : BackgroundService
     }
 
     /// <summary>
-    /// Reads an App Rule from the request body. <c>blocked</c> is optional: missing or null gives a null value.
-    /// The block validation of a rule change runs in the repository against the stored block.
+    /// Reads an App Rule from the request body. <c>exception</c> is optional: missing or null gives a null value.
+    /// The validation of a rule change runs in the repository against the stored Rule Exception.
     /// </summary>
-    private static async Task<((RuleMatchType MatchType, string Pattern, AppCategory Category, DailyLimit? AppLimit, bool? Blocked)? Rule, string? Error)> ReadRuleAsync(HttpContext ctx)
+    private static async Task<((RuleMatchType MatchType, string Pattern, AppCategory Category, DailyLimit? AppLimit, RuleException? Exception)? Rule, string? Error)> ReadRuleAsync(HttpContext ctx)
     {
         JsonElement root;
         try { root = (await JsonDocument.ParseAsync(ctx.Request.Body)).RootElement.Clone(); }
@@ -2048,21 +2076,23 @@ public sealed class WebServerHost : BackgroundService
         if (!TryReadMinutes(root, "weekdayMinutes", out var weekday) || !TryReadMinutes(root, "weekendMinutes", out var weekend))
             return (null, $"An App Limit must be a whole number from 0 to {DailyLimit.MaxMinutes}, or empty.");
 
-        bool? blocked = null;
-        if (root.TryGetProperty("blocked", out var b))
+        RuleException? exception = null;
+        if (root.TryGetProperty("exception", out var e) && e.ValueKind != JsonValueKind.Null)
         {
-            switch (b.ValueKind)
-            {
-                case JsonValueKind.True: blocked = true; break;
-                case JsonValueKind.False: blocked = false; break;
-                case JsonValueKind.Null: break;
-                default: return (null, "blocked must be true or false.");
-            }
+            if (e.ValueKind != JsonValueKind.String || !RuleExceptions.TryParse(e.GetString(), out var parsed))
+                return (null, "Die Ausnahme muss \"inherit\", \"allow\" oder \"block\" sein.");
+            exception = parsed;
+        }
+        // An open page of the version before category-allow-deny sends only the block switch. The service never drops it
+        // silently (design D12).
+        else if (root.TryGetProperty("blocked", out var b) && b.ValueKind != JsonValueKind.Null)
+        {
+            return (null, "Bitte lade die Seite neu.");
         }
 
         DailyLimit? appLimit = weekday is null && weekend is null ? null : new DailyLimit(weekday, weekend);
-        var error = AppRule.Validate(matchType.Value, pattern, category, appLimit, blocked ?? false, CategoryRepository.LocalProtectedPrograms());
-        return error is null ? ((matchType.Value, pattern, category, appLimit, blocked), null) : (null, error);
+        var error = AppRule.Validate(matchType.Value, pattern, category, appLimit, exception ?? RuleException.Inherit, CategoryRepository.LocalProtectedPrograms());
+        return error is null ? ((matchType.Value, pattern, category, appLimit, exception), null) : (null, error);
     }
 
     /// <summary>

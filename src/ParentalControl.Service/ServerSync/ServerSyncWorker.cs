@@ -20,6 +20,9 @@ public sealed class ServerSyncWorker : BackgroundService
 {
     public static readonly TimeSpan ModeReadInterval = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan UsageUploadInterval = TimeSpan.FromMinutes(5);
+
+    /// <summary>The time between two checks for the first server answer before the first usage upload.</summary>
+    private static readonly TimeSpan FeatureWaitInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan MinPollSpacing = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan CleanupInterval = TimeSpan.FromHours(1);
 
@@ -290,11 +293,20 @@ public sealed class ServerSyncWorker : BackgroundService
         }
     }
 
-    /// <summary>The slot of the usage upload (task 9.1): every 5 minutes while the connection runs.</summary>
+    /// <summary>
+    /// The slot of the usage upload (task 9.1): every 5 minutes while the connection runs. The first upload waits for the
+    /// first server answer, because the shape of the upload depends on the features of the server (category-allow-deny D14).
+    /// </summary>
     private async Task RunUsageLoopAsync(ServerSyncSession session, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
+            if (!ServerContact.FeaturesKnown)
+            {
+                try { await Task.Delay(FeatureWaitInterval, cancellationToken); }
+                catch (OperationCanceledException) { return; }
+                continue;
+            }
             try
             {
                 await _usageUploader.UploadAsync(session.Client, cancellationToken);

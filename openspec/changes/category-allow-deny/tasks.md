@@ -20,13 +20,13 @@
 
 ## 3. Service on the PC
 
-- [ ] 3.1 Put the Category Modes into the `CategoryConfigCache` snapshot so that a mode change moves the block epoch (design D11). Verify: a Windows test sets Games to Blocked while a test exe of Games runs and checks Suspend (not Close), then starts the exe again and checks Close.
-- [ ] 3.2 Add `PUT /api/admin/categories/{category}/mode`, the fields `mode` and `modeEditable` on `GET /api/admin/categories`, and `exception` on the App Rule routes, with the `400` for a body with only `blocked` (design D12). Verify: Windows tests for each status code and that the routes refuse a request without an Admin Session.
-- [ ] 3.3 Check that the App Limit warning, the blocked-program message and the Telegram notice read the Effective Block. Verify: a Windows test for "No App Limit warning for a blocked program" with a rule in a Blocked category.
-- [ ] 3.4 Add Browser to the Category Break card data and the `/break` buttons (index 7). Verify: a Domain test of `CategoryBreakCallback` with Browser.
-- [ ] 3.5 Map Browser usage to Unknown in the upload to a server without `category_modes`, and hold the upload until the first server answer after a start (design D14). Verify: a Windows test with a fake server contact.
-- [ ] 3.6 Add `category_modes` to `PolicyFeatures.Known` and to the poll `features`. Verify: a Windows test checks the signed poll target names `category_modes`.
-- [ ] 3.7 Run `scripts/vm-test.sh` on VM 102. Verify: the run prints `ALL ASSERTIONS PASSED`.
+- [x] 3.1 Put the Category Modes into the `CategoryConfigCache` snapshot so that a mode change moves the block epoch (design D11). Verify: a Windows test sets Games to Blocked while a test exe of Games runs and checks Suspend (not Close), then starts the exe again and checks Close.
+- [x] 3.2 Add `PUT /api/admin/categories/{category}/mode`, the fields `mode` and `modeEditable` on `GET /api/admin/categories`, and `exception` on the App Rule routes, with the `400` for a body with only `blocked` (design D12). Verify: Windows tests for each status code and that the routes refuse a request without an Admin Session.
+- [x] 3.3 Check that the App Limit warning, the blocked-program message and the Telegram notice read the Effective Block. Verify: a Windows test for "No App Limit warning for a blocked program" with a rule in a Blocked category.
+- [x] 3.4 Add Browser to the Category Break card data and the `/break` buttons (index 7). Verify: a Domain test of `CategoryBreakCallback` with Browser.
+- [x] 3.5 Map Browser usage to Unknown in the upload to a server without `category_modes`, and hold the upload until the first server answer after a start (design D14). Verify: a Windows test with a fake server contact.
+- [x] 3.6 Add `category_modes` to `PolicyFeatures.Known` and to the poll `features`. Verify: a Windows test checks the signed poll target names `category_modes`.
+- [x] 3.7 Run `scripts/vm-test.sh` on VM 102. Verify: the run prints `ALL ASSERTIONS PASSED`.
 
 ## 4. Policy Server
 

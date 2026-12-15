@@ -42,7 +42,7 @@ public static class PolicyFeatures
     /// The features that this PC enforces. A name joins the set only in the change that makes the PC apply and enforce
     /// it, so that a revision with the guard key never applies on a PC that would drop the item (fail closed).
     /// </summary>
-    public static IReadOnlySet<string> Known { get; } = new[] { CategoryBreaks, BreaksOffToday }.ToFrozenSet(StringComparer.Ordinal);
+    public static IReadOnlySet<string> Known { get; } = new[] { CategoryBreaks, BreaksOffToday, CategoryModes }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The value of <see cref="QueryParameter"/> for this PC: the known features with commas, in order.</summary>
     public static string PollQueryValue => string.Join(',', Known.Order(StringComparer.Ordinal));
