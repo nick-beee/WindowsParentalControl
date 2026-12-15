@@ -1,7 +1,7 @@
 # 20. Legacy Shape of the Policy for Older PCs
 
 ## Status
-Proposed (change `category-allow-deny`, 2026-12-11). The design is in `openspec/changes/category-allow-deny/design.md` (D7 to D10, D16). It extends ADR 0017.
+Accepted (2026-12-15, PR #179, change `category-allow-deny`). The design is in `openspec/changes/category-allow-deny/design.md` (D7 to D10, D16). It extends ADR 0017.
 
 ## Context
 ADR 0017 protects an older PC from a new restricting item: the server adds the guard key `policy_requires`, and the older PC refuses the whole revision. This is correct for an item that a parent adds to one PC. It is wrong for a change of the shape of items that each revision has. The change `category-allow-deny` moves the 15 default browser rules into the new category Browser, and a PC before that change refuses each revision that names an unknown category. With only ADR 0017, each paired older PC would refuse each revision from the update of the server until its own update: no Bonus Grant, no schedule change, no Bedtime Extension. A paired PC of v1.7.4 is in the field.
