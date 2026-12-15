@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setUnauthorizedHandler } from '../api/client'
-import type { UpdateCheck } from '../api/types'
+import type { AppRule, UpdateCheck } from '../api/types'
 import { NoticeProvider } from '../components/notices'
 import { t } from '../i18n'
 import { SaveScope } from '../save/SaveScope'
@@ -21,11 +21,14 @@ function last(calls: Call[], key: string): Call | undefined {
 beforeEach(() => setUnauthorizedHandler(vi.fn()))
 
 describe('CategoriesPanel', () => {
-  function renderPanel(reload = vi.fn(async () => {})) {
+  const exceptionOf = (pattern: string) => screen.getByLabelText(`${t.colException}: ${pattern}`)
+
+  function renderPanel(shown: AppRule[] = rules) {
+    const reload = vi.fn(async () => {})
     render(
       <NoticeProvider>
         <SaveScope>
-          <CategoriesPanel categories={categories} rules={rules} loadError={null} reload={reload} reloadDashboard={vi.fn()} />
+          <CategoriesPanel categories={categories} rules={shown} loadError={null} reload={reload} reloadDashboard={vi.fn()} />
         </SaveScope>
       </NoticeProvider>,
     )
@@ -76,8 +79,8 @@ describe('CategoriesPanel', () => {
     const calls = mockFetch({ 'PUT /api/admin/app-rules/3': { success: true } })
     const reload = renderPanel()
     await userEvent.selectOptions(screen.getByLabelText(`${t.colCategory}: Minecraft.exe`), 'Creative')
-    await userEvent.click(screen.getByRole('checkbox', { name: t.blockRule('Minecraft.exe') }))
-    // The switch is a field of the draft: the page sends nothing before the parent saves.
+    await userEvent.selectOptions(exceptionOf('Minecraft.exe'), 'block')
+    // The exception is a field of the draft: the page sends nothing before the parent saves.
     expect(calls).toHaveLength(0)
     expect(screen.getByText(t.unsavedChanges(1))).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: t.save }))
@@ -87,19 +90,22 @@ describe('CategoriesPanel', () => {
       category: 'Creative',
       weekdayMinutes: 90,
       weekendMinutes: null,
-      blocked: true,
+      exception: 'block',
     })
     expect(reload).toHaveBeenCalled()
   })
 
-  it('unblocks a default browser rule', async () => {
+  it('allows one browser while Browser stays blocked', async () => {
     const calls = mockFetch({ 'PUT /api/admin/app-rules/4': { success: true } })
     renderPanel()
-    const box = screen.getByRole('checkbox', { name: t.blockRule('chrome.exe') })
-    expect(box).toBeChecked()
-    await userEvent.click(box)
+    const select = exceptionOf('chrome.exe')
+    expect(select).toHaveValue('inherit')
+    const row = select.closest('tr')!
+    expect(within(row).getByText(t.effectiveBlocked)).toBeInTheDocument()
+    await userEvent.selectOptions(select, 'allow')
+    expect(within(row).queryByText(t.effectiveBlocked)).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: t.save }))
-    expect(last(calls, 'PUT /api/admin/app-rules/4')?.body).toMatchObject({ pattern: 'chrome.exe', blocked: false })
+    expect(last(calls, 'PUT /api/admin/app-rules/4')?.body).toMatchObject({ pattern: 'chrome.exe', category: 'Browser', exception: 'allow' })
   })
 
   it('shows the server error when a block is refused, and the change stays in the draft', async () => {
@@ -107,14 +113,14 @@ describe('CategoriesPanel', () => {
       'PUT /api/admin/app-rules/5': () => new Response(JSON.stringify({ error: 'A System rule cannot be blocked.' }), { status: 400 }),
     })
     const reload = renderPanel()
-    const box = screen.getByRole('checkbox', { name: t.blockRule('explorer.exe') })
-    await userEvent.click(box)
+    const select = exceptionOf('explorer.exe')
+    await userEvent.selectOptions(select, 'block')
     await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(await screen.findByRole('alert')).toHaveTextContent(`${t.partRule('explorer.exe')}: A System rule cannot be blocked.`)
     expect(reload).not.toHaveBeenCalled()
     // "Verwerfen" drops the refused change.
     await userEvent.click(screen.getByRole('button', { name: t.discard }))
-    expect(box).not.toBeChecked()
+    expect(select).toHaveValue('inherit')
     expect(screen.queryByRole('region', { name: t.saveBarLabel })).toBeNull()
   })
 
@@ -127,7 +133,7 @@ describe('CategoriesPanel', () => {
     renderPanel()
     await userEvent.clear(screen.getByLabelText(`${t.categoryName('Games')} ${t.colWeekday}`))
     await userEvent.type(screen.getByLabelText(`${t.colAppLimitWeekend}: Minecraft.exe`), '150')
-    await userEvent.click(screen.getByRole('checkbox', { name: t.blockRule('explorer.exe') }))
+    await userEvent.selectOptions(exceptionOf('explorer.exe'), 'block')
     expect(screen.getByText(t.unsavedChanges(3))).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: t.save }))
     expect(await screen.findByText(t.changesSavedPartly(2, 3))).toBeInTheDocument()
@@ -141,6 +147,66 @@ describe('CategoriesPanel', () => {
     expect(screen.getByRole('region', { name: t.saveBarLabel })).toHaveTextContent(t.partRule('explorer.exe'))
   })
 
+  // category-allow-deny, design D13.
+  const modeOf = (category: 'Games' | 'System' | 'Unknown' | 'Browser') => screen.getByLabelText(`${t.categoryName(category)} ${t.colMode}`)
+
+  it('shows the mode of each category; System and Unknown are always allowed', () => {
+    mockFetch({})
+    renderPanel()
+    expect(modeOf('Browser')).toHaveValue('blocked')
+    expect(modeOf('Browser')).toBeEnabled()
+    expect(modeOf('Games')).toHaveValue('allowed')
+    for (const category of ['System', 'Unknown'] as const) {
+      expect(modeOf(category)).toHaveValue('allowed')
+      expect(modeOf(category)).toBeDisabled()
+      expect(modeOf(category)).toHaveAttribute('title', t.modeLockedHint)
+    }
+  })
+
+  it('saves a mode as its own part, and the badge of the rules follows the draft', async () => {
+    const calls = mockFetch({ 'PUT /api/admin/categories/Games/mode': { success: true } })
+    const reload = renderPanel()
+    const row = exceptionOf('Minecraft.exe').closest('tr')!
+    expect(within(row).queryByText(t.effectiveBlocked)).toBeNull()
+    await userEvent.selectOptions(modeOf('Games'), 'blocked')
+    expect(within(row).getByText(t.effectiveBlocked)).toBeInTheDocument()
+    expect(calls).toHaveLength(0)
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['PUT /api/admin/categories/Games/mode'])
+    expect(last(calls, 'PUT /api/admin/categories/Games/mode')?.body).toEqual({ mode: 'blocked' })
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it('saves the exceptions before the modes', async () => {
+    const calls = mockFetch({ 'PUT /api/admin/categories/Games/mode': { success: true }, 'PUT /api/admin/app-rules/3': { success: true } })
+    renderPanel()
+    await userEvent.selectOptions(modeOf('Games'), 'blocked')
+    await userEvent.selectOptions(exceptionOf('Minecraft.exe'), 'allow')
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    expect(calls.map((c) => c.path)).toEqual(['/api/admin/app-rules/3', '/api/admin/categories/Games/mode'])
+  })
+
+  it('shows each exception with its effect in a blocked category', () => {
+    mockFetch({})
+    const rule = (id: number, exception: AppRule['exception']): AppRule => ({ ...rules[1]!, id, pattern: `${exception}.exe`, exception })
+    renderPanel([rule(21, 'inherit'), rule(22, 'allow'), rule(23, 'block')])
+    const blocked = (['inherit', 'allow', 'block'] as const).map((x) => {
+      expect(exceptionOf(`${x}.exe`)).toHaveDisplayValue(t.exceptionName(x))
+      return within(exceptionOf(`${x}.exe`).closest('tr')!).queryByText(t.effectiveBlocked) !== null
+    })
+    expect(blocked).toEqual([true, false, true])
+  })
+
+  it('shows the 409 text of the server when an older PC cannot enforce a mode', async () => {
+    const error = 'Der PC „Kinder-PC“ kennt die Kategorie-Modi noch nicht. Bitte aktualisiere ihn zuerst.'
+    mockFetch({ 'PUT /api/admin/categories/Browser/mode': () => new Response(JSON.stringify({ error }), { status: 409 }) })
+    renderPanel()
+    await userEvent.selectOptions(modeOf('Browser'), 'allowed')
+    await userEvent.click(screen.getByRole('button', { name: t.save }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(error)
+    expect(modeOf('Browser')).toHaveValue('allowed') // the change stays in the draft
+  })
+
   it('marks only the default browser rules with the badge, and shows the Edge PDF hint', () => {
     mockFetch({})
     renderPanel()
@@ -150,26 +216,25 @@ describe('CategoriesPanel', () => {
     expect(screen.getByText(t.edgePdfHint)).toBeInTheDocument()
   })
 
-  it('adds a new rule with the block on', async () => {
+  it('adds a new rule with the exception "Immer sperren"', async () => {
     const calls = mockFetch({ 'POST /api/admin/app-rules': { success: true, id: 9 } })
     renderPanel()
     await userEvent.type(screen.getByLabelText(t.colPattern), 'game2.exe')
-    await userEvent.click(screen.getByLabelText(t.newRuleBlocked))
+    await userEvent.selectOptions(screen.getByLabelText(t.colException), 'block')
     await userEvent.click(screen.getByRole('button', { name: /Regel hinzufügen/ }))
-    expect(last(calls, 'POST /api/admin/app-rules')?.body).toMatchObject({ pattern: 'game2.exe', blocked: true })
-    expect(screen.getByLabelText(t.newRuleBlocked)).not.toBeChecked()
+    expect(last(calls, 'POST /api/admin/app-rules')?.body).toMatchObject({ pattern: 'game2.exe', exception: 'block' })
+    expect(screen.getByLabelText(t.colException)).toHaveValue('inherit')
   })
 
-  // store-package-rules, design D8: a Package Rule shows as a Store app and has no block switch.
+  // store-package-rules, design D8: a Package Rule shows as a Store app. Since category-allow-deny it can have each exception.
   const widgets = 'MicrosoftWindows.Client.WebExperience_cw5n1h2txyewy'
 
-  it('shows a Package Rule as a Store app without a block switch', () => {
+  it('shows a Package Rule as a Store app with an exception', () => {
     mockFetch({})
     renderPanel()
     const row = screen.getByText(widgets).closest('tr')!
     expect(within(row).getByText(t.matchPackage)).toBeInTheDocument()
-    expect(within(row).queryByRole('checkbox')).toBeNull()
-    expect(screen.queryByRole('checkbox', { name: t.blockRule(widgets) })).toBeNull()
+    expect(exceptionOf(widgets)).toHaveValue('inherit')
   })
 
   it('changes the category of a Package Rule with its match type', async () => {
@@ -186,13 +251,11 @@ describe('CategoriesPanel', () => {
     })
   })
 
-  it('adds a Package Rule, and the block box is off for it', async () => {
+  it('adds a Package Rule with a block', async () => {
     const calls = mockFetch({ 'POST /api/admin/app-rules': { success: true, id: 10 } })
     renderPanel()
-    await userEvent.click(screen.getByLabelText(t.newRuleBlocked))
     await userEvent.selectOptions(screen.getByLabelText(t.colType), 'package')
-    expect(screen.getByLabelText(t.newRuleBlocked)).toBeDisabled()
-    expect(screen.getByLabelText(t.newRuleBlocked)).not.toBeChecked()
+    await userEvent.selectOptions(screen.getByLabelText(t.colException), 'block')
     expect(screen.getByLabelText(t.colPattern)).toHaveAttribute('placeholder', t.packagePlaceholder)
     await userEvent.type(screen.getByLabelText(t.colPattern), 'Microsoft.MinecraftUWP_8wekyb3d8bbwe')
     await userEvent.click(screen.getByRole('button', { name: /Regel hinzufügen/ }))
@@ -202,7 +265,7 @@ describe('CategoriesPanel', () => {
       category: 'Games',
       weekdayMinutes: null,
       weekendMinutes: null,
-      blocked: false,
+      exception: 'block',
     })
   })
 

@@ -37,13 +37,15 @@ public static class PolicyContentReader
         }
 
         // The limit of each App Category as the enforcement reads it: a category without a row has no limit. The apply
-        // writes a row for each category, so the round trip gives the same limits.
-        var limits = CategoryRepository.GetLimits();
+        // writes a row for each category, so the round trip gives the same limits. The policy is in the full shape: with the
+        // Category Modes, the Rule Exceptions and Browser (category-allow-deny, design D15).
+        var limits = CategoryRepository.GetLimits(connection, null);
+        var modes = CategoryRepository.GetModes(connection, null);
         var categories = AppCategories.All
-            .Select(c => new PolicyAppCategory(c.ToString(), limits[c].WeekdayMinutes, limits[c].WeekendMinutes))
+            .Select(c => new PolicyAppCategory(c.ToString(), limits[c].WeekdayMinutes, limits[c].WeekendMinutes, CategoryModes.ToText(modes[c])))
             .ToList();
 
-        return new PolicyContent(users, categories, ReadAppRules(connection), ReadSettings(connection), []);
+        return new PolicyContent(users, categories, ReadAppRules(connection, modes), ReadSettings(connection), []);
     }
 
     private static List<(int Id, string Sid, string Name, bool Restricted)> ReadUsers(SqliteConnection connection)
@@ -103,24 +105,15 @@ public static class PolicyContentReader
         return reader.Read() ? new PolicyBreakRule(reader.GetInt32(0) != 0, reader.GetInt32(1), reader.GetInt32(2)) : null;
     }
 
-    private static List<PolicyAppRule> ReadAppRules(SqliteConnection connection)
-    {
-        var list = new List<PolicyAppRule>();
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT match_type, pattern, category, weekday_minutes, weekend_minutes, is_default, is_blocked FROM app_rules";
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
-        {
-            list.Add(new PolicyAppRule(reader.GetString(0), reader.GetString(1), reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetInt32(3), reader.IsDBNull(4) ? null : reader.GetInt32(4),
-                reader.GetInt32(5) != 0, reader.GetInt32(6) != 0));
-        }
-        return list
+    private static List<PolicyAppRule> ReadAppRules(SqliteConnection connection, IReadOnlyDictionary<AppCategory, CategoryMode> modes) =>
+        AppRuleRepository.ReadRows(connection, null)
+            .Select(r => new PolicyAppRule(AppRuleRepository.ToDb(r.Rule.MatchType), r.Rule.Pattern, r.Rule.Category.ToString(),
+                r.Rule.AppLimit?.WeekdayMinutes, r.Rule.AppLimit?.WeekendMinutes, r.IsDefault,
+                LegacyShape.OfRule(r.Rule, modes, CategoryRepository.LocalProtectedPrograms()).IsBlocked, RuleExceptions.ToText(r.Rule.Exception)))
             .OrderBy(r => r.MatchType, StringComparer.Ordinal)
             .ThenBy(r => r.Pattern, StringComparer.OrdinalIgnoreCase)
             .ThenBy(r => r.Pattern, StringComparer.Ordinal)
             .ToList();
-    }
 
     /// <summary>Only the allowlisted keys that have a row (design D8): never a secret, a local setting or an internal flag.</summary>
     private static SortedDictionary<string, string> ReadSettings(SqliteConnection connection)

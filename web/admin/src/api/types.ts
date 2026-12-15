@@ -3,8 +3,16 @@
 // React renders them as text; never render them as HTML.
 
 /** The App Categories of the service (AppCategories.All). The API uses these English names. */
-export const CATEGORIES = ['Games', 'Video', 'Social', 'Study', 'Creative', 'System', 'Unknown'] as const
+export const CATEGORIES = ['Games', 'Video', 'Social', 'Study', 'Creative', 'System', 'Unknown', 'Browser'] as const
 export type Category = (typeof CATEGORIES)[number]
+
+/** The Category Mode (category-allow-deny): no program of a `blocked` category starts. */
+export const CATEGORY_MODES = ['allowed', 'blocked'] as const
+export type CategoryMode = (typeof CATEGORY_MODES)[number]
+
+/** The Rule Exception: `inherit` follows the Category Mode, `allow` and `block` win over it. */
+export const RULE_EXCEPTIONS = ['inherit', 'allow', 'block'] as const
+export type RuleException = (typeof RULE_EXCEPTIONS)[number]
 
 export type DateRange = 'day' | 'week'
 
@@ -259,7 +267,7 @@ export const CATEGORY_BREAK_USE_MINUTES = BREAK_USE_MINUTES
 export const CATEGORY_BREAK_BREAK_MINUTES = BREAK_BREAK_MINUTES
 
 /** The categories that can have a Category Break Rule: each App Category except System. */
-export const CATEGORY_BREAK_CATEGORIES = ['Games', 'Video', 'Social', 'Study', 'Creative', 'Unknown'] as const satisfies readonly Category[]
+export const CATEGORY_BREAK_CATEGORIES = ['Games', 'Video', 'Social', 'Study', 'Creative', 'Unknown', 'Browser'] as const satisfies readonly Category[]
 
 /**
  * One category of `GET /api/admin/category-breaks` (category-breaks, design D11). A category without a rule has
@@ -317,6 +325,9 @@ export interface CategoryLimitRow {
   weekdayMinutes: number | null
   weekendMinutes: number | null
   editable: boolean
+  mode: CategoryMode
+  /** False for System and Unknown: they are always allowed. */
+  modeEditable: boolean
 }
 
 export interface CategoryUsage {
@@ -331,7 +342,7 @@ export interface Categories {
   maxMinutes: number
 }
 
-/** `package`: a Package Rule for a Store app; its pattern is a package family name. It never has a block. */
+/** `package`: a Package Rule for a Store app; its pattern is a package family name. */
 export type RuleMatchType = 'file' | 'folder' | 'package'
 
 export interface AppRule {
@@ -342,8 +353,9 @@ export interface AppRule {
   weekdayMinutes: number | null
   weekendMinutes: number | null
   isDefault: boolean
-  /** The block of the rule: a matching program is closed at its start. */
+  /** The Effective Block (read only): a matching program is closed at its start. */
   blocked: boolean
+  exception: RuleException
   /** A file rule for one of the 15 default blocked browsers. */
   defaultBrowser: boolean
   /** Policy Server only (design D10): the Device ID of a rule for one PC, or null for a rule for all PCs. */
@@ -356,8 +368,8 @@ export interface AppRuleInput {
   category: Category
   weekdayMinutes?: number | null
   weekendMinutes?: number | null
-  /** Missing on a change: the server keeps the stored block. */
-  blocked?: boolean
+  /** Missing on a change: the server keeps the stored exception. Missing on a new rule: `inherit`. */
+  exception?: RuleException
   /** Policy Server only, for a new rule: true limits the rule to the selected PC. */
   deviceScope?: boolean
 }
@@ -439,6 +451,8 @@ export interface Device {
   policyFeatures: string[]
   /** The German warning for a PC without `category_breaks` that has a Category Break Rule that is on, else null. */
   categoryBreaksWarning: string | null
+  /** The German warning for a PC without `category_modes` that refuses the newest revision, else null. */
+  categoryModesWarning: string | null
   users: DeviceUser[]
 }
 

@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using ParentalControl.Domain.Categories;
 using ParentalControl.Server.Data;
 using ParentalControl.Server.Hosting;
 
@@ -28,8 +29,8 @@ public class SchemaTests
         var (version, tables) = server.Database.Read(db => (
             db.ScalarLong("PRAGMA user_version;"),
             db.Query("SELECT name FROM sqlite_master WHERE type = 'table'", r => r.GetString(0))));
-        Assert.Equal(5, version);
-        Assert.Equal(5, ServerSchema.CurrentVersion);
+        Assert.Equal(6, version);
+        Assert.Equal(6, ServerSchema.CurrentVersion);
         foreach (var table in Tables)
             Assert.Contains(table, tables);
     }
@@ -50,7 +51,7 @@ public class SchemaTests
             db.ScalarLong("PRAGMA user_version;"),
             db.Scalar("SELECT name FROM devices WHERE device_id = 'dev-1'"),
             db.Scalar("SELECT value FROM settings WHERE key = 'language_preset'")));
-        Assert.Equal(5, version);
+        Assert.Equal(6, version);
         Assert.Equal("Kinder-PC", name);
         Assert.Equal("de", preset);
     }
@@ -220,13 +221,108 @@ public class SchemaTests
         Assert.Throws<SqliteException>(() => Execute(
             "INSERT INTO telegram_tickets (kind, ref_id, created_at_utc, expires_at_utc) VALUES ('menu', '{}', 'x', 'y')"));
 
-        ServerSchema.Migrate(connection);
+        ServerSchema.Migrate(connection, targetVersion: 5);
 
         Assert.Equal(5, ServerSchema.ReadVersion(connection));
         Assert.Equal("r1", Scalar("SELECT ref_id FROM telegram_tickets WHERE ticket_id = 1"));
         Execute("INSERT INTO telegram_tickets (kind, ref_id, created_at_utc, expires_at_utc) VALUES ('menu', '{}', 'x', 'y')");
         Assert.Equal(3L, Scalar("SELECT ticket_id FROM telegram_tickets WHERE kind = 'menu'"));
         Assert.Equal(1L, Scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'ix_telegram_tickets_state'"));
+    }
+
+    [Fact]
+    public void Step_6_migrates_the_block_switch_and_the_default_browsers()
+    {
+        // category-allow-deny 4.1: a database of server-v0.2.3 (schema version 5) with the 15 default browser rules of a PC.
+        using var connection = OpenNew();
+        ServerSchema.Migrate(connection, targetVersion: 5);
+        Execute(connection, """
+            INSERT INTO devices (device_id, name, public_key, paired_at_utc) VALUES ('dev-1', 'PC', x'01', '2026-12-01T10:00:00.0000000Z');
+            INSERT INTO app_categories (category, weekday_minutes, weekend_minutes) VALUES ('Games', 60, 90), ('Unknown', 120, 180);
+            """);
+        foreach (var name in CategoryDefaults.BlockedBrowsers.Where(n => n is not ("firefox.exe" or "opera.exe" or "brave.exe")))
+            Insert("file", name, "Unknown", blocked: true);
+        Insert("file", "firefox.exe", "Unknown", blocked: false); // the parent unblocked it
+        Insert("file", "opera.exe", "Video", blocked: true); // the parent moved it
+        Insert("file", "BRAVE.EXE", "Unknown", blocked: true, weekday: 30); // with an App Limit
+        Insert("file", "CHROME.EXE", "Unknown", blocked: true, scope: null); // a rule for all devices, other letter case
+        Insert("file", "game2.exe", "Games", blocked: true);
+        Insert("folder", @"C:\chrome.exe\", "Unknown", blocked: true);
+        Insert("file", "tool.exe", "Unknown", blocked: true);
+        Insert("file", "game.exe", "Games", blocked: false, weekday: 20);
+        void Insert(string type, string pattern, string category, bool blocked, int? weekday = null, string? scope = "dev-1")
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "INSERT INTO app_rules (match_type, pattern, category, weekday_minutes, created_at, is_blocked, device_scope) VALUES ($t, $p, $c, $w, 'x', $b, $s)";
+            foreach (var (name, value) in new (string, object?)[] { ("$t", type), ("$p", pattern), ("$c", category), ("$w", weekday), ("$b", blocked ? 1 : 0), ("$s", scope) })
+                command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+            command.ExecuteNonQuery();
+        }
+        var before = Rules("SELECT pattern, category, is_blocked, weekday_minutes FROM app_rules ORDER BY id");
+
+        ServerSchema.Migrate(connection);
+
+        Assert.Equal(6, ServerSchema.ReadVersion(connection));
+        var after = Rules("SELECT pattern, category, exception, weekday_minutes FROM app_rules ORDER BY id");
+        Assert.Equal(before.Count, after.Count);
+        Assert.Equal(13, after.Count(r => r is (_, "Browser", "inherit", "")));
+        Assert.Contains(("CHROME.EXE", "Browser", "inherit", ""), after);
+        Assert.Contains(("firefox.exe", "Unknown", "inherit", ""), after);
+        Assert.Contains(("opera.exe", "Video", "block", ""), after);
+        Assert.Contains(("BRAVE.EXE", "Unknown", "block", "30"), after);
+        Assert.Contains(("game2.exe", "Games", "block", ""), after);
+        Assert.Contains((@"C:\chrome.exe\", "Unknown", "block", ""), after);
+        Assert.Contains(("tool.exe", "Unknown", "block", ""), after);
+        Assert.Contains(("game.exe", "Games", "inherit", "20"), after);
+        // No rule loses its block or its App Limit: Browser is Blocked.
+        foreach (var (old, now) in before.Zip(after))
+            Assert.Equal((old.Item3 == "1", old.Item4), (now.Item3 == "block" || now.Item2 == "Browser", now.Item4));
+        Assert.Equal([("Browser", "blocked", "", ""), ("Games", "allowed", "60", "90"), ("Unknown", "allowed", "120", "180")],
+            Rules("SELECT category, mode, weekday_minutes, weekend_minutes FROM app_categories ORDER BY category"));
+
+        // The plan of the PC gives the same result (design D6).
+        var plan = CategoryDefaults.PlanCategoryModeMigration(before.Select((r, i) => new AppRule(i,
+            r.Item1.EndsWith('\\') ? RuleMatchType.Folder : RuleMatchType.File, r.Item1, Enum.Parse<AppCategory>(r.Item2),
+            r.Item4 == "" ? null : new DailyLimit(int.Parse(r.Item4), null), RuleExceptions.FromBlockSwitch(r.Item3 == "1"))));
+        Assert.Equal(plan.Select(r => (r.Category.ToString(), RuleExceptions.ToText(r.Exception))), after.Select(r => (r.Item2, r.Item3)));
+
+        List<(string, string, string, string)> Rules(string sql)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            using var reader = command.ExecuteReader();
+            var rows = new List<(string, string, string, string)>();
+            while (reader.Read())
+                rows.Add((Text(0), Text(1), Text(2), Text(3)));
+            return rows;
+            string Text(int i) => reader.IsDBNull(i) ? "" : Convert.ToString(reader.GetValue(i), System.Globalization.CultureInfo.InvariantCulture)!;
+        }
+    }
+
+    [Fact]
+    public void Step_6_on_an_empty_server_adds_no_category()
+    {
+        // HasCategories decides if the first Pairing gives the categories and the settings. A row Browser would lose them.
+        using var connection = OpenNew();
+        ServerSchema.Migrate(connection);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM app_categories";
+        Assert.Equal(0L, command.ExecuteScalar());
+    }
+
+    private static SqliteConnection OpenNew()
+    {
+        var path = Path.Combine(TempFolder.Create(), "server.db");
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
+        connection.Open();
+        return connection;
+    }
+
+    private static void Execute(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
     }
 
     [Fact]

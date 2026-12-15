@@ -68,7 +68,7 @@ public class PolicyFeaturesTests
     public void This_PC_knows_category_breaks()
     {
         // The PC applies (PolicyRevisionStore) and enforces (CategoryBreakEnforcer) the rules, so it knows the feature.
-        Assert.Equal(["breaks_off_today", "category_breaks"], PolicyFeatures.Known.Order(StringComparer.Ordinal));
+        Assert.Equal(["breaks_off_today", "category_breaks", "category_modes"], PolicyFeatures.Known.Order(StringComparer.Ordinal));
         var (document, signature) = Signed(WithRequires("category_breaks"));
         Assert.True(PolicyRevisionCheck.Check(document, signature, ServerKey, DeviceId, 7).IsValid);
     }
@@ -89,6 +89,18 @@ public class PolicyFeaturesTests
         var guarded = PolicyFeatures.WithGuard(PolicyWithRule(enabled: true));
         Assert.Equal("category_breaks", guarded.Settings[PolicySettings.RequiresKey]);
         Assert.Equal("15,5,1", guarded.Settings["alert_intervals"]);
+    }
+
+    [Fact]
+    public void Category_modes_go_into_the_guard_key_on_request()
+    {
+        // ADR 0020, decision 3: only a revision in the full shape for a PC without the feature needs it.
+        Assert.Equal("category_modes", PolicyFeatures.WithGuard(Revision(8).Policy, requireCategoryModes: true).Settings[PolicySettings.RequiresKey]);
+        var both = PolicyFeatures.WithGuard(PolicyWithRule(enabled: true), requireCategoryModes: true);
+        Assert.Equal("category_breaks,category_modes", both.Settings[PolicySettings.RequiresKey]);
+        var (document, signature) = Signed(Revision(8) with { Policy = both });
+        Assert.Equal(PolicyRevisionRefusal.UnknownFeature,
+            PolicyRevisionCheck.Check(document, signature, ServerKey, DeviceId, 7, WithCategoryBreaks).Refusal);
     }
 
     [Fact]

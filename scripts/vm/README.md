@@ -30,7 +30,7 @@ python3 scripts/vm/typekeys.py < "$SECRET_FILE" | ssh root@192.168.1.98 "sh -s"
 
 | Script | What it does |
 |---|---|
-| `deploy.ps1` | Publishes the service, the agent and the admin from the working tree to `C:\Program Files\ParentalControl`, creates the service like the installer does, and starts it. |
+| `deploy.ps1` | Publishes the service, the agent and the admin from the working tree to `C:\Program Files\ParentalControl`, creates the service like the installer does, and starts it. Use `-SelfContained` over an installed release: a build without the .NET runtime does not start beside the runtime files of the release. |
 | `kidstart.ps1` | As Kid: starts each program of `kidstart.txt` (copy `kidstart.example.txt`) and brings each to the front for 25 s. |
 | `front.ps1 <name>` | As Kid: brings the window of a process to the front. |
 | `spike-attack.ps1 <pid> [pipe]` | As Kid: tries to end the spike probe and to open or re-create a channel pipe (task 1.1, 1.3). |
@@ -47,7 +47,7 @@ python3 scripts/vm/typekeys.py < "$SECRET_FILE" | ssh root@192.168.1.98 "sh -s"
 
 | Tool | What it does |
 |---|---|
-| `VmTool` | Reads and changes the service database: `restrict`, `usage`, `set-usage`, `grace <user> [minutes] [reason]` (puts a PENDING Grace Request into the database, without a Telegram alert), `records`, `limits`, `sql`, `totp setup [secret]` (sets up the admin sign-in as the Admin app does, with a fixed test secret by default), `totp code` (prints the next code that the login accepts), `msg`. Run it as `nick`: `dotnet run --project scripts\vm\tools\VmTool -- usage Kid`. |
+| `VmTool` | Reads and changes the service database: `restrict`, `usage`, `set-usage`, `grace <user> [minutes] [reason]` (puts a PENDING Grace Request into the database, without a Telegram alert), `records`, `limits`, `sql`, `totp setup [secret]` (sets up the admin sign-in as the Admin app does, with a fixed test secret by default), `totp code` (prints the next code that the login accepts), `msg`. Run it as `nick`: `dotnet run --project scripts\vm\tools\VmTool -- usage Kid`. `pair <url> <code>` and `unpair` pair the PC with a test server without the dialogs of the Admin app (the server shows the name "Test-PC"). |
 | `TestGame` | A window with a running clock and a 440 Hz tone. A suspended copy shows a frozen clock. The argument `sound=off` starts it without the tone. The argument `fullscreen=on` gives a window without a border over the whole primary monitor, as the borderless fullscreen of a game (`widget-fullscreen-layout`). The argument `cpu=on` uses about 20 ms of CPU time every 250 ms, also while it is minimized, so that a resumed copy shows a clear CPU growth (`lock-after-repeated-resume`, design D10). |
 | `AudioState` | Writes the audio sessions of the user with pid and mute state to a file. Run it as Kid to check the mute of a Suspended App. |
 | `EndSessionSpike` | Checks the end-session behaviour of Windows (task group 1 of `resume-suspended-apps-at-session-end`): a hidden agent window that logs `WM_QUERYENDSESSION`, test games that log it, suspend, resume and minimize modes, and a test service that logs `PRESHUTDOWN`. The usage is at the top of `Program.cs`. |

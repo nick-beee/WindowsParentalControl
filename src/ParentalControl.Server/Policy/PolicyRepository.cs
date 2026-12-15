@@ -14,9 +14,18 @@ public sealed record PolicyUserRow(long Id, string DeviceId, string Sid, string 
 /// <summary>A row of <c>schedule_exceptions</c>.</summary>
 public sealed record ScheduleExceptionRow(long Id, long UserId, DateOnly Date, int DailyMinutes, string ScheduleStart, string ScheduleEnd);
 
-/// <summary>A row of <c>app_rules</c>. <see cref="DeviceScope"/> is null for all devices (design D10).</summary>
+/// <summary>
+/// A row of <c>app_rules</c>. <see cref="DeviceScope"/> is null for all devices (design D10). The category and the Rule
+/// Exception are the truth; an older PC gets the Legacy Shape from them (category-allow-deny, design D17).
+/// </summary>
 public sealed record AppRuleRow(long Id, string MatchType, string Pattern, string Category, int? WeekdayMinutes, int? WeekendMinutes,
-    bool IsDefault, bool IsBlocked, string? DeviceScope);
+    bool IsDefault, RuleException Exception, string? DeviceScope)
+{
+    /// <summary>The rule as the Domain type. The stored values passed the checks of the routes.</summary>
+    public AppRule ToAppRule() => new(Id, PolicyRepository.ParseMatchType(MatchType)!.Value, Pattern,
+        AppCategories.TryParse(Category, out var category) ? category : AppCategory.Unknown,
+        WeekdayMinutes is null && WeekendMinutes is null ? null : new DailyLimit(WeekdayMinutes, WeekendMinutes), Exception);
+}
 
 /// <summary>A row of <c>bonus_grants</c>.</summary>
 public sealed record BonusGrantRow(string GrantId, string DeviceId, long UserId, string Sid, DateOnly Date, int Minutes);
@@ -191,17 +200,39 @@ public static class PolicyRepository
         return limits;
     }
 
+    /// <summary>Stores the limit. A new row gets the default Category Mode: Browser is Blocked.</summary>
     public static void SetCategoryLimit(DbSession db, AppCategory category, DailyLimit limit) => db.Execute(
         """
-        INSERT INTO app_categories (category, weekday_minutes, weekend_minutes) VALUES ($category, $weekday, $weekend)
+        INSERT INTO app_categories (category, weekday_minutes, weekend_minutes, mode) VALUES ($category, $weekday, $weekend, $mode)
         ON CONFLICT (category) DO UPDATE SET weekday_minutes = excluded.weekday_minutes, weekend_minutes = excluded.weekend_minutes
         """,
-        ("$category", category.ToString()), ("$weekday", limit.WeekdayMinutes), ("$weekend", limit.WeekendMinutes));
+        ("$category", category.ToString()), ("$weekday", limit.WeekdayMinutes), ("$weekend", limit.WeekendMinutes),
+        ("$mode", CategoryModes.ToText(CategoryModes.Default(category))));
+
+    /// <summary>The Category Mode of each App Category, for all devices. A category without a row has its default mode.</summary>
+    public static Dictionary<AppCategory, CategoryMode> Modes(DbSession db)
+    {
+        var modes = AppCategories.All.ToDictionary(c => c, CategoryModes.Default);
+        foreach (var (name, text) in db.Query("SELECT category, mode FROM app_categories", r => (r.GetString(0), r.GetString(1))))
+        {
+            if (AppCategories.TryParse(name, out var category) && CategoryModes.TryParse(text, out var mode))
+                modes[category] = mode;
+        }
+        return modes;
+    }
+
+    /// <summary>Stores the Category Mode. The caller checked it with <see cref="CategoryModes.IsAllowed"/>.</summary>
+    public static void SetMode(DbSession db, AppCategory category, CategoryMode mode) => db.Execute(
+        """
+        INSERT INTO app_categories (category, mode) VALUES ($category, $mode)
+        ON CONFLICT (category) DO UPDATE SET mode = excluded.mode
+        """,
+        ("$category", category.ToString()), ("$mode", CategoryModes.ToText(mode)));
 
     // ── App Rules (global or device-scoped) ──
 
     private const string RuleColumns =
-        "id, match_type, pattern, category, weekday_minutes, weekend_minutes, is_default, is_blocked, device_scope";
+        "id, match_type, pattern, category, weekday_minutes, weekend_minutes, is_default, exception, device_scope";
 
     public static AppRuleRow? GetRule(DbSession db, long id) =>
         db.QuerySingle($"SELECT {RuleColumns} FROM app_rules WHERE id = $id", MapRule, ("$id", id));
@@ -221,32 +252,34 @@ public static class PolicyRepository
             ("$type", matchType), ("$pattern", pattern), ("$scope", deviceScope), ("$except", exceptId)) ?? 0) > 0;
 
     public static long InsertRule(DbSession db, string matchType, string pattern, AppCategory category, DailyLimit? appLimit,
-        bool isDefault, bool isBlocked, string? deviceScope, DateTimeOffset nowUtc)
+        bool isDefault, RuleException exception, string? deviceScope, DateTimeOffset nowUtc)
     {
         db.Execute(
             """
-            INSERT INTO app_rules (match_type, pattern, category, weekday_minutes, weekend_minutes, is_default, created_at, is_blocked, device_scope)
-            VALUES ($type, $pattern, $category, $weekday, $weekend, $default, $now, $blocked, $scope)
+            INSERT INTO app_rules (match_type, pattern, category, weekday_minutes, weekend_minutes, is_default, created_at, exception, device_scope)
+            VALUES ($type, $pattern, $category, $weekday, $weekend, $default, $now, $exception, $scope)
             """,
             ("$type", matchType), ("$pattern", pattern), ("$category", category.ToString()),
             ("$weekday", appLimit?.WeekdayMinutes), ("$weekend", appLimit?.WeekendMinutes), ("$default", isDefault ? 1 : 0),
-            ("$now", DbSession.Time(nowUtc)), ("$blocked", isBlocked ? 1 : 0), ("$scope", deviceScope));
+            ("$now", DbSession.Time(nowUtc)), ("$exception", RuleExceptions.ToText(exception)), ("$scope", deviceScope));
         return db.ScalarLong("SELECT last_insert_rowid()")!.Value;
     }
 
-    public static void UpdateRule(DbSession db, long id, string matchType, string pattern, AppCategory category, DailyLimit? appLimit, bool isBlocked) =>
+    public static void UpdateRule(DbSession db, long id, string matchType, string pattern, AppCategory category, DailyLimit? appLimit,
+        RuleException exception) =>
         db.Execute(
             """
             UPDATE app_rules SET match_type = $type, pattern = $pattern, category = $category, weekday_minutes = $weekday,
-                weekend_minutes = $weekend, is_blocked = $blocked WHERE id = $id
+                weekend_minutes = $weekend, exception = $exception WHERE id = $id
             """,
             ("$id", id), ("$type", matchType), ("$pattern", pattern), ("$category", category.ToString()),
-            ("$weekday", appLimit?.WeekdayMinutes), ("$weekend", appLimit?.WeekendMinutes), ("$blocked", isBlocked ? 1 : 0));
+            ("$weekday", appLimit?.WeekdayMinutes), ("$weekend", appLimit?.WeekendMinutes), ("$exception", RuleExceptions.ToText(exception)));
 
     public static void DeleteRule(DbSession db, long id) => db.Execute("DELETE FROM app_rules WHERE id = $id", ("$id", id));
 
     private static AppRuleRow MapRule(SqliteDataReader r) => new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3),
-        r.IsDBNull(4) ? null : r.GetInt32(4), r.IsDBNull(5) ? null : r.GetInt32(5), r.GetInt64(6) != 0, r.GetInt64(7) != 0,
+        r.IsDBNull(4) ? null : r.GetInt32(4), r.IsDBNull(5) ? null : r.GetInt32(5), r.GetInt64(6) != 0,
+        RuleExceptions.TryParse(r.GetString(7), out var exception) ? exception : throw new InvalidDataException($"The Rule Exception '{r.GetString(7)}' is not known."),
         r.IsDBNull(8) ? null : r.GetString(8));
 
     /// <summary>The wire name of a match type ("file", "folder", "package").</summary>

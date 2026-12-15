@@ -17,11 +17,12 @@ public enum RuleMatchType
 
 /// <summary>
 /// An App Rule: it maps an exe to one App Category. <see cref="AppLimit"/> is the optional App Limit.
-/// If <see cref="IsBlocked"/> is true, each exe that the rule resolves is a Blocked Program. The rule then keeps
-/// its category and App Limit, and they apply again when the block ends.
+/// With the Effective Block (<see cref="EffectiveBlock"/>: the <see cref="Exception"/> and the Category Mode), each exe that
+/// the rule resolves is a Blocked Program. The rule then keeps its category and App Limit, and they apply again when the
+/// block ends.
 /// </summary>
 public sealed record AppRule(long Id, RuleMatchType MatchType, string Pattern, AppCategory Category, DailyLimit? AppLimit = null,
-    bool IsBlocked = false)
+    RuleException Exception = RuleException.Inherit)
 {
     /// <summary>
     /// The name of the app in a child message: the file name without ".exe" for a file rule, the last folder name
@@ -64,13 +65,12 @@ public sealed record AppRule(long Id, RuleMatchType MatchType, string Pattern, A
     }
 
     /// <summary>
-    /// Returns an error text, or null if the rule is valid. A block is refused on a System rule, on a folder rule
-    /// for a protected folder or a folder below one, on a file rule for a protected file name
-    /// (<see cref="ProtectedPrograms"/>), and on each Package Rule (store-package-rules, design D6).
-    /// Without <paramref name="protectedPrograms"/>, only the file names are checked.
+    /// Returns an error text, or null if the rule is valid. A System rule accepts only <see cref="RuleException.Inherit"/>.
+    /// <see cref="RuleException.Block"/> is refused on a rule that cannot carry a block (<see cref="CanCarryBlock"/>). A
+    /// Package Rule accepts each exception (category-allow-deny, design D4). Without <paramref name="protectedPrograms"/>, only the file names are checked.
     /// </summary>
     public static string? Validate(RuleMatchType matchType, string? pattern, AppCategory category, DailyLimit? appLimit,
-        bool isBlocked = false, ProtectedPrograms? protectedPrograms = null)
+        RuleException exception = RuleException.Inherit, ProtectedPrograms? protectedPrograms = null)
     {
         var normalized = NormalizePattern(matchType, pattern);
         if (normalized is null)
@@ -85,17 +85,26 @@ public sealed record AppRule(long Id, RuleMatchType MatchType, string Pattern, A
             return $"An App Limit must be from 0 to {DailyLimit.MaxMinutes} minutes.";
         if (category == AppCategory.System && appLimit is { IsNone: false })
             return "A rule for System cannot have an App Limit.";
-        if (isBlocked)
-        {
-            if (category == AppCategory.System)
-                return "A rule for System cannot have a block.";
-            if (matchType == RuleMatchType.Package)
-                return "A rule for a Store app cannot have a block.";
-            if (matchType == RuleMatchType.Folder && protectedPrograms is not null && protectedPrograms.IsProtectedFolder(normalized))
-                return "The Windows folder and the Parental Control folder cannot have a block.";
-            if (matchType == RuleMatchType.File && ProtectedPrograms.IsProtectedFileName(normalized))
-                return $"{normalized} cannot have a block.";
-        }
+        if (category == AppCategory.System && exception != RuleException.Inherit)
+            return exception == RuleException.Block ? "A rule for System cannot have a block." : "A rule for System cannot have an exception.";
+        if (exception == RuleException.Block && !CanCarryBlock(matchType, normalized, protectedPrograms))
+            return matchType == RuleMatchType.Folder
+                ? "The Windows folder and the Parental Control folder cannot have a block."
+                : $"{normalized} cannot have a block.";
         return null;
     }
+
+    /// <summary>
+    /// False for a folder rule for a protected folder or a folder below one, and for a file rule for a protected file name
+    /// (<see cref="ProtectedPrograms"/>). The exception <c>block</c> on such a rule is refused. For the Legacy Shape see
+    /// <see cref="PolicySync.LegacyShape"/>. Without <paramref name="protectedPrograms"/>, only the file names are checked.
+    /// </summary>
+    /// <param name="normalizedPattern">The pattern in the form of <see cref="NormalizePattern"/>.</param>
+    public static bool CanCarryBlock(RuleMatchType matchType, string normalizedPattern, ProtectedPrograms? protectedPrograms) => matchType switch
+    {
+        RuleMatchType.Folder => protectedPrograms is null || !protectedPrograms.IsProtectedFolder(normalizedPattern),
+        RuleMatchType.File => !ProtectedPrograms.IsProtectedFileName(normalizedPattern),
+        RuleMatchType.Package => true,
+        _ => throw new ArgumentOutOfRangeException(nameof(matchType), matchType, null),
+    };
 }

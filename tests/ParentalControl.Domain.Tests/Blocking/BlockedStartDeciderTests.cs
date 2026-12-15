@@ -10,13 +10,13 @@ public class BlockedStartDeciderTests
     private static readonly DateTime Epoch = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
 
     private static readonly CategoryResolver Resolver = new([
-        new AppRule(1, RuleMatchType.File, "chrome.exe", AppCategory.Unknown, IsBlocked: true),
-        new AppRule(2, RuleMatchType.File, "notepad.exe", AppCategory.Unknown, IsBlocked: true),
-        new AppRule(3, RuleMatchType.File, "msedgewebview2.exe", AppCategory.Unknown, IsBlocked: true),
+        new AppRule(1, RuleMatchType.File, "chrome.exe", AppCategory.Unknown, Exception: RuleException.Block),
+        new AppRule(2, RuleMatchType.File, "notepad.exe", AppCategory.Unknown, Exception: RuleException.Block),
+        new AppRule(3, RuleMatchType.File, "msedgewebview2.exe", AppCategory.Unknown, Exception: RuleException.Block),
         new AppRule(4, RuleMatchType.File, "game.exe", AppCategory.Games),
-        new AppRule(5, RuleMatchType.File, "systool.exe", AppCategory.System, IsBlocked: true),
-        new AppRule(6, RuleMatchType.Folder, @"C:\Users\Kid\Downloads\", AppCategory.Unknown, IsBlocked: true),
-        new AppRule(7, RuleMatchType.Folder, @"C:\Program Files (x86)\Microsoft\", AppCategory.Unknown, IsBlocked: true),
+        new AppRule(5, RuleMatchType.File, "systool.exe", AppCategory.System, Exception: RuleException.Block),
+        new AppRule(6, RuleMatchType.Folder, @"C:\Users\Kid\Downloads\", AppCategory.Unknown, Exception: RuleException.Block),
+        new AppRule(7, RuleMatchType.Folder, @"C:\Program Files (x86)\Microsoft\", AppCategory.Unknown, Exception: RuleException.Block),
     ], TestFolders.WindowsApps);
 
     private static BlockDecision Decide(string? path, double createdAfterEpochSeconds = 5, double detectedAfterCreationSeconds = 1,
@@ -133,7 +133,7 @@ public class BlockedStartDeciderTests
     public void Blocked_file_rule_closes_the_Store_Notepad_also_with_the_System_Package_Rule()
     {
         var resolver = new CategoryResolver([
-            new AppRule(1, RuleMatchType.File, "Notepad.exe", AppCategory.Unknown, IsBlocked: true),
+            new AppRule(1, RuleMatchType.File, "Notepad.exe", AppCategory.Unknown, Exception: RuleException.Block),
             NotepadPackage,
         ], TestFolders.WindowsApps);
         Assert.Equal(BlockDecision.Close, DecideWith(resolver, StoreNotepad));

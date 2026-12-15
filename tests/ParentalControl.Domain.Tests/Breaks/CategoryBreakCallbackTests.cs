@@ -18,6 +18,16 @@ public class CategoryBreakCallbackTests
     }
 
     [Fact]
+    public void Browser_has_the_number_7()
+    {
+        // category-allow-deny, design D11: the buttons of /break offer Browser.
+        var data = CategoryBreakCallback.Format(3, AppCategory.Browser, Start);
+        Assert.Equal($"cbk_end:3:7:{BreakPlanner.ToUnixSeconds(Start)}", data);
+        Assert.True(CategoryBreakCallback.TryParse(data, out _, out var category, out _));
+        Assert.Equal(AppCategory.Browser, category);
+    }
+
+    [Fact]
     public void Largest_data_fits_the_Telegram_limit()
     {
         var data = CategoryBreakCallback.Format(int.MaxValue, AppCategory.Unknown, DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc));
@@ -37,11 +47,13 @@ public class CategoryBreakCallbackTests
         Assert.Equal(4, (int)AppCategory.Creative);
         Assert.Equal(5, (int)AppCategory.System);
         Assert.Equal(6, (int)AppCategory.Unknown);
+        Assert.Equal(7, (int)AppCategory.Browser);
+        Assert.Equal(8, AppCategories.All.Count);
     }
 
     [Theory]
     [InlineData("cbk_end:3:5:1764597600")] // System
-    [InlineData("cbk_end:3:7:1764597600")] // no such category
+    [InlineData("cbk_end:3:8:1764597600")] // no such category
     [InlineData("cbk_end:3:-1:1764597600")]
     [InlineData("cbk_end:3:0")]
     [InlineData("cbk_end:3:0:1764597600:9")]

@@ -1,7 +1,17 @@
-import { FolderTree, Globe, Monitor, Plus, Ruler, Trash2 } from 'lucide-react'
+import { Ban, FolderTree, Globe, Monitor, Plus, Ruler, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useApi, useHost } from '../api/context'
-import type { AppRule, Categories, Category, CategoryLimitRow, RuleMatchType } from '../api/types'
+import {
+  CATEGORY_MODES,
+  RULE_EXCEPTIONS,
+  type AppRule,
+  type Categories,
+  type Category,
+  type CategoryLimitRow,
+  type CategoryMode,
+  type RuleException,
+  type RuleMatchType,
+} from '../api/types'
 import { CategorySelect } from '../components/CategorySelect'
 import { errorMessage, useNotify } from '../components/notices'
 import { formatMinutes, minutesOrNull, minutesText } from '../format'
@@ -21,22 +31,36 @@ interface Props {
 }
 
 type LimitFields = { weekday: string; weekend: string }
-type RuleFields = { category: string; weekday: string; weekend: string; blocked: boolean }
+type ModeFields = { mode: string }
+type RuleFields = { category: string; weekday: string; weekend: string; exception: string }
 
 function limitFields(row: CategoryLimitRow): LimitFields {
   return { weekday: minutesText(row.weekdayMinutes), weekend: minutesText(row.weekendMinutes) }
 }
 
+function modeFields(row: CategoryLimitRow): ModeFields {
+  return { mode: row.mode }
+}
+
 function ruleFields(rule: AppRule): RuleFields {
-  return { category: rule.category, weekday: minutesText(rule.weekdayMinutes), weekend: minutesText(rule.weekendMinutes), blocked: rule.blocked }
+  return { category: rule.category, weekday: minutesText(rule.weekdayMinutes), weekend: minutesText(rule.weekendMinutes), exception: rule.exception }
 }
 
 function limitPartId(category: Category): string {
   return `limit:${category}`
 }
 
+function modePartId(category: Category): string {
+  return `mode:${category}`
+}
+
 function rulePartId(id: number): string {
   return `rule:${id}`
+}
+
+/** The Effective Block of the values in the draft (EffectiveBlock in the Domain). The service decides; this is only the badge. */
+function isBlocked(exception: string, mode: string | undefined): boolean {
+  return exception === 'block' || (exception === 'inherit' && mode === 'blocked')
 }
 
 interface RowDraft<T> {
@@ -47,12 +71,37 @@ interface RowDraft<T> {
   onField: (field: keyof T & string, value: string | boolean) => void
 }
 
-function LimitRow({ row, usage, values, changed, failed, onField }: { row: CategoryLimitRow; usage: string } & RowDraft<LimitFields>) {
+function LimitRow({
+  row,
+  usage,
+  mode,
+  values,
+  changed,
+  failed,
+  onField,
+}: { row: CategoryLimitRow; usage: string; mode: RowDraft<ModeFields> } & RowDraft<LimitFields>) {
   const name = t.categoryName(row.category)
   return (
-    <tr data-dirty={changed.length > 0 || undefined} data-failed={failed || undefined}>
+    <tr data-dirty={changed.length > 0 || mode.changed.length > 0 || undefined} data-failed={failed || mode.failed || undefined}>
       <td>
         <strong>{name}</strong>
+      </td>
+      <td>
+        <select
+          className="input input-sm"
+          aria-label={`${name} ${t.colMode}`}
+          disabled={!row.modeEditable}
+          title={row.modeEditable ? undefined : t.modeLockedHint}
+          data-dirty={mode.changed.includes('mode') || undefined}
+          value={mode.values.mode}
+          onChange={(e) => mode.onField('mode', e.target.value)}
+        >
+          {CATEGORY_MODES.map((m) => (
+            <option key={m} value={m}>
+              {t.modeName(m)}
+            </option>
+          ))}
+        </select>
       </td>
       <td>
         <input
@@ -100,15 +149,28 @@ function matchLabel(matchType: RuleMatchType): string {
   }
 }
 
+function ExceptionSelect({ value, onChange, label, dirty }: { value: string; onChange: (value: RuleException) => void; label: string; dirty?: boolean }) {
+  return (
+    <select className="input input-sm" aria-label={label} data-dirty={dirty || undefined} value={value} onChange={(e) => onChange(e.target.value as RuleException)}>
+      {RULE_EXCEPTIONS.map((x) => (
+        <option key={x} value={x}>
+          {t.exceptionName(x)}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 function RuleRow({
   rule,
+  mode,
   reload,
   reloadDashboard,
   values,
   changed,
   failed,
   onField,
-}: { rule: AppRule; reload: () => Promise<void>; reloadDashboard: () => void } & RowDraft<RuleFields>) {
+}: { rule: AppRule; mode: string | undefined; reload: () => Promise<void>; reloadDashboard: () => void } & RowDraft<RuleFields>) {
   const api = useApi()
   const notify = useNotify()
 
@@ -133,25 +195,23 @@ function RuleRow({
         {rule.defaultBrowser && <span className="badge badge-neutral"><Globe aria-hidden="true" />{t.defaultBrowserBadge}</span>}
         {rule.deviceScope && <span className="badge badge-custom"><Monitor aria-hidden="true" />{t.deviceScopeBadge}</span>}
       </td>
-      <td data-label={t.colBlocked}>
-        {/* A Package Rule never has a block (store-package-rules, design D6): no switch. */}
-        {rule.matchType === 'package' ? (
-          <span className="muted" title={t.packageNoBlock}>
-            –
-          </span>
-        ) : (
-          // The switch is a field of the draft, as the other fields: the save bar sends it. The host refuses a block
-          // that cannot apply (System, a protected program or folder) with its error text.
-          <label className="check">
-            <input
-              type="checkbox"
-              aria-label={t.blockRule(rule.pattern)}
-              checked={values.blocked}
-              onChange={(e) => onField('blocked', e.target.checked)}
-            />
-            {values.blocked && <span className="badge badge-declined">{t.blockedBadge}</span>}
-          </label>
-        )}
+      <td data-label={t.colException}>
+        {/* A field of the draft, as the other fields: the save bar sends it. The host refuses a block that cannot apply
+            (System, a protected program or folder) with its error text. */}
+        <div className="stack-tight">
+          <ExceptionSelect
+            value={values.exception}
+            onChange={(x) => onField('exception', x)}
+            label={`${t.colException}: ${rule.pattern}`}
+            dirty={changed.includes('exception')}
+          />
+          {isBlocked(values.exception, mode) && (
+            <span className="badge badge-declined">
+              <Ban aria-hidden="true" />
+              {t.effectiveBlocked}
+            </span>
+          )}
+        </div>
       </td>
       <td data-label={t.colCategory}>
         <CategorySelect
@@ -205,7 +265,7 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
   const [category, setCategory] = useState<Category>('Games')
   const [weekday, setWeekday] = useState('')
   const [weekend, setWeekend] = useState('')
-  const [blocked, setBlocked] = useState(false)
+  const [exception, setException] = useState<RuleException>('inherit')
   const [scoped, setScoped] = useState(false)
   const isPackage = matchType === 'package'
 
@@ -217,14 +277,14 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
         category,
         weekdayMinutes: minutesOrNull(weekday),
         weekendMinutes: minutesOrNull(weekend),
-        blocked: isPackage ? false : blocked,
+        exception,
         // Policy Server only (design D10): a rule for the selected PC, for example a folder of this PC.
         ...(host === 'server' ? { deviceScope: scoped } : {}),
       })
       setPattern('')
       setWeekday('')
       setWeekend('')
-      setBlocked(false)
+      setException('inherit')
       setScoped(false)
       await reload()
       reloadDashboard()
@@ -250,10 +310,7 @@ function NewRuleForm({ reload, reloadDashboard }: { reload: () => Promise<void>;
       <CategorySelect value={category} onChange={(c) => c && setCategory(c)} label={t.colCategory} />
       <input className="input input-sm" type="number" min={0} max={1440} aria-label={t.appLimitWeekdayPlaceholder} placeholder={t.appLimitWeekdayPlaceholder} value={weekday} onChange={(e) => setWeekday(e.target.value)} />
       <input className="input input-sm" type="number" min={0} max={1440} aria-label={t.appLimitWeekendPlaceholder} placeholder={t.appLimitWeekendPlaceholder} value={weekend} onChange={(e) => setWeekend(e.target.value)} />
-      <label className="check" title={isPackage ? t.packageNoBlock : undefined}>
-        <input type="checkbox" checked={blocked && !isPackage} disabled={isPackage} onChange={(e) => setBlocked(e.target.checked)} />
-        <span>{t.newRuleBlocked}</span>
-      </label>
+      <ExceptionSelect value={exception} onChange={setException} label={t.colException} />
       {host === 'server' && (
         <label className="check" title={t.deviceScopeHint}>
           <input type="checkbox" checked={scoped} onChange={(e) => setScoped(e.target.checked)} />
@@ -273,7 +330,12 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
   const api = useApi()
   const { draft, setField, failedIds } = useDraft()
 
-  // One part of the save plan for each Category Limit and each App Rule that the parent changed.
+  // The Category Modes of the draft: the badge of a rule shows the block that the saved page will have.
+  const modes = new Map<string, string>(
+    (categories?.categories ?? []).map((row) => [row.category, partFields(modeFields(row), draft, modePartId(row.category)).mode]),
+  )
+
+  // One part of the save plan for each Category Limit, each Category Mode and each App Rule that the parent changed.
   const parts = useMemo<SavePart[]>(() => {
     const limits = (categories?.categories ?? []).flatMap((row): SavePart[] => {
       const id = limitPartId(row.category)
@@ -287,6 +349,13 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
           run: () => api.setCategoryLimit(row.category, minutesOrNull(values.weekday), minutesOrNull(values.weekend)),
         },
       ]
+    })
+    const modeParts = (categories?.categories ?? []).flatMap((row): SavePart[] => {
+      const id = modePartId(row.category)
+      const loaded = modeFields(row)
+      if (!row.modeEditable || !isPartDirty(loaded, draft, id)) return []
+      const values = partFields(loaded, draft, id)
+      return [{ id, label: t.partMode(t.categoryName(row.category)), run: () => api.setCategoryMode(row.category, values.mode as CategoryMode) }]
     })
     const ruleParts = (rules ?? []).flatMap((rule): SavePart[] => {
       const id = rulePartId(rule.id)
@@ -305,13 +374,15 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
               category: values.category as Category,
               weekdayMinutes: minutesOrNull(values.weekday),
               weekendMinutes: minutesOrNull(values.weekend),
-              // Without the field the host keeps the block of the rule.
-              ...(changed.includes('blocked') ? { blocked: values.blocked } : {}),
+              // Without the field the host keeps the exception of the rule.
+              ...(changed.includes('exception') ? { exception: values.exception as RuleException } : {}),
             }),
         },
       ]
     })
-    return [...limits, ...ruleParts]
+    // The rules go before the modes: an allowed app of a category that becomes blocked is then never blocked between two
+    // requests, and the server checks the mode (409) with the new exceptions.
+    return [...limits, ...ruleParts, ...modeParts]
   }, [categories, rules, draft, api])
   useSaveSection('categories', parts, reload)
 
@@ -319,6 +390,7 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
     <section className="card section" aria-labelledby="categories-title">
       <h2 id="categories-title"><FolderTree aria-hidden="true" />{t.categoriesTitle}</h2>
       <p className="hint">{t.categoriesHint}</p>
+      <p className="hint">{t.modeHint}</p>
       {host === 'server' && <p className="hint hint-strong">{t.serverCategoriesHint}</p>}
       {loadError && <div className="banner banner-error">{t.categoriesLoadFailed(loadError)}</div>}
       {categories === null ? (
@@ -329,6 +401,7 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
             <thead>
               <tr>
                 <th>{t.colCategory}</th>
+                <th>{t.colMode}</th>
                 <th>{t.colWeekday}</th>
                 <th>{t.colWeekend}</th>
                 <th>{t.colUsedToday}</th>
@@ -343,11 +416,19 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
                     .join(', ') || '-'
                 const id = limitPartId(row.category)
                 const loaded = limitFields(row)
+                const modeId = modePartId(row.category)
+                const loadedMode = modeFields(row)
                 return (
                   <LimitRow
                     key={row.category}
                     row={row}
                     usage={usage}
+                    mode={{
+                      values: partFields(loadedMode, draft, modeId),
+                      changed: dirtyFields(loadedMode, draft, modeId),
+                      failed: failedIds.has(modeId),
+                      onField: (field, value) => setField(modeId, field, value, loadedMode[field]),
+                    }}
                     values={partFields(loaded, draft, id)}
                     changed={dirtyFields(loaded, draft, id)}
                     failed={failedIds.has(id)}
@@ -375,7 +456,7 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
                 <tr>
                   <th>{t.colType}</th>
                   <th>{t.colPattern}</th>
-                  <th>{t.colBlocked}</th>
+                  <th>{t.colException}</th>
                   <th>{t.colCategory}</th>
                   <th>{t.colAppLimitWeekday}</th>
                   <th>{t.colAppLimitWeekend}</th>
@@ -386,13 +467,15 @@ export function CategoriesPanel({ categories, rules, loadError, reload, reloadDa
                 {rules.map((rule) => {
                   const id = rulePartId(rule.id)
                   const loaded = ruleFields(rule)
+                  const values = partFields(loaded, draft, id)
                   return (
                     <RuleRow
                       key={rule.id}
                       rule={rule}
+                      mode={modes.get(values.category)}
                       reload={reload}
                       reloadDashboard={reloadDashboard}
-                      values={partFields(loaded, draft, id)}
+                      values={values}
                       changed={dirtyFields(loaded, draft, id)}
                       failed={failedIds.has(id)}
                       onField={(field, value) => setField(id, field, value, loaded[field])}

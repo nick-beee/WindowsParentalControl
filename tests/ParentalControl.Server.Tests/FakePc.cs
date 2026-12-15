@@ -61,6 +61,20 @@ public sealed class FakePc : IDisposable
         new Dictionary<string, string> { ["language_preset"] = "de", ["alert_intervals"] = "15,5" },
         []);
 
+    /// <summary>
+    /// <see cref="SamplePolicy"/> as a PC with category-allow-deny sends it: each category with its mode, also Browser, and
+    /// each rule with its Rule Exception. The server learns the feature <c>category_modes</c> from it.
+    /// </summary>
+    public static PolicyContent FullPolicy(string browserMode = "blocked", params PolicyAppRule[] moreRules)
+    {
+        var policy = SamplePolicy(new DateOnly(2026, 12, 3));
+        return policy with
+        {
+            AppCategories = [.. policy.AppCategories.Select(c => c with { Mode = "allowed" }), new PolicyAppCategory("Browser", null, null, browserMode)],
+            AppRules = [.. policy.AppRules.Select(r => r with { Exception = r.IsBlocked ? "block" : "inherit" }), .. moreRules],
+        };
+    }
+
     public PairRequest PairRequest(string code, PolicyContent policy, string? zone = Zone) => new(
         code, Key.PublicKey, MachineName, zone,
         [new DeviceUser(KidSid, "Kid", true), new DeviceUser(ParentSid, "Papa", false)],

@@ -47,6 +47,30 @@ public class PolicyContentComparerTests
     }
 
     [Fact]
+    public void Modes_and_exceptions_count_only_if_both_sides_have_them()
+    {
+        // category-allow-deny, design D9: a null field is a side that does not know it.
+        var p = Policy();
+        var full = p with
+        {
+            AppCategories = p.AppCategories.Select(c => c with { Mode = "allowed" }).ToList(),
+            AppRules = p.AppRules.Select(r => r with { Exception = "inherit" }).ToList(),
+        };
+        Assert.Null(PolicyContentComparer.FirstDifference(p, full));
+        Assert.Null(PolicyContentComparer.FirstDifference(full, p));
+        Assert.Null(PolicyContentComparer.FirstDifference(full, full));
+        Assert.Contains("mode of the App Category Games", PolicyContentComparer.FirstDifference(full,
+            full with { AppCategories = [new PolicyAppCategory("Games", 60, 90, "blocked"), full.AppCategories[1]] }));
+        Assert.Contains("App Rule", PolicyContentComparer.FirstDifference(full,
+            full with { AppRules = [full.AppRules[0] with { Exception = "allow" }, full.AppRules[1]] }));
+        Assert.Contains("App Rule", PolicyContentComparer.FirstDifference(p,
+            full with { AppRules = [full.AppRules[0] with { Exception = "block" }, full.AppRules[1]] }));
+        // isBlocked is the Effective Block in a full revision; the exception decides.
+        Assert.Null(PolicyContentComparer.FirstDifference(full,
+            full with { AppRules = [full.AppRules[0] with { IsBlocked = true }, full.AppRules[1]] }));
+    }
+
+    [Fact]
     public void Changed_limit_is_a_difference()
     {
         Assert.Contains("daily limit", PolicyContentComparer.FirstDifference(Policy(), Policy(limit: 91)));

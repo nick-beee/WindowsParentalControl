@@ -414,7 +414,7 @@ describe('ServerApp (Policy Server host)', () => {
 
   it('adds an App Rule for this PC only with the device scope option', async () => {
     openPage('apps')
-    const scoped = { id: 9, matchType: 'folder', pattern: 'E:\\Epic Games\\', category: 'Games', weekdayMinutes: null, weekendMinutes: null, isDefault: false, blocked: false, defaultBrowser: false, deviceScope: 'dev-1' }
+    const scoped = { id: 9, matchType: 'folder', pattern: 'E:\\Epic Games\\', category: 'Games', weekdayMinutes: null, weekendMinutes: null, isDefault: false, blocked: false, exception: 'inherit', defaultBrowser: false, deviceScope: 'dev-1' }
     const calls = mockFetch(routes({ [`GET ${DEV}/app-rules`]: { rules: [scoped] }, [`POST ${DEV}/app-rules`]: { success: true, id: 10 } }))
     render(<ServerApp version="" />)
     const panel = await screen.findByRole('region', { name: named(t.categoriesTitle) })
@@ -431,7 +431,7 @@ describe('ServerApp (Policy Server host)', () => {
       category: 'Games',
       weekdayMinutes: null,
       weekendMinutes: null,
-      blocked: false,
+      exception: 'inherit',
       deviceScope: true,
     })
   })

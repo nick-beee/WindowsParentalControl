@@ -15,6 +15,10 @@ public sealed class PolicyRefusedException(string message) : Exception(message);
 /// Category Break Rules), the App Categories, the App Rules for all devices and for this device, the settings (with the
 /// guard key <c>policy_requires</c> of ADR 0017 when a Category Break Rule is on) and the open Bonus Grants. The order of
 /// each list is fixed, so the same policy gives the same document except the number and the time.
+/// <para>
+/// A device that does not report <c>category_modes</c> gets the Legacy Shape of the same policy (category-allow-deny,
+/// design D9; ADR 0020), see <see cref="ShapeFor"/>.
+/// </para>
 /// </summary>
 public static class RevisionBuilder
 {
@@ -32,7 +36,10 @@ public static class RevisionBuilder
         [@"C:\Program Files\ParentalControl"],
         new TrustedWebView2(@"C:\Program Files (x86)", @"C:\Program Files"));
 
-    /// <summary>The policy of the device for the day <paramref name="today"/> in its Control Time Zone.</summary>
+    /// <summary>
+    /// The policy of the device for the day <paramref name="today"/> in its Control Time Zone, in the full shape: with the
+    /// Category Modes, the Rule Exceptions and the category Browser.
+    /// </summary>
     public static PolicyContent BuildContent(DbSession db, string deviceId, DateOnly today)
     {
         var users = PolicyRepository.Users(db, deviceId).Select(u => new PolicyUser(
@@ -51,13 +58,19 @@ public static class RevisionBuilder
             PolicyRepository.GetBreaksOffDate(db, u.Id) is { } off && off == today ? off : null)).ToList();
 
         var limits = PolicyRepository.CategoryLimits(db);
+        var modes = PolicyRepository.Modes(db);
         var categories = AppCategories.All
-            .Select(c => new PolicyAppCategory(c.ToString(), limits[c].WeekdayMinutes, limits[c].WeekendMinutes)).ToList();
+            .Select(c => new PolicyAppCategory(c.ToString(), limits[c].WeekdayMinutes, limits[c].WeekendMinutes, CategoryModes.ToText(modes[c])))
+            .ToList();
+        var rules = EffectiveRules(PolicyRepository.RulesForDevice(db, deviceId))
+            .Select(r => new PolicyAppRule(r.MatchType, r.Pattern, r.Category, r.WeekdayMinutes, r.WeekendMinutes, r.IsDefault,
+                LegacyShape.OfRule(r.ToAppRule(), modes, ServerProtectedPrograms).IsBlocked, RuleExceptions.ToText(r.Exception)))
+            .ToList();
 
         var grants = PolicyRepository.Grants(db, deviceId, today.AddDays(-1), today)
             .Select(g => new PolicyBonusGrant(g.GrantId, g.Sid, g.Date, g.Minutes)).ToList();
 
-        return new PolicyContent(users, categories, EffectiveRules(PolicyRepository.RulesForDevice(db, deviceId)),
+        return new PolicyContent(users, categories, rules,
             PolicyRepository.Settings(db), grants);
     }
 
@@ -66,16 +79,65 @@ public static class RevisionBuilder
     /// rule of this device replaces a rule for all devices with the same match type and pattern (without letter case),
     /// because the PC refuses a revision with the same rule two times.
     /// </summary>
-    public static List<PolicyAppRule> EffectiveRules(IEnumerable<AppRuleRow> rows)
+    public static List<AppRuleRow> EffectiveRules(IEnumerable<AppRuleRow> rows)
     {
         var list = rows.ToList();
         var scopedKeys = list.Where(r => r.DeviceScope is not null).Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return list
             .Where(r => r.DeviceScope is not null || !scopedKeys.Contains(Key(r)))
-            .Select(r => new PolicyAppRule(r.MatchType, r.Pattern, r.Category, r.WeekdayMinutes, r.WeekendMinutes, r.IsDefault, r.IsBlocked))
             .ToList();
 
         static string Key(AppRuleRow r) => r.MatchType + "\n" + r.Pattern;
+    }
+
+    /// <summary>
+    /// The shape of the policy for the device, with the guard key (category-allow-deny, design D9):
+    /// <list type="number">
+    /// <item>The device reports <c>category_modes</c>: the full shape.</item>
+    /// <item>Else, if the Legacy Shape is exact: the Legacy Shape. The PC enforces the same with it.</item>
+    /// <item>Else (a downgraded PC, or a race between a poll and a change): the full shape with <c>category_modes</c> in the
+    /// guard key, so the PC refuses the whole revision and keeps its last policy (fail closed, ADR 0017).</item>
+    /// </list>
+    /// </summary>
+    /// <param name="content">A policy in the full shape that <see cref="PolicyContentValidator"/> accepts.</param>
+    public static PolicyContent ShapeFor(PolicyContent content, bool knowsCategoryModes)
+    {
+        if (knowsCategoryModes)
+            return PolicyFeatures.WithGuard(content);
+        var legacy = LegacyShape.Project(content, ServerProtectedPrograms);
+        return legacy.Exact ? PolicyFeatures.WithGuard(legacy.Content) : PolicyFeatures.WithGuard(content, requireCategoryModes: true);
+    }
+
+    /// <summary>
+    /// The active devices without the feature <c>category_modes</c> for which the Legacy Shape of the stored policy is not
+    /// exact (design D10). The admin routes call it after their write, in the same transaction, and refuse the change if
+    /// the list is not empty.
+    /// </summary>
+    /// <param name="deviceId">Only this device, or null for each device that is not removed.</param>
+    public static List<DeviceRow> DevicesWithoutExactShape(DbSession db, string? deviceId, DateTimeOffset nowUtc)
+    {
+        var devices = deviceId is null ? DeviceRepository.All(db) : DeviceRepository.Get(db, deviceId) is { } one ? [one] : [];
+        return devices
+            .Where(d => !d.IsRemoved && !DeviceRepository.HasPolicyFeature(db, d.DeviceId, PolicyFeatures.CategoryModes)
+                        && !LegacyShape.Project(BuildContent(db, d.DeviceId, DeviceClock.ZoneOf(d.ControlTimeZone).Today(nowUtc)), ServerProtectedPrograms).Exact)
+            .ToList();
+    }
+
+    /// <summary>
+    /// True if the newest revision has the wrong shape for what the device reports now: it knows <c>category_modes</c> and
+    /// has the Legacy Shape (the PC got this version), or it does not know it and has the full shape without the guard key
+    /// (the PC was downgraded). Then the poll builds a new revision; else the PC would wait for the next policy change.
+    /// </summary>
+    public static bool HasOtherShape(DbSession db, string deviceId)
+    {
+        if (NewestAfter(db, deviceId, 0) is not { } newest)
+            return false;
+        var policy = PolicyJson.Deserialize<PolicyRevisionDocument>(newest.Document).Policy;
+        var hasModes = policy.AppCategories.Any(c => c.Mode is not null);
+        if (DeviceRepository.HasPolicyFeature(db, deviceId, PolicyFeatures.CategoryModes))
+            return !hasModes;
+        return hasModes && !PolicyFeatures.ParseReported(policy.Settings.GetValueOrDefault(PolicySettings.RequiresKey))
+            .Contains(PolicyFeatures.CategoryModes, StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -96,8 +158,8 @@ public static class RevisionBuilder
             throw new PolicyRefusedException($"The settings key '{badKey}' is not in the allowlist.");
 
         // ADR 0017, decision 1: a revision with a Category Break Rule that is on gets the guard key, so a PC that does not
-        // know category breaks refuses the whole revision and keeps its last policy (fail closed).
-        content = PolicyFeatures.WithGuard(content);
+        // know category breaks refuses the whole revision and keeps its last policy (fail closed). ADR 0020: the shape.
+        content = ShapeFor(content, DeviceRepository.HasPolicyFeature(db, deviceId, PolicyFeatures.CategoryModes));
 
         var number = checked(DeviceRepository.NewestRevision(db, deviceId) + 1);
         var document = PolicyJson.Serialize(new PolicyRevisionDocument(deviceId, number, nowUtc, content));

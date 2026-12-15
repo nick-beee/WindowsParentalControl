@@ -636,10 +636,40 @@ static class ServerPairingChecks
             VALUES (@u, @t, @p, 1920, 1080, 12345, 'MANUAL')
             """, ("@u", kid.Id), ("@t", "2031-05-19T10:00:00"), ("@p", $@"C:\ProgramData\ParentalControl\captures\{CaptureMarker}.png"));
 
-        server.Answer = (_, _) => JsonAnswer(new UsageUploadResult(day));
+        var serverFeatures = "telegram,category_breaks"; // a server before category-allow-deny
+        HttpResponseMessage Confirm()
+        {
+            var answer = JsonAnswer(new UsageUploadResult(day));
+            answer.Headers.Add(TelegramRoutes.FeaturesHeader, serverFeatures);
+            return answer;
+        }
+        server.Answer = (_, _) => Confirm();
         var uploader = new ServerUsageUploader(Logger) { Today = () => day };
+        // category-allow-deny 3.5: minutes in Browser. An older server gets them as Unknown.
+        CategoryUsageRepository.AddMinutes(kid.Id, day.AddDays(-2), AppCategory.Browser, 7);
+        CategoryUsageRepository.AddMinutes(kid.Id, day.AddDays(-2), AppCategory.Unknown, 3);
+        CategoryUsageRepository.AddMinutes(kid.Id, day, AppCategory.Browser, 4);
         try
         {
+            // 3.5: no upload before the first server answer of this start.
+            ServerContact.Reset();
+            await uploader.UploadAsync(client, CancellationToken.None);
+            Debug.Assert(server.Requests.Count == 0, "3.5: the upload should wait for the first server answer");
+
+            // 3.6: the signed poll names the feature; its answer opens the upload.
+            server.Answer = (_, _) =>
+            {
+                var answer = new HttpResponseMessage(HttpStatusCode.NoContent);
+                answer.Headers.Add(TelegramRoutes.FeaturesHeader, serverFeatures);
+                return answer;
+            };
+            await client.PollAsync(0, CancellationToken.None);
+            var poll = server.Requests.Single();
+            Debug.Assert(poll.Valid && poll.Path.Contains("category_modes", StringComparison.Ordinal), "3.6: the signed poll target should name category_modes: " + poll.Path);
+            Debug.Assert(ServerContact.FeaturesKnown && !ServerContact.HasFeature(TelegramRoutes.FeatureCategoryModes), "3.5: the features of the older server should be known");
+            server.Requests.Clear();
+            server.Answer = (_, _) => Confirm();
+
             await uploader.UploadAsync(client, CancellationToken.None);
             var upload = server.Requests.Single();
             var text = Encoding.UTF8.GetString(upload.Body);
@@ -654,6 +684,8 @@ static class ServerPairingChecks
             Debug.Assert(first is { MinutesUsed: 40, BonusMinutes: 15 } && first.CategoryUsage["Games"] == 30
                          && first.AppActivity.Single() is { ProcessName: "minecraft.exe", Hour: 16, Minutes: 25 },
                 "9.1: the first offline day should have its minutes, Category Usage and App Activity");
+            Debug.Assert(first.CategoryUsage["Unknown"] == 10 && parsed.Days.All(d => !d.CategoryUsage.ContainsKey("Browser")),
+                "3.5: an older server should get the minutes of Browser as Unknown");
             var second = kidDays[1];
             Debug.Assert(second.MinutesUsed == 55 && second.CategoryUsage["Video"] == 20
                          && second.BlockedStarts.Single() is { FileName: "chrome.exe", ClosedCount: 2 } blocked
@@ -673,9 +705,19 @@ static class ServerPairingChecks
 
             // The server confirmed today; the PC saves yesterday, so the next upload sends only today.
             Debug.Assert(ServerLinkRepository.Get()!.UsageConfirmedThrough == day.AddDays(-1), "9.1: confirmedThrough should be saved as at most yesterday");
+            serverFeatures = "telegram,category_breaks,category_modes"; // the server was updated; its next answer says so
+            await client.PollAsync(0, CancellationToken.None);
             await uploader.UploadAsync(client, CancellationToken.None);
             var next = PolicyJson.Deserialize<UsageUpload>(server.Requests.Last().Body);
+            Debug.Assert(next.Days.Single(d => d.Sid == KidSid).CategoryUsage["Browser"] == 4, "3.5: a server with category_modes should get the category Browser");
             Debug.Assert(next.Days.Where(d => d.Sid == KidSid).Select(d => d.Date).SequenceEqual([day]), "9.1: the next upload should send only today");
+
+            // 3.5: a new connection (maybe another server after a new Pairing) holds the upload until its first answer.
+            var sent = server.Requests.Count;
+            ServerContact.WaitForFeatures();
+            await uploader.UploadAsync(client, CancellationToken.None);
+            Debug.Assert(server.Requests.Count == sent, "3.5: a new connection should hold the upload");
+            await client.PollAsync(0, CancellationToken.None);
 
             // A failed upload keeps the saved day, so the days go again later.
             ServerLinkRepository.SetUsageConfirmedThrough(day.AddDays(-3));

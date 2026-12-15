@@ -123,12 +123,21 @@ public static class PolicyRevisionStore
                 }
 
                 // Step 3: the App Categories (a row for each category, so the seed of a start never adds a default limit),
-                // the App Rules and the allowlisted settings.
+                // the App Rules and the allowlisted settings. A category without a mode in the revision keeps its stored
+                // mode, and a revision without Browser keeps the stored limit of Browser (category-allow-deny, design D9).
+                var storedLimits = CategoryRepository.GetLimits(connection, null);
+                var modes = CategoryRepository.GetModes(connection, null);
+                foreach (var (category, mode) in valid.CategoryModes)
+                    modes[category] = mode;
                 Execute(connection, "DELETE FROM app_categories");
-                foreach (var (category, limit) in valid.CategoryLimits)
-                    Execute(connection, "INSERT INTO app_categories (category, weekday_minutes, weekend_minutes) VALUES (@c, @wd, @we)",
-                        ("@c", category.ToString()), ("@wd", limit.WeekdayMinutes), ("@we", limit.WeekendMinutes));
-                ReplaceAppRules(connection, valid.Rules, nowUtc);
+                foreach (var category in AppCategories.All)
+                {
+                    var limit = valid.CategoryLimits.TryGetValue(category, out var sent) ? sent : storedLimits[category];
+                    Execute(connection, "INSERT INTO app_categories (category, weekday_minutes, weekend_minutes, mode) VALUES (@c, @wd, @we, @mode)",
+                        ("@c", category.ToString()), ("@wd", limit.WeekdayMinutes), ("@we", limit.WeekendMinutes),
+                        ("@mode", CategoryModes.ToText(modes[category])));
+                }
+                ReplaceAppRules(connection, valid.Rules, modes, protectedPrograms ?? CategoryRepository.LocalProtectedPrograms(), nowUtc);
                 foreach (var (key, value) in policy.Settings)
                 {
                     // The guard key of ADR 0017 is checked before the apply (PolicyRevisionCheck) and never stored.
@@ -266,7 +275,8 @@ public static class PolicyRevisionStore
     /// letter case) keeps its row and its id, because the daily warning keys use the id (<c>rule:{id}</c>). The other
     /// rows go, and each new rule gets a row.
     /// </summary>
-    private static void ReplaceAppRules(SqliteConnection connection, IReadOnlyList<ValidPolicyRule> rules, string nowUtc)
+    private static void ReplaceAppRules(SqliteConnection connection, IReadOnlyList<ValidPolicyRule> rules,
+        IReadOnlyDictionary<AppCategory, CategoryMode> modes, ProtectedPrograms protectedPrograms, string nowUtc)
     {
         var existing = new List<(long Id, string Type, string Pattern)>();
         using (var read = connection.CreateCommand())
@@ -293,20 +303,27 @@ public static class PolicyRevisionStore
         // First the deletes, so an update or an insert never meets an old row with the same key.
         foreach (var row in existing.Where(row => !kept.ContainsKey(row.Id)))
             Execute(connection, "DELETE FROM app_rules WHERE id = @id", ("@id", row.Id));
+        // Each write stores the truth columns and the Legacy Shape (category-allow-deny, design D8).
         foreach (var (id, rule) in kept)
-            Execute(connection, """
-                UPDATE app_rules SET pattern = @p, category = @c, weekday_minutes = @wd, weekend_minutes = @we,
-                    is_default = @def, is_blocked = @bl
+            Write("""
+                UPDATE app_rules SET pattern = @pattern, category = @category, weekday_minutes = @weekday, weekend_minutes = @weekend,
+                    is_default = @default, is_blocked = @blocked, app_category = @appCategory, exception = @exception
                 WHERE id = @id
-                """, ("@p", rule.Pattern), ("@c", rule.Category.ToString()), ("@wd", rule.AppLimit?.WeekdayMinutes),
-                ("@we", rule.AppLimit?.WeekendMinutes), ("@def", rule.IsDefault ? 1 : 0), ("@bl", rule.IsBlocked ? 1 : 0), ("@id", id));
+                """, id, rule);
         foreach (var rule in added)
-            Execute(connection, """
-                INSERT INTO app_rules (match_type, pattern, category, weekday_minutes, weekend_minutes, is_default, created_at, is_blocked)
-                VALUES (@t, @p, @c, @wd, @we, @def, @now, @bl)
-                """, ("@t", AppRuleRepository.ToDb(rule.MatchType)), ("@p", rule.Pattern), ("@c", rule.Category.ToString()),
-                ("@wd", rule.AppLimit?.WeekdayMinutes), ("@we", rule.AppLimit?.WeekendMinutes), ("@def", rule.IsDefault ? 1 : 0),
-                ("@now", nowUtc), ("@bl", rule.IsBlocked ? 1 : 0));
+            Write(AppRuleRepository.InsertSql, 0, rule);
+
+        void Write(string sql, long id, ValidPolicyRule rule)
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = sql;
+            AppRuleRepository.AddRuleParameters(cmd, new AppRule(id, rule.MatchType, rule.Pattern, rule.Category, rule.AppLimit, rule.Exception),
+                modes, protectedPrograms);
+            cmd.Parameters.AddWithValue("@default", rule.IsDefault ? 1 : 0);
+            cmd.Parameters.AddWithValue("@now", nowUtc);
+            cmd.Parameters.AddWithValue("@id", id);
+            cmd.ExecuteNonQuery();
+        }
     }
 
     private static BreakRule ReadBreakRule(SqliteConnection connection, int userId)

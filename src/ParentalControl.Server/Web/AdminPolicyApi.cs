@@ -47,6 +47,7 @@ public static class AdminPolicyApi
 
         g.MapGet("/categories", Categories);
         g.MapPut("/categories", SetCategoryAsync);
+        g.MapPut("/categories/{category}/mode", SetCategoryModeAsync);
 
         g.MapGet("/app-rules", AppRules);
         g.MapPost("/app-rules", AddRuleAsync);
@@ -282,9 +283,7 @@ public static class AdminPolicyApi
 
     private static List<AppRule> RuleObjects(DbSession db, string deviceId) =>
         RevisionBuilder.EffectiveRules(PolicyRepository.RulesForDevice(db, deviceId))
-            .Select((r, i) => new AppRule(i + 1, PolicyRepository.ParseMatchType(r.MatchType)!.Value, r.Pattern,
-                AppCategories.TryParse(r.Category, out var c) ? c : AppCategory.Unknown,
-                r.WeekdayMinutes is null && r.WeekendMinutes is null ? null : new DailyLimit(r.WeekdayMinutes, r.WeekendMinutes), r.IsBlocked))
+            .Select(r => r.ToAppRule())
             .ToList();
 
     // ── Grant: a Bonus Grant for today in the Control Time Zone (design D8, task 4.5) ──
@@ -617,6 +616,7 @@ public static class AdminPolicyApi
         return database.Read(db =>
         {
             var limits = PolicyRepository.CategoryLimits(db);
+            var modes = PolicyRepository.Modes(db);
             var names = PolicyRepository.Users(db, deviceId).ToDictionary(u => u.Sid, u => u, StringComparer.OrdinalIgnoreCase);
             var usageToday = UsageRepository.Range(db, deviceId, today, today)
                 .Where(d => names.TryGetValue(d.Sid, out var u) && u.IsRestricted && !u.Removed)
@@ -630,6 +630,8 @@ public static class AdminPolicyApi
                     weekdayMinutes = limits[c].WeekdayMinutes,
                     weekendMinutes = limits[c].WeekendMinutes,
                     editable = c != AppCategory.System,
+                    mode = CategoryModes.ToText(modes[c]),
+                    modeEditable = CategoryModes.IsEditable(c),
                 }),
                 usageToday,
                 maxMinutes = DailyLimit.MaxMinutes,
@@ -660,13 +662,52 @@ public static class AdminPolicyApi
         });
     }
 
+    /// <summary>
+    /// Sets the Category Mode of one App Category for all devices (category-allow-deny, design D12). 409 if a PC without
+    /// the feature <c>category_modes</c> cannot enforce the policy after the change (design D10).
+    /// </summary>
+    private static async Task<IResult> SetCategoryModeAsync(HttpContext ctx, string deviceId, string category, ServerDatabase database, PolicyService policy)
+    {
+        if (Find(database, deviceId) is null)
+            return DeviceNotFound();
+        if (!AppCategories.TryParse(category, out var parsed))
+            return Error(StatusCodes.Status400BadRequest, ServerTexts.UnknownCategory);
+        if (await ReadObjectAsync(ctx) is not { } root)
+            return InvalidBody();
+        if (!CategoryModes.TryParse(Text(root, "mode"), out var mode))
+            return Error(StatusCodes.Status400BadRequest, ServerTexts.InvalidMode);
+        if (!CategoryModes.IsAllowed(parsed, mode))
+            return Error(StatusCodes.Status400BadRequest, ServerTexts.ModeNotAllowed);
+
+        return Run(policy, (db, now) =>
+        {
+            PolicyRepository.SetMode(db, parsed, mode);
+            if (OlderDeviceRefusal(db, null, now) is { } refusal)
+                return PolicyChange.Refuse(refusal);
+            AuditLog.Write(db, now, Actor(ctx), "category_mode", null, $"{parsed}: {CategoryModes.ToText(mode)}");
+            return PolicyChange.ForAll(Results.Ok(new { success = true }));
+        });
+    }
+
+    /// <summary>
+    /// The 409 of design D10 (ADR 0017, decision 3) after the write of a change, or null: the Legacy Shape of the policy is
+    /// not exact for a PC without <c>category_modes</c>. The caller returns it with <see cref="PolicyChange.Refuse"/>, which
+    /// rolls the write back.
+    /// </summary>
+    /// <param name="deviceScope">The device of a change for one device, or null for a change for all devices.</param>
+    private static IResult? OlderDeviceRefusal(DbSession db, string? deviceScope, DateTimeOffset now)
+    {
+        var devices = RevisionBuilder.DevicesWithoutExactShape(db, deviceScope, now);
+        return devices.Count == 0 ? null : Error(StatusCodes.Status409Conflict, ServerTexts.CategoryModesUnsupported(devices.Select(d => d.Name)));
+    }
+
     // ── App Rules (global or device-scoped, design D10) ──
 
     private static IResult AppRules(string deviceId, ServerDatabase database)
     {
         if (Find(database, deviceId) is null)
             return DeviceNotFound();
-        var rules = database.Read(db => PolicyRepository.RulesForDevice(db, deviceId));
+        var (rules, modes) = database.Read(db => (PolicyRepository.RulesForDevice(db, deviceId), PolicyRepository.Modes(db)));
         return Results.Ok(new
         {
             rules = rules.Select(r => new
@@ -678,7 +719,9 @@ public static class AdminPolicyApi
                 weekdayMinutes = r.WeekdayMinutes,
                 weekendMinutes = r.WeekendMinutes,
                 isDefault = r.IsDefault,
-                blocked = r.IsBlocked,
+                // The Effective Block (read only); the Rule Exception is the stored value.
+                blocked = EffectiveBlock.Of(r.ToAppRule(), modes),
+                exception = RuleExceptions.ToText(r.Exception),
                 defaultBrowser = PolicyRepository.ParseMatchType(r.MatchType) is { } type && CategoryDefaults.IsBlockedBrowser(type, r.Pattern),
                 // Server only: the Device ID of a rule for this device, or null for a rule for all devices.
                 deviceScope = r.DeviceScope,
@@ -686,7 +729,7 @@ public static class AdminPolicyApi
         });
     }
 
-    private sealed record RuleInput(RuleMatchType MatchType, string Pattern, AppCategory Category, DailyLimit? AppLimit, bool? Blocked, bool DeviceScope);
+    private sealed record RuleInput(RuleMatchType MatchType, string Pattern, AppCategory Category, DailyLimit? AppLimit, RuleException? Exception, bool DeviceScope);
 
     /// <summary>Reads an App Rule as the PC route does. <c>deviceScope</c> (server only) is optional.</summary>
     private static async Task<(RuleInput? Rule, string? Error)> ReadRuleAsync(HttpContext ctx)
@@ -700,20 +743,22 @@ public static class AdminPolicyApi
             return (null, ServerTexts.UnknownCategory);
         if (!TryReadMinutes(root, "weekdayMinutes", out var weekday) || !TryReadMinutes(root, "weekendMinutes", out var weekend))
             return (null, ServerTexts.InvalidAppLimit);
-        bool? blocked = null;
-        if (root.TryGetProperty("blocked", out var b))
+        RuleException? exception = null;
+        if (root.TryGetProperty("exception", out var e) && e.ValueKind != JsonValueKind.Null)
         {
-            switch (b.ValueKind)
-            {
-                case JsonValueKind.True: blocked = true; break;
-                case JsonValueKind.False: blocked = false; break;
-                case JsonValueKind.Null: break;
-                default: return (null, ServerTexts.InvalidBlocked);
-            }
+            if (e.ValueKind != JsonValueKind.String || !RuleExceptions.TryParse(e.GetString(), out var parsed))
+                return (null, ServerTexts.InvalidException);
+            exception = parsed;
+        }
+        // An open page of the version before category-allow-deny sends only the block switch. The server never drops it
+        // silently (design D12).
+        else if (root.TryGetProperty("blocked", out var b) && b.ValueKind != JsonValueKind.Null)
+        {
+            return (null, ServerTexts.ReloadPage);
         }
         var deviceScope = root.TryGetProperty("deviceScope", out var s) && s.ValueKind == JsonValueKind.True;
         var appLimit = weekday is null && weekend is null ? null : new DailyLimit(weekday, weekend);
-        return (new RuleInput(matchType, pattern, category, appLimit, blocked, deviceScope), null);
+        return (new RuleInput(matchType, pattern, category, appLimit, exception, deviceScope), null);
     }
 
     private static async Task<IResult> AddRuleAsync(HttpContext ctx, string deviceId, ServerDatabase database, PolicyService policy)
@@ -725,8 +770,8 @@ public static class AdminPolicyApi
             return Error(StatusCodes.Status400BadRequest, error!);
         if (rule.DeviceScope && device.IsRemoved)
             return DeviceGone();
-        var blocked = rule.Blocked ?? false;
-        if (AppRule.Validate(rule.MatchType, rule.Pattern, rule.Category, rule.AppLimit, blocked, RevisionBuilder.ServerProtectedPrograms) is { } invalid)
+        var exception = rule.Exception ?? RuleException.Inherit;
+        if (AppRule.Validate(rule.MatchType, rule.Pattern, rule.Category, rule.AppLimit, exception, RevisionBuilder.ServerProtectedPrograms) is { } invalid)
             return Error(StatusCodes.Status400BadRequest, ServerTexts.InvalidRule + invalid);
         var pattern = AppRule.NormalizePattern(rule.MatchType, rule.Pattern)!;
         var type = PolicyRepository.MatchTypeName(rule.MatchType);
@@ -736,8 +781,10 @@ public static class AdminPolicyApi
         {
             if (PolicyRepository.RuleKeyExists(db, type, pattern, scope, null))
                 return PolicyChange.Refuse(Error(StatusCodes.Status409Conflict, ServerTexts.RuleExists));
-            var id = PolicyRepository.InsertRule(db, type, pattern, rule.Category, rule.AppLimit, false, blocked, scope, now);
-            AuditLog.Write(db, now, Actor(ctx), "app_rule.add", scope, $"{id}: {type} {pattern} -> {rule.Category}, blocked {blocked}");
+            var id = PolicyRepository.InsertRule(db, type, pattern, rule.Category, rule.AppLimit, false, exception, scope, now);
+            if (OlderDeviceRefusal(db, scope, now) is { } refusal)
+                return PolicyChange.Refuse(refusal);
+            AuditLog.Write(db, now, Actor(ctx), "app_rule.add", scope, $"{id}: {type} {pattern} -> {rule.Category}, exception {RuleExceptions.ToText(exception)}");
             var result = Results.Ok(new { success = true, id });
             return scope is null ? PolicyChange.ForAll(result) : PolicyChange.ForDevice(deviceId, result);
         });
@@ -757,14 +804,16 @@ public static class AdminPolicyApi
         {
             if (PolicyRepository.GetRule(db, id) is not { } stored || (stored.DeviceScope is not null && stored.DeviceScope != deviceId))
                 return PolicyChange.Refuse(Error(StatusCodes.Status404NotFound, ServerTexts.RuleNotFound));
-            // A missing "blocked" keeps the stored block, as on the PC.
-            var blocked = rule.Blocked ?? stored.IsBlocked;
-            if (AppRule.Validate(rule.MatchType, rule.Pattern, rule.Category, rule.AppLimit, blocked, RevisionBuilder.ServerProtectedPrograms) is { } invalid)
+            // A missing "exception" keeps the stored one, as on the PC.
+            var exception = rule.Exception ?? stored.Exception;
+            if (AppRule.Validate(rule.MatchType, rule.Pattern, rule.Category, rule.AppLimit, exception, RevisionBuilder.ServerProtectedPrograms) is { } invalid)
                 return PolicyChange.Refuse(Error(StatusCodes.Status400BadRequest, ServerTexts.InvalidRule + invalid));
             if (PolicyRepository.RuleKeyExists(db, type, pattern!, stored.DeviceScope, id))
                 return PolicyChange.Refuse(Error(StatusCodes.Status409Conflict, ServerTexts.RuleExists));
-            PolicyRepository.UpdateRule(db, id, type, pattern!, rule.Category, rule.AppLimit, blocked);
-            AuditLog.Write(db, now, Actor(ctx), "app_rule.change", stored.DeviceScope, $"{id}: {type} {pattern} -> {rule.Category}, blocked {blocked}");
+            PolicyRepository.UpdateRule(db, id, type, pattern!, rule.Category, rule.AppLimit, exception);
+            if (OlderDeviceRefusal(db, stored.DeviceScope, now) is { } refusal)
+                return PolicyChange.Refuse(refusal);
+            AuditLog.Write(db, now, Actor(ctx), "app_rule.change", stored.DeviceScope, $"{id}: {type} {pattern} -> {rule.Category}, exception {RuleExceptions.ToText(exception)}");
             var result = Results.Ok(new { success = true });
             return stored.DeviceScope is null ? PolicyChange.ForAll(result) : PolicyChange.ForDevice(deviceId, result);
         });
@@ -779,6 +828,8 @@ public static class AdminPolicyApi
             if (PolicyRepository.GetRule(db, id) is not { } stored || (stored.DeviceScope is not null && stored.DeviceScope != deviceId))
                 return PolicyChange.Refuse(Error(StatusCodes.Status404NotFound, ServerTexts.RuleNotFound));
             PolicyRepository.DeleteRule(db, id);
+            if (OlderDeviceRefusal(db, stored.DeviceScope, now) is { } refusal)
+                return PolicyChange.Refuse(refusal);
             AuditLog.Write(db, now, Actor(ctx), "app_rule.delete", stored.DeviceScope, $"{id}: {stored.MatchType} {stored.Pattern}");
             var result = Results.Ok(new { success = true });
             return stored.DeviceScope is null ? PolicyChange.ForAll(result) : PolicyChange.ForDevice(deviceId, result);
@@ -988,6 +1039,8 @@ public static class AdminPolicyApi
             if (rule.Enabled && !DeviceRepository.HasPolicyFeature(db, deviceId, PolicyFeatures.CategoryBreaks))
                 return PolicyChange.Refuse(Error(StatusCodes.Status409Conflict, ServerTexts.CategoryBreaksUnsupported));
             PolicyRepository.SetCategoryBreakRule(db, user.Id, parsed, rule);
+            if (OlderDeviceRefusal(db, deviceId, now) is { } refusal)
+                return PolicyChange.Refuse(refusal);
             AuditLog.Write(db, now, Actor(ctx), "category_break_rule", deviceId, $"user {user.Id} {parsed}: {rule}");
             var stored = new PolicyCategoryBreakRule(parsed.ToString(), rule.Enabled, rule.UseMinutes, rule.BreakMinutes);
             var today = ZoneOf(device).Today(now);

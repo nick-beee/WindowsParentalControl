@@ -81,28 +81,24 @@ internal static class StorePackageRuleChecks
             Debug.Assert(folder.Rule.MatchType == RuleMatchType.Folder && folder.Rule.Pattern == @"C:\Kid Games\" && folder.IsDefault,
                 "Rule 2 should keep its id and its values");
             var chrome = rows.Single(r => r.Rule.Id == 3);
-            Debug.Assert(chrome.Rule.Pattern == "chrome.exe" && chrome.Rule.IsBlocked && chrome.IsDefault, "The blocked browser rule should keep its id and its block");
+            Debug.Assert(chrome.Rule.Pattern == "chrome.exe" && chrome.Rule is { Category: AppCategory.Browser, Exception: RuleException.Inherit } && chrome.IsDefault, "The blocked browser rule should keep its id and its block");
 
             var packages = rows.Where(r => r.Rule.MatchType == RuleMatchType.Package).ToList();
-            Debug.Assert(packages.Count == CategoryDefaults.Packages.Count && packages.All(r => r.IsDefault && !r.Rule.IsBlocked && r.Rule.AppLimit is null),
+            Debug.Assert(packages.Count == CategoryDefaults.Packages.Count && packages.All(r => r.IsDefault && r.Rule.Exception == RuleException.Inherit && r.Rule.AppLimit is null),
                 "The upgrade should add each default Package Rule one time, as a default without a block");
             Debug.Assert(packages.All(r => r.Rule.Id > 4), "A new rule should never get the id of a deleted rule");
             Debug.Assert(CategoryConfigCache.Current.Resolver.Resolve(NotepadExe).Category == AppCategory.System,
                 "After the upgrade the Store Notepad should be in System");
 
-            // The repository: a new Package Rule, a refused block, a refused duplicate in another letter case.
+            // The repository: a new Package Rule, a block (category-allow-deny), a refused duplicate in another letter case.
             var uwpId = AppRuleRepository.Insert(RuleMatchType.Package, " Microsoft.MinecraftUWP_8WEKYB3D8BBWE ", AppCategory.Games, new DailyLimit(60, 90));
             var uwp = AppRuleRepository.GetById(uwpId)!;
             Debug.Assert(uwp.MatchType == RuleMatchType.Package && uwp.Pattern == "Microsoft.MinecraftUWP_8wekyb3d8bbwe" && uwp.AppLimit == new DailyLimit(60, 90),
                 "A Package Rule should store the family name with a lower case PublisherId and its App Limit");
-            var blockRefused = false;
-            try { AppRuleRepository.Insert(RuleMatchType.Package, "Microsoft.Test_8wekyb3d8bbwe", AppCategory.Games, null, isBlocked: true); }
-            catch (ArgumentException) { blockRefused = true; }
-            Debug.Assert(blockRefused, "A Package Rule with a block should be refused");
-            var blockOnUpdateRefused = false;
-            try { AppRuleRepository.Update(uwpId, RuleMatchType.Package, uwp.Pattern, AppCategory.Games, null, isBlocked: true); }
-            catch (ArgumentException) { blockOnUpdateRefused = true; }
-            Debug.Assert(blockOnUpdateRefused && !AppRuleRepository.GetById(uwpId)!.IsBlocked, "A block on an existing Package Rule should be refused");
+            AppRuleRepository.Update(uwpId, RuleMatchType.Package, uwp.Pattern, AppCategory.Games, null, RuleException.Block);
+            Debug.Assert(CategoryConfigCache.Current.Resolver.Resolve(
+                    @"C:\Program Files\WindowsApps\Microsoft.MinecraftUWP_1.21.0.0_x64__8wekyb3d8bbwe\Minecraft.Windows.exe") is { IsBlocked: true, Category: AppCategory.Games },
+                "A Package Rule can have a block (category-allow-deny)");
             var duplicateRefused = false;
             try { AppRuleRepository.Insert(RuleMatchType.Package, "microsoft.windowsnotepad_8wekyb3d8bbwe", AppCategory.Games, null); }
             catch (InvalidOperationException) { duplicateRefused = true; }

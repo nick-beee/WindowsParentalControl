@@ -97,15 +97,28 @@ public sealed record PolicyCategoryBreakRule(
     [property: JsonPropertyName("breakMinutes")] int BreakMinutes);
 
 /// <summary>A row of <c>app_categories</c>. A null limit means no limit on that kind of day.</summary>
+/// <param name="Mode">
+/// The Category Mode "allowed" or "blocked" (change <c>category-allow-deny</c>, design D9). Null means a side that does not
+/// know the field: the PC keeps its stored mode. A null value is not written.
+/// </param>
 public sealed record PolicyAppCategory(
     [property: JsonPropertyName("category")] string Category,
     [property: JsonPropertyName("weekdayMinutes")] int? WeekdayMinutes,
-    [property: JsonPropertyName("weekendMinutes")] int? WeekendMinutes);
+    [property: JsonPropertyName("weekendMinutes")] int? WeekendMinutes,
+    [property: JsonPropertyName("mode"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mode = null);
 
 /// <summary>
 /// A row of <c>app_rules</c>. <see cref="MatchType"/> is "file", "folder" or "package", as in the table.
 /// The revision has no local row id: the apply replaces all rows.
 /// </summary>
+/// <param name="IsBlocked">
+/// The block switch of the Legacy Shape (<see cref="LegacyShape.OfRule"/>). A PC that reads <paramref name="Exception"/>
+/// does not use it.
+/// </param>
+/// <param name="Exception">
+/// The Rule Exception "inherit", "allow" or "block" (change <c>category-allow-deny</c>, design D9). Null means a side that
+/// does not know the field: then <paramref name="IsBlocked"/> gives "block" or "inherit". A null value is not written.
+/// </param>
 public sealed record PolicyAppRule(
     [property: JsonPropertyName("matchType")] string MatchType,
     [property: JsonPropertyName("pattern")] string Pattern,
@@ -113,7 +126,8 @@ public sealed record PolicyAppRule(
     [property: JsonPropertyName("weekdayMinutes")] int? WeekdayMinutes,
     [property: JsonPropertyName("weekendMinutes")] int? WeekendMinutes,
     [property: JsonPropertyName("isDefault")] bool IsDefault,
-    [property: JsonPropertyName("isBlocked")] bool IsBlocked);
+    [property: JsonPropertyName("isBlocked")] bool IsBlocked,
+    [property: JsonPropertyName("exception"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Exception = null);
 
 /// <summary>
 /// A Bonus Grant of the server. The PC adds <see cref="Minutes"/> to the Bonus Minutes of the user and day one time

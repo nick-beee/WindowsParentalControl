@@ -20,11 +20,11 @@ public class BlockedSuspensionPlannerTests
 
     private static List<AppRule> Rules(bool chromeBlocked = true) =>
     [
-        new(1, RuleMatchType.File, "chrome.exe", AppCategory.Unknown, null, chromeBlocked),
-        new(2, RuleMatchType.File, "firefox.exe", AppCategory.Unknown, null, IsBlocked: true),
-        new(3, RuleMatchType.File, "notepad.exe", AppCategory.Unknown, null, IsBlocked: true),
-        new(4, RuleMatchType.Folder, @"C:\Program Files (x86)\Microsoft\", AppCategory.Unknown, null, IsBlocked: true),
-        new(5, RuleMatchType.File, "tool.exe", AppCategory.Unknown, null, IsBlocked: true),
+        new(1, RuleMatchType.File, "chrome.exe", AppCategory.Unknown, null, RuleExceptions.FromBlockSwitch(chromeBlocked)),
+        new(2, RuleMatchType.File, "firefox.exe", AppCategory.Unknown, null, Exception: RuleException.Block),
+        new(3, RuleMatchType.File, "notepad.exe", AppCategory.Unknown, null, Exception: RuleException.Block),
+        new(4, RuleMatchType.Folder, @"C:\Program Files (x86)\Microsoft\", AppCategory.Unknown, null, Exception: RuleException.Block),
+        new(5, RuleMatchType.File, "tool.exe", AppCategory.Unknown, null, Exception: RuleException.Block),
     ];
 
     /// <summary>The verdict as the enforcer builds it.</summary>

@@ -630,6 +630,10 @@
   .input-sm {
     @apply w-[92px] text-[0.85rem];
   }
+  /* A select is as wide as its longest option: a fixed width cuts "Wie Kategorie" and "Gesperrt". */
+  select.input-sm {
+    @apply w-auto;
+  }
   input[type='time'].input-sm {
     @apply w-[7.5rem];
   }

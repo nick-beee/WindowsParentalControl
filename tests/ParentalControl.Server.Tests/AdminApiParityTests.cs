@@ -18,7 +18,7 @@ public class AdminApiParityTests
     {
         await using var server = await ServerFixture.StartAsync();
         using var admin = await AdminSide.SignInAsync(server);
-        using var pc = await AdminSide.PairAsync(server, admin);
+        using var pc = await AdminSide.PairAsync(server, admin, policy: FakePc.FullPolicy());
         var basePath = AdminSide.DevicePath(pc);
         var variables = new Dictionary<string, string>
         {
@@ -50,7 +50,7 @@ public class AdminApiParityTests
         }, variables);
 
         Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
-        Assert.True(AdminApiParity.LoadCases().Count >= 38);
+        Assert.True(AdminApiParity.LoadCases().Count >= 78);
     }
 
     [Fact]

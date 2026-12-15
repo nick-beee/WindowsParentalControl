@@ -301,7 +301,8 @@ public static class DatabaseManager
             CREATE TABLE IF NOT EXISTS app_categories (
                 category TEXT PRIMARY KEY,
                 weekday_minutes INTEGER NULL,
-                weekend_minutes INTEGER NULL
+                weekend_minutes INTEGER NULL,
+                mode TEXT NULL
             );
 
             CREATE TABLE IF NOT EXISTS app_rules (
@@ -314,6 +315,8 @@ public static class DatabaseManager
                 is_default INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 is_blocked INTEGER NOT NULL DEFAULT 0,
+                app_category TEXT NULL,
+                exception TEXT NULL,
                 UNIQUE (match_type, pattern COLLATE NOCASE)
             );
 
@@ -533,6 +536,12 @@ public static class DatabaseManager
             ("break_state", "plan_basis", "ALTER TABLE break_state ADD COLUMN plan_basis TEXT NULL;"),
             ("category_break_state", "planned_play_minutes", "ALTER TABLE category_break_state ADD COLUMN planned_play_minutes INTEGER NULL;"),
             ("category_break_state", "plan_basis", "ALTER TABLE category_break_state ADD COLUMN plan_basis TEXT NULL;"),
+            // category-allow-deny (design D8): the Category Mode, and the truth columns of an App Rule. The columns category
+            // and is_blocked keep the Legacy Shape, so an older version reads the same blocks after a rollback. All are
+            // nullable, because an older version writes rows without them.
+            ("app_categories", "mode", "ALTER TABLE app_categories ADD COLUMN mode TEXT NULL;"),
+            ("app_rules", "app_category", "ALTER TABLE app_rules ADD COLUMN app_category TEXT NULL;"),
+            ("app_rules", "exception", "ALTER TABLE app_rules ADD COLUMN exception TEXT NULL;"),
         })
         {
             using var checkCol = connection.CreateCommand();
@@ -587,6 +596,10 @@ public static class DatabaseManager
 
         // App Categories: default limits for missing categories; default rules one time only.
         CategoryRepository.SeedIfNeeded(connection, CategoryRepository.LocalDefaultRuleFolders());
+
+        // category-allow-deny (design D6): the block switch becomes a Rule Exception, one time per install. Before the seed
+        // of the browsers, which writes its rules in the new form.
+        CategoryRepository.MigrateCategoryModesIfNeeded(connection);
 
         // Default blocked browsers: one time per install, also on a database that has the default rules already.
         CategoryRepository.SeedBlockedBrowsersIfNeeded(connection);

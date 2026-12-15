@@ -541,9 +541,9 @@ Console.WriteLine("✅ Interactive Session Prompts Repository & Presets Passed."
 {
     var catToday = DateOnly.FromDateTime(DateTime.Now);
 
-    // Seed: seven categories, default limits, default rules, seed key.
+    // Seed: eight categories, default limits, default rules, seed key.
     var catLimits = CategoryRepository.GetLimits();
-    Debug.Assert(catLimits.Count == 7, "Seven categories should exist");
+    Debug.Assert(catLimits.Count == 8, "Eight categories should exist");
     Debug.Assert(catLimits[AppCategory.Games] == new DailyLimit(120, 180), "Games default should be 120/180");
     Debug.Assert(catLimits[AppCategory.Unknown] == new DailyLimit(120, 180), "Unknown default should be 120/180");
     Debug.Assert(catLimits[AppCategory.Study].IsNone, "Study should have no limit");
@@ -553,7 +553,7 @@ Console.WriteLine("✅ Interactive Session Prompts Repository & Presets Passed."
     using (var countCmd = countConn.CreateCommand())
     {
         countCmd.CommandText = "SELECT COUNT(*) FROM app_categories";
-        Debug.Assert(Convert.ToInt32(countCmd.ExecuteScalar()) == 7, "Each category should exist one time");
+        Debug.Assert(Convert.ToInt32(countCmd.ExecuteScalar()) == 8, "Each category should exist one time");
     }
 
     var seededRules = AppRuleRepository.GetAllRows();
@@ -1067,7 +1067,7 @@ Console.WriteLine("✅ Data Folder Owner & Access Rules Passed.");
         .Select(e => e.RoutePattern.RawText ?? "").ToList();
     Debug.Assert(routeTemplates.Count > 30, "The routes should be mapped");
     // add-blocked-programs: the new and the changed routes of the block are mapped and behind the gate.
-    foreach (var blockRoute in new[] { "/api/admin/blocked-starts", "/api/admin/app-rules", "/api/admin/app-rules/{id:long}", "/api/admin/settings" })
+    foreach (var blockRoute in new[] { "/api/admin/blocked-starts", "/api/admin/app-rules", "/api/admin/app-rules/{id:long}", "/api/admin/settings", "/api/admin/categories/{category}/mode" })
         Debug.Assert(routeTemplates.Contains(blockRoute) && AdminRoutePolicy.Classify(blockRoute) == AdminRouteClass.Admin,
             $"Route {blockRoute} should be mapped and need an Admin Session");
     foreach (var template in routeTemplates)
@@ -1174,12 +1174,15 @@ Console.WriteLine("✅ Data Folder Owner & Access Rules Passed.");
         Debug.Assert((int)(await Send(HttpMethod.Get, "/api/admin/category-breaks")).StatusCode == 401, "Reading the Category Breaks without a session should give 401");
 
         // add-blocked-programs, spec "Not signed in": the routes of the block refuse a request without a session.
-        var gateRuleId = AppRuleRepository.Insert(RuleMatchType.File, "gatecheck-blocked.exe", AppCategory.Unknown, null, isBlocked: true);
+        var gateRuleId = AppRuleRepository.Insert(RuleMatchType.File, "gatecheck-blocked.exe", AppCategory.Unknown, null, RuleException.Block);
         Debug.Assert((int)(await Send(HttpMethod.Get, "/api/admin/blocked-starts")).StatusCode == 401, "blocked-starts without a session should give 401");
         var unblock = await Send(HttpMethod.Put, $"/api/admin/app-rules/{gateRuleId}",
-            content: Json("{\"matchType\":\"file\",\"pattern\":\"gatecheck-blocked.exe\",\"category\":\"Unknown\",\"blocked\":false}"));
+            content: Json("{\"matchType\":\"file\",\"pattern\":\"gatecheck-blocked.exe\",\"category\":\"Unknown\",\"exception\":\"inherit\"}"));
         Debug.Assert((int)unblock.StatusCode == 401, "A block change without a session should give 401");
-        Debug.Assert(AppRuleRepository.GetById(gateRuleId)?.IsBlocked == true, "The block should not change without a session");
+        Debug.Assert(AppRuleRepository.GetById(gateRuleId)?.Exception == RuleException.Block, "The block should not change without a session");
+        // category-allow-deny 3.2: the mode route needs an Admin Session too.
+        Debug.Assert((int)(await Send(HttpMethod.Put, "/api/admin/categories/Browser/mode", content: Json("""{"mode":"allowed"}"""))).StatusCode == 401
+            && CategoryRepository.GetModes()[AppCategory.Browser] == CategoryMode.Blocked, "A mode change without a session should give 401 and no change");
         AppRuleRepository.Delete(gateRuleId);
 
         // Child-facing routes need no Admin Session, but /request and /api/request need a Request Token
@@ -1381,7 +1384,7 @@ Console.WriteLine("✅ Data Folder Owner & Access Rules Passed.");
                 Debug.Assert(item.GetProperty("deviceSupported").GetBoolean(), "The PC should report deviceSupported = true");
                 var categories = item.GetProperty("categories").EnumerateArray().ToList();
                 Debug.Assert(categories.Select(c => c.GetProperty("category").GetString()).SequenceEqual(
-                    new[] { "Games", "Video", "Social", "Study", "Creative", "Unknown" }), "Each App Category except System should be listed");
+                    new[] { "Games", "Video", "Social", "Study", "Creative", "Unknown", "Browser" }), "Each App Category except System should be listed");
                 var games = categories[0];
                 Debug.Assert(games.GetProperty("enabled").GetBoolean() && games.GetProperty("useMinutes").GetInt32() == 60
                     && games.GetProperty("breakMinutes").GetInt32() == 15 && games.GetProperty("breakEndsAt").GetString() is { } cbEnd && cbEnd.EndsWith("Z"),
@@ -1988,6 +1991,9 @@ Console.WriteLine("\nTesting Lock Deferral in the tracker...");
 Console.WriteLine("✅ Lock Deferral in the tracker Passed.");
 
 BlockedProgramChecks.RunData();
+
+// category-allow-deny, tasks 2.1 to 2.4, 3.1 and 3.3: the migration, the four columns, the Policy Revision, the enforcement.
+CategoryModeChecks.Run();
 
 // store-package-rules, task 2.5: the rebuild of app_rules, the seed of the default Package Rules, the repository.
 StorePackageRuleChecks.Run();

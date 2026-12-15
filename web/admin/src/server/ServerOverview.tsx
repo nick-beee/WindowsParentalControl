@@ -127,6 +127,7 @@ function DeviceOverview({ device, label, refresh }: { device: Device; label: str
         <p className="hint">{t.deviceLastContact(device.lastContact ? formatDateTime(device.lastContact) : t.neverContact)}</p>
         {device.timeZoneWarning && <div className="banner banner-warn">{device.timeZoneWarning}</div>}
         {device.categoryBreaksWarning && <div className="banner banner-warn">{device.categoryBreaksWarning}</div>}
+        {device.categoryModesWarning && <div className="banner banner-warn">{device.categoryModesWarning}</div>}
         {children.length === 0 ? (
           <div className="empty">{t.overviewNoChildren}</div>
         ) : (

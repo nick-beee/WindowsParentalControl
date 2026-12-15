@@ -174,6 +174,11 @@ public sealed class ServerUsageUploader(Serilog.ILogger logger) : IServerUsageUp
     public async Task UploadAsync(ServerDeviceClient client, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(client);
+        // Before the first server answer the PC does not know if the server accepts the category Browser (design D14 of
+        // category-allow-deny): an upload now would give a confirmed day the wrong category, or a server without the
+        // category would refuse it.
+        if (!ServerContact.FeaturesKnown)
+            return;
         if (ServerLinkRepository.Get() is not { } link)
             return;
         var today = Today?.Invoke() ?? TodayOf(client.Clock);
@@ -181,7 +186,10 @@ public sealed class ServerUsageUploader(Serilog.ILogger logger) : IServerUsageUp
         var zone = ControlTime.Zone.Id;
         foreach (var batch in days.Chunk(UsageUploadPlan.MaxDaysPerRequest))
         {
-            var upload = new UsageUpload(zone, UsageSummaryReader.Read(batch));
+            var summaries = UsageSummaryReader.Read(batch);
+            if (!ServerContact.HasFeature(TelegramRoutes.FeatureCategoryModes))
+                summaries = summaries.Select(d => d with { CategoryUsage = LegacyShape.CategoryUsage(d.CategoryUsage) }).ToList();
+            var upload = new UsageUpload(zone, summaries);
             var answer = await client.UploadUsageAsync(upload, cancellationToken);
             if (answer.Status != 200)
                 throw new HttpRequestException($"The usage upload got the status {answer.Status}.");

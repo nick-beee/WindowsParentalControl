@@ -13,6 +13,12 @@ public enum AppCategory
     Creative,
     System,
     Unknown,
+
+    /// <summary>
+    /// The web browsers (category-allow-deny, design D5). It is the last value: the Telegram button of a Category Break
+    /// carries the number of the category, so the numbers of the older categories must stay.
+    /// </summary>
+    Browser,
 }
 
 public static class AppCategories

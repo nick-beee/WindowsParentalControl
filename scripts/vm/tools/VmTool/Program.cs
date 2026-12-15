@@ -2,6 +2,7 @@
 using System.Security.Principal;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
+using ParentalControl.Core.ServerSync;
 using ParentalControl.Domain.Categories;
 using ParentalControl.Domain.AdminAccess;
 
@@ -123,8 +124,21 @@ switch (cmd)
     case "msg":
         Console.WriteLine(SettingsRepository.Get(args[1]));
         break;
+    case "pair":
+    {
+        // The same steps as the dialog of the Admin app, without the two confirmations of the parent: the test server runs
+        // on the Mac. The server shows the name "Test-PC", so no record has the name of the VM.
+        var pairing = new ServerPairing { MachineName = () => "Test-PC" };
+        var certificate = await ServerPairing.ProbeCertificateAsync(args[1], CancellationToken.None);
+        using var pending = await pairing.StartAsync(args[1], args[2], certificate.TrustedByOs ? null : certificate.SpkiPin, CancellationToken.None);
+        Console.WriteLine($"paired, revision {await pairing.ConfirmAsync(pending, CancellationToken.None)}");
+        break;
+    }
+    case "unpair":
+        Console.WriteLine(await new ServerPairing().UnpairAsync(CancellationToken.None));
+        break;
     default:
-        Console.WriteLine("restrict <user> [min] | usage <user> | set-usage <user> <category> <min> | grace <user> [min] [reason] | records | limits | totp setup [secret] | totp code | msg <key>");
+        Console.WriteLine("restrict <user> [min] | usage <user> | set-usage <user> <category> <min> | grace <user> [min] [reason] | records | limits | totp setup [secret] | totp code | msg <key> | pair <url> <code> | unpair");
         break;
 }
 

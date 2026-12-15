@@ -75,7 +75,7 @@ public class AdminPolicyTests
         Assert.Contains(AdminSide.NewestDocument(server, first).Policy.AppRules, r => r.Pattern == @"E:\Epic Games\");
 
         var global = await admin.PostAsync(AdminSide.DevicePath(first, "/app-rules"),
-            ServerFixture.Json(new { matchType = "file", pattern = "Minecraft.exe", category = "Games", weekdayMinutes = 30, blocked = false }));
+            ServerFixture.Json(new { matchType = "file", pattern = "Minecraft.exe", category = "Games", weekdayMinutes = 30, exception = "inherit" }));
         Assert.Equal(HttpStatusCode.OK, global.StatusCode);
         var globalId = (await ServerFixture.ReadJsonAsync(global)).GetProperty("id").GetInt64();
         Assert.Contains(AdminSide.NewestDocument(server, second).Policy.AppRules, r => r.Pattern == "Minecraft.exe" && r.WeekdayMinutes == 30);

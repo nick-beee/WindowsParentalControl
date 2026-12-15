@@ -173,13 +173,6 @@ public sealed class PairingService(ServerDatabase database, PolicyService policy
             }
         }
 
-        // The App Rules of the PC are for this PC only (design D10): its folder rules name its own folders.
-        foreach (var rule in check.Rules)
-        {
-            PolicyRepository.InsertRule(db, PolicyRepository.MatchTypeName(rule.MatchType), rule.Pattern, rule.Category, rule.AppLimit,
-                rule.IsDefault, rule.IsBlocked, deviceId, now);
-        }
-
         // The App Categories and the settings of the first PC; a later PC keeps the ones of the server.
         if (!PolicyRepository.HasCategories(db))
         {
@@ -187,9 +180,27 @@ public sealed class PairingService(ServerDatabase database, PolicyService policy
             {
                 Domain.Categories.AppCategories.TryParse(category.Category, out var parsed);
                 PolicyRepository.SetCategoryLimit(db, parsed, new Domain.Categories.DailyLimit(category.WeekdayMinutes, category.WeekendMinutes));
+                if (check.CategoryModes.TryGetValue(parsed, out var mode))
+                    PolicyRepository.SetMode(db, parsed, mode);
             }
             foreach (var (key, value) in Domain.Messages.RetiredPreset.NormalizeSettings(request.Policy.Settings))
                 PolicyRepository.SetSetting(db, key, value);
+        }
+
+        // category-allow-deny (design D15): a PC of this version sends the Category Modes in its policy, and the poll that
+        // names its features comes only after the Pairing. So the policy tells the shape of revision 1. Without the modes
+        // it is a PC before this change, and its rules go through the migration of design D6.
+        var rules = check.Rules.Select((r, i) => new Domain.Categories.AppRule(i, r.MatchType, r.Pattern, r.Category, r.AppLimit, r.Exception)).ToList();
+        if (check.CategoryModes.Count > 0)
+            DeviceRepository.SetPolicyFeatures(db, deviceId, [PolicyFeatures.CategoryModes]);
+        else
+            rules = [.. Domain.Categories.CategoryDefaults.PlanCategoryModeMigration(rules, PolicyRepository.Modes(db)[Domain.Categories.AppCategory.Browser])];
+
+        // The App Rules of the PC are for this PC only (design D10): its folder rules name its own folders.
+        foreach (var (rule, sent) in rules.Zip(check.Rules))
+        {
+            PolicyRepository.InsertRule(db, PolicyRepository.MatchTypeName(rule.MatchType), rule.Pattern, rule.Category, rule.AppLimit,
+                sent.IsDefault, rule.Exception, deviceId, now);
         }
     }
 

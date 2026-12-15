@@ -47,7 +47,24 @@ public static class ServerTexts
     public const string SystemNoLimit = "Die Kategorie System kann kein Limit haben.";
     public const string InvalidMatchType = "Der Regeltyp muss \"file\", \"folder\" oder \"package\" sein.";
     public const string InvalidAppLimit = "Ein App-Limit muss eine ganze Zahl von 0 bis 1440 sein, oder leer.";
-    public const string InvalidBlocked = "Die Sperre muss true oder false sein.";
+    // ── category-allow-deny (design D10, D12) ──
+
+    public const string InvalidException = "Die Ausnahme muss \"inherit\", \"allow\" oder \"block\" sein.";
+
+    /// <summary>The 400 for a body with the old field <c>blocked</c> and without <c>exception</c>: an open page of the old version.</summary>
+    public const string ReloadPage = "Bitte lade die Seite neu.";
+
+    public const string InvalidMode = "Der Modus muss \"allowed\" oder \"blocked\" sein.";
+    public const string ModeNotAllowed = "Diese Kategorie kann nicht gesperrt werden.";
+
+    /// <summary>The 409 of a change that a PC without the feature category_modes cannot enforce.</summary>
+    public static string CategoryModesUnsupported(IEnumerable<string> names) =>
+        $"Diese Einstellung kennen diese PCs noch nicht: {string.Join(", ", names)}. Aktualisiere zuerst Parental Control auf diesen PCs.";
+
+    /// <summary>The warning of the device list for a device without category_modes whose policy has no exact Legacy Shape.</summary>
+    public const string CategoryModesNotKnown =
+        "Dieser PC kennt die Modi der Kategorien (erlaubt oder gesperrt) nicht. Er lehnt neue Regeln ab, bis Parental Control auf ihm aktualisiert ist.";
+
     public const string InvalidRule = "Die Regel ist nicht gültig: ";
     public const string BreakFieldsRequired = "Die Felder enabled (true oder false), useMinutes und breakMinutes (ganze Zahlen) sind nötig.";
     public const string NoRestrictedUser = "Diesen eingeschränkten Benutzer gibt es auf diesem PC nicht.";
