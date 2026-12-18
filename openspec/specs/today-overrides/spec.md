@@ -75,9 +75,9 @@ When Breaks Off Today starts, the service SHALL end a running Break and each run
 
 ### Requirement: The Fitting End of an approval
 For a grant of N minutes of today, the service SHALL compute the Fitting End as the earlier of two ends, rounded up to 5 minutes, at most 23:59:
-- the end of the time: the later of now and today's start, plus the remaining Allowance Time with the N minutes, plus the Breaks of the Break Plan of that time and one more Break;
-- the end of the grant: the later of now and today's end, plus N, plus the Breaks of the Break Plan of N and one more Break.
-There is no Break if the rule is off or off today. So a grant moves today's end only by the granted time and the Breaks in it, not by all the remaining Allowance Time.
+- the end of the time: the later of now and today's start, plus the remaining Allowance Time with N, plus its Break padding;
+- the end of the grant: the later of now and today's end, plus N, plus its Break padding.
+The Break padding of a time is the Breaks of its Break Plan and one more Break, and none if the rule is off or off today.
 
 #### Scenario: Real case
 - **WHEN** it is 19:25, today's end is 20:00, 20 minutes of Allowance Time are left, the parent approves 30 minutes and the Break Rule is off
