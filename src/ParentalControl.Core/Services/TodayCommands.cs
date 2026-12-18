@@ -90,8 +90,8 @@ public static class TodayCommands
 
     /// <summary>
     /// A grant of Bonus Minutes (change <c>bonus-moves-today-end</c>, design D1): for a grant of today, the Fitting End
-    /// of the grant first (it reads the stored bonus and takes <paramref name="minutes"/> as the grant), then the bonus, then today's end
-    /// moves to the Fitting End if it is later. A grant of another day only adds the bonus. In Server Mode the schedule
+    /// of the grant first (it reads the stored bonus and takes <paramref name="minutes"/> as the grant), then the bonus,
+    /// then today's end moves to the Fitting End if it is later. A grant of another day only adds the bonus. In Server Mode the schedule
     /// belongs to the Policy Server, so a grant on the PC only adds the bonus (design D7). Returns the moved end, or null
     /// if the end did not move.
     /// </summary>
