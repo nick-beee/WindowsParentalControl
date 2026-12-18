@@ -90,7 +90,7 @@ public static class TodayCommands
 
     /// <summary>
     /// A grant of Bonus Minutes (change <c>bonus-moves-today-end</c>, design D1): for a grant of today, the Fitting End
-    /// of the grant first (it reads the stored bonus and adds <paramref name="minutes"/>), then the bonus, then today's end
+    /// of the grant first (it reads the stored bonus and takes <paramref name="minutes"/> as the grant), then the bonus, then today's end
     /// moves to the Fitting End if it is later. A grant of another day only adds the bonus. In Server Mode the schedule
     /// belongs to the Policy Server, so a grant on the PC only adds the bonus (design D7). Returns the moved end, or null
     /// if the end did not move.
@@ -153,8 +153,8 @@ public static class TodayCommands
     }
 
     /// <summary>
-    /// The Fitting End of a pending request for minutes of today (design D2), or null: another kind, another day, no
-    /// daily allowance below 1440 minutes, or the time fits before today's end.
+    /// The Fitting End of a pending request for minutes of today (design D2), or null: another kind, another day, or the
+    /// time fits before today's end.
     /// </summary>
     public static TimeOnly? FitEnd(GraceRequest request)
     {
@@ -163,7 +163,11 @@ public static class TodayCommands
         return FitEnd(request.UserId, request.Date, request.RequestedMinutes);
     }
 
-    /// <summary>The Fitting End of an approval of <paramref name="minutes"/> for the user on <paramref name="date"/>.</summary>
+    /// <summary>
+    /// The Fitting End of an approval of <paramref name="minutes"/> for the user on <paramref name="date"/>: from the stored
+    /// Bonus Minutes and the used Allowance Time before the grant, and the minutes of the grant (change
+    /// <c>grant-moves-end-by-grant</c>). Null for another day, without a schedule, or if the time fits.
+    /// </summary>
     public static TimeOnly? FitEnd(int userId, DateOnly date, int minutes)
     {
         var moment = ControlTime.Current.Read();
@@ -172,10 +176,12 @@ public static class TodayCommands
         if (limit is null) return null;
         var bonus = UsageRepository.GetUsage(userId, moment.Today)?.BonusMinutes ?? 0;
         var used = AllowanceUsed?.Invoke(userId, moment.Today) ?? UsageRepository.GetUsage(userId, moment.Today)?.MinutesUsed ?? 0;
-        int? remaining = BreakPacing.AllowanceCap(limit.DailyMinutes, bonus) is null
+        // Null without a daily allowance below 1440 minutes: then only the end of the grant applies (grant-moves-end-by-grant D3).
+        int? remainingBefore = BreakPacing.AllowanceCap(limit.DailyMinutes, bonus) is null
             ? null
-            : Math.Max(0, limit.DailyMinutes + bonus - used) + minutes;
-        return TodayEnd.FittingEnd(moment.TimeOfDay, limit.ScheduleStart, limit.ScheduleEnd, remaining, EffectiveBreakRule(userId, moment.Today));
+            : Math.Max(0, limit.DailyMinutes + bonus - used);
+        return TodayEnd.FittingEnd(moment.TimeOfDay, limit.ScheduleStart, limit.ScheduleEnd, remainingBefore, minutes,
+            EffectiveBreakRule(userId, moment.Today));
     }
 
     /// <summary>The Break Rule that applies today: off on a day with Breaks Off Today (design D5).</summary>
