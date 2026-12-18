@@ -139,27 +139,31 @@ public static class ServerToday
     }
 
     /// <summary>
-    /// The Fitting End of an approval of <paramref name="minutes"/> for today (design D2): today's daily minutes, plus
-    /// today's Bonus Minutes, minus the used minutes of the last usage day of the PC, plus the approved minutes. Null if the
-    /// time fits, without a schedule, or without a daily allowance below 1440 minutes.
+    /// The Fitting End of an approval of <paramref name="minutes"/> for today (design D2): the remaining Allowance Time
+    /// before the grant (today's daily minutes, plus today's Bonus Minutes, minus the used minutes of the last usage day of
+    /// the PC; none without a daily allowance below 1440 minutes) and the approved minutes (change
+    /// <c>grant-moves-end-by-grant</c>). Null if the time fits or without a schedule.
     /// </summary>
     public static TimeOnly? FitEnd(DbSession db, string deviceId, PolicyUserRow user, DateOnly today, TimeOnly now, int minutes)
     {
         if (minutes <= 0 || Current(db, user.Id, today) is not { } current)
             return null;
         var bonus = TodayBreakPlans.TodayBonus(db, deviceId, user.Sid, user.Id, today);
-        if (BreakPacing.AllowanceCap(current.DailyMinutes, bonus) is null)
-            return null;
-        var used = UsageRepository.Range(db, deviceId, today, today)
-            .FirstOrDefault(r => string.Equals(r.Sid, user.Sid, StringComparison.OrdinalIgnoreCase))?.MinutesUsed ?? 0;
-        var remaining = Math.Max(0, current.DailyMinutes + bonus - used) + minutes;
+        // Null without a daily allowance below 1440 minutes: then only the end of the grant applies (grant-moves-end-by-grant D3).
+        int? remainingBefore = null;
+        if (BreakPacing.AllowanceCap(current.DailyMinutes, bonus) is not null)
+        {
+            var used = UsageRepository.Range(db, deviceId, today, today)
+                .FirstOrDefault(r => string.Equals(r.Sid, user.Sid, StringComparison.OrdinalIgnoreCase))?.MinutesUsed ?? 0;
+            remainingBefore = Math.Max(0, current.DailyMinutes + bonus - used);
+        }
         BreakRule? rule = null;
         if (!IsBreaksOff(db, user.Id, today))
         {
             var stored = PolicyRepository.EffectiveBreakRule(db, user.Id);
             rule = new BreakRule(stored.Enabled, stored.UseMinutes, stored.BreakMinutes);
         }
-        return TodayEnd.FittingEnd(now, current.Start, current.End, remaining, rule);
+        return TodayEnd.FittingEnd(now, current.Start, current.End, remainingBefore, minutes, rule);
     }
 
     private static TimeOnly? Time(string text) =>

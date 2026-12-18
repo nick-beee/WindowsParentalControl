@@ -329,12 +329,13 @@ public class TodayServerTests
         SetUp(server, pc, 30);
         var card = await CardAsync(server, pc, TelegramSide.Extension(1, 30));
 
-        // The child did not use the PC in the 20 minutes (no new usage): 19:50 + 60 = 20:50, not the 20:30 of the label.
-        server.Time.Advance(TimeSpan.FromMinutes(20));
+        // The child did not use the PC in the 40 minutes (no new usage): the tap at 20:10 is after the end, so the grant
+        // counts from the tap: 20:10 + 30 = 20:40, not the 20:30 of the label.
+        server.Time.Advance(TimeSpan.FromMinutes(40));
         await TelegramSide.TapAsync(server, card, "+30 Min.");
 
-        Assert.Equal(new PolicyScheduleException(Today(server), 30, "08:00", "20:50"), ExceptionOfToday(server, pc));
-        Assert.Contains("+30 Min. und bis 20:50 Uhr erlaubt!", TelegramSide.Answers(server));
+        Assert.Equal(new PolicyScheduleException(Today(server), 30, "08:00", "20:40"), ExceptionOfToday(server, pc));
+        Assert.Contains("+30 Min. und bis 20:40 Uhr erlaubt!", TelegramSide.Answers(server));
     }
 
     [Fact]
@@ -455,6 +456,55 @@ public class TodayServerTests
         Assert.Equal(revision + 1, AdminSide.NewestRevision(server, pc));
         Assert.Equal(30, Assert.Single(AdminSide.NewestDocument(server, pc).Policy.BonusGrants).Minutes);
         Assert.Equal(new PolicyScheduleException(Today(server), 30, "08:00", "20:30"), ExceptionOfToday(server, pc));
+    }
+
+    [Fact]
+    public async Task The_web_admin_grant_with_unused_time_moves_the_end_only_by_the_grant()
+    {
+        // grant-moves-end-by-grant: 120 minutes left at 19:30, end 20:00, +30. The time ends at 22:00; the end moves to 20:30.
+        var (server, admin, pc) = await StartAsync(at: Evening);
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        var user = SetUp(server, pc, 120);
+
+        var (status, body) = await PostAsync(admin, AdminSide.DevicePath(pc, "/grant"), new { userId = user.Id, minutes = 30 });
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("20:30", body.GetProperty("todayEnd").GetString());
+        Assert.Equal(new PolicyScheduleException(Today(server), 120, "08:00", "20:30"), ExceptionOfToday(server, pc));
+    }
+
+    [Fact]
+    public async Task The_card_with_unused_time_shows_the_end_of_the_grant()
+    {
+        // 120 minutes left at 19:30, end 20:00: +30 needs 20:30 and +15 needs 20:15, not 22:00 and 21:45.
+        var (server, admin, pc) = await StartAsync(bot: true, at: Evening);
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        SetUp(server, pc, 120);
+
+        var card = await CardAsync(server, pc, TelegramSide.Extension(1, 30));
+
+        Assert.Equal(["✅ +30 Min. (bis 20:30)", "✅ +15 Min. (bis 20:15)", "❌ Ablehnen"], card.Buttons.Select(b => b.Label));
+    }
+
+    [Fact]
+    public async Task A_grant_without_a_daily_allowance_moves_the_end_by_the_grant()
+    {
+        // grant-moves-end-by-grant D3: no daily allowance below 1440 minutes, end 20:00, +30 at 19:30: the end is 20:30.
+        var (server, admin, pc) = await StartAsync(at: Evening);
+        await using var _ = server;
+        using var __ = admin;
+        using var ___ = pc;
+        var user = SetUp(server, pc, 1440);
+
+        var (status, body) = await PostAsync(admin, AdminSide.DevicePath(pc, "/grant"), new { userId = user.Id, minutes = 30 });
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("20:30", body.GetProperty("todayEnd").GetString());
+        Assert.Equal(new PolicyScheduleException(Today(server), 1440, "08:00", "20:30"), ExceptionOfToday(server, pc));
     }
 
     [Fact]

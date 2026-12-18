@@ -137,7 +137,8 @@ internal static class TodayChecks
         // No Breaks: the default rule 45/10 would add a Break to the 50 minutes.
         BreakRepository.SetRule(user.Id, new ParentalControl.Domain.Breaks.BreakRule(false, 45, 10));
 
-        // 20 minutes left and +30: now + 50 minutes, rounded up to 5. A double count would give now + 80.
+        // 20 minutes left and +30: the time ends at now + 50, the end of the grant is the end + 30 = now + 31, rounded up
+        // to 5 (grant-moves-end-by-grant). A double count would give now + 80.
         var expected = TodayCommands.FitEnd(user.Id, moment.Today, 30);
         Debug.Assert(expected is { } e && e > end, "2.5: the time of +30 should not fit before the end " + end);
         var moved = TodayCommands.GrantToday(user.Id, moment.Today, 30);
@@ -147,6 +148,7 @@ internal static class TodayChecks
             "2.5: the exception of today should keep 20 minutes and the start and have the Fitting End");
         Debug.Assert(UsageRepository.GetUsage(user.Id, moment.Today)?.BonusMinutes == 30, "2.5: the grant should add 30 Bonus Minutes once");
         Debug.Assert(expected!.Value <= moment.TimeOfDay.AddMinutes(55), "2.5: the Fitting End should count the grant once");
+        Debug.Assert(expected.Value <= end.AddMinutes(35), "grant-moves-end-by-grant: the end should move only by the grant");
 
         // A grant that fits (20 + 30 + 5 minutes before 23:58): no new end.
         LimitRepository.Upsert(new LimitConfig { UserId = user.Id, DailyMinutes = 20, ScheduleStart = start, ScheduleEnd = new TimeOnly(23, 58) });
@@ -154,6 +156,18 @@ internal static class TodayChecks
         moved = TodayCommands.GrantToday(user.Id, moment.Today, 5);
         Debug.Assert(moved is null && ScheduleExceptionRepository.GetForDate(user.Id, moment.Today) is null,
             "2.5: a grant that fits should move no end");
+
+        // No daily allowance below 1440 minutes (grant-moves-end-by-grant D3): the end moves by the grant, to the end + 30
+        // rounded up to 5.
+        LimitRepository.Upsert(new LimitConfig { UserId = user.Id, DailyMinutes = 1440, ScheduleStart = start, ScheduleEnd = end });
+        ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, moment.Today);
+        var noAllowance = TodayCommands.FitEnd(user.Id, moment.Today, 30);
+        moved = TodayCommands.GrantToday(user.Id, moment.Today, 30);
+        Debug.Assert(moved is { } m && m == noAllowance && m >= end.AddMinutes(30) && m <= end.AddMinutes(35),
+            $"grant-moves-end-by-grant: a grant without a daily allowance should move the end by the grant, moved {moved}");
+        Debug.Assert(ScheduleExceptionRepository.GetForDate(user.Id, moment.Today)?.ScheduleEnd == moved,
+            "grant-moves-end-by-grant: the exception of today should have the moved end");
+        ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, moment.Today);
 
         // A grant of another day: only the bonus of that day.
         var yesterday = moment.Today.AddDays(-1);
