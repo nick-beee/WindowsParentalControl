@@ -17,8 +17,8 @@ public class BreakPlanDayTests
 
     /// <summary>
     /// Simulates a day: the child uses the PC from minute 0 without a Rest until the Allowance Time or the Schedule
-    /// Window ends. <paramref name="bonusAt"/> adds Bonus Minutes at a minute of the day (the allowance grows and the basis
-    /// of the plan changes).
+    /// Window ends. <paramref name="bonusAt"/> adds Bonus Minutes at a minute of the day: the allowance grows, but the
+    /// basis of the plan does not change (bonus-into-current-block, design D1).
     /// </summary>
     private static Day Simulate(BreakRule rule, int? allowance, int? windowEndMinute = null,
         (int Minute, int Bonus)? bonusAt = null, BreakState? start = null, int usedBefore = 0)
@@ -27,25 +27,25 @@ public class BreakPlanDayTests
         var blocks = new List<int>();
         var warnings = new List<(int, int)>();
         var used = usedBefore;
-        var total = allowance;
+        var bonus = 0;
         for (var minute = 1; minute <= 1440; minute++)
         {
             var now = At(minute);
-            if (bonusAt is { } bonus && bonus.Minute == minute && total is { } t)
-                total = t + bonus.Bonus;
+            if (bonusAt is { } b && b.Minute == minute)
+                bonus += b.Bonus;
             if (windowEndMinute is { } windowEnd && minute > windowEnd) break;
 
             // The minute that ends a Break is still a minute of the Break: the use starts after it.
             if (state.IsBreakRunning(now) || state.IsBreakRunning(At(minute - 1)))
             {
-                state = BreakPlanner.Tick(rule, state, now, Tick(false, total, used, windowEndMinute, minute)).State;
+                state = BreakPlanner.Tick(rule, state, now, Tick(false, allowance, used, windowEndMinute, minute, bonus)).State;
                 continue;
             }
-            if (total is { } limit && used >= limit) break;
+            if (allowance is { } limit && used >= limit + bonus) break;
 
             state = BreakPlanner.CountMinutes(rule, state, now, 1).State;
             used++;
-            var result = BreakPlanner.Tick(rule, state, now, Tick(true, total, used, windowEndMinute, minute));
+            var result = BreakPlanner.Tick(rule, state, now, Tick(true, allowance, used, windowEndMinute, minute, bonus));
             foreach (var action in result.Actions)
             {
                 if (action is SendBreakWarning w) warnings.Add((state.ContinuousUseMinutes, w.MinutesLeft));
@@ -57,9 +57,10 @@ public class BreakPlanDayTests
         return new Day(blocks, warnings, state);
     }
 
-    private static BreakTick Tick(bool unlocked, int? total, int used, int? windowEndMinute, int minute)
+    /// <summary>The tick inputs of the service: the basis has the daily allowance without the Bonus Minutes.</summary>
+    private static BreakTick Tick(bool unlocked, int? daily, int used, int? windowEndMinute, int minute, int bonus = 0)
     {
-        int? allowanceLeft = total is { } t ? Math.Max(0, t - used) : null;
+        int? allowanceLeft = daily is { } t ? Math.Max(0, t + bonus - used) : null;
         int? windowLeft = windowEndMinute is { } end ? Math.Max(0, end - minute) : null;
         int? other = (allowanceLeft, windowLeft) switch
         {
@@ -70,7 +71,8 @@ public class BreakPlanDayTests
         };
         return new BreakTick(unlocked, false, other, windowEndMinute is { } e ? At(e) : null,
             MinutesUntilAllowanceEnd: allowanceLeft, MinutesUntilWindowCap: windowLeft,
-            PlanBasis: $"2026-12-08|{total?.ToString() ?? "-"}|{windowEndMinute?.ToString() ?? "-"}");
+            PlanBasis: $"2026-12-08|{daily?.ToString() ?? "-"}|{windowEndMinute?.ToString() ?? "-"}",
+            Day: "2026-12-08", BonusMinutes: bonus);
     }
 
     private static readonly BreakRule Rule45 = new(true, 45, 10);
@@ -128,42 +130,172 @@ public class BreakPlanDayTests
     public void WindowWithEnoughTimeGivesBlocksOf40() =>
         Assert.Equal([40, 40, 40], Simulate(Rule45, 120, windowEndMinute: 360).Blocks);
 
+    // --- bonus-into-current-block: Bonus Minutes go into the current block ---
+
+    private static readonly BreakRule Rule60 = new(true, 60, 15);
+
     [Fact]
-    public void BonusEarlyInABlockGivesANewPlan()
+    public void UserCaseBonusAtMinute2GivesBlocksOf75And60()
     {
-        // Spec scenario "Bonus early in a block": 30 Bonus Minutes at 20 of 40 minutes give T = 150, k = 4, 38 minutes.
+        // Spec scenario "Bonus early in the first block" (the report of the user, 2026-12-29): 120 minutes, 60/15, +15 at
+        // minute 2. Before the change: T = 135 gave 3 blocks of 45 and the countdown 43.
+        var day = Simulate(Rule60, 120, bonusAt: (2, 15));
+        Assert.Equal([75, 60], day.Blocks);
+        Assert.Equal((70, 5), day.Warnings[0]);
+    }
+
+    [Fact]
+    public void UserCaseCountdownIs73AfterTheBonus()
+    {
+        var state = BreakState.Empty with { LastUseUtc = At(0) };
+        state = BreakPlanner.Tick(Rule60, state, At(0), Tick(true, 120, 0, null, 0)).State;
+        Assert.Equal(60, state.PlannedUseMinutes);
+        state = BreakPlanner.CountMinutes(Rule60, state, At(2), 2).State;
+        state = BreakPlanner.Tick(Rule60, state, At(2), Tick(true, 120, 2, null, 2, bonus: 15)).State;
+        Assert.Equal(75, state.PlannedUseMinutes);
+        Assert.Equal(73 * 60, BreakCountdown.SecondsUntilBreak(Rule60, state, At(2), Tick(true, 120, 2, null, 2, bonus: 15), 0));
+    }
+
+    [Fact]
+    public void BonusOneMinuteBeforeABreakMovesItLater()
+    {
+        // Spec scenario "Bonus before a Break": 90 minutes, 45/10, +30 at 44 of 45 minutes.
+        var day = Simulate(Rule45, 90, bonusAt: (44, 30));
+        Assert.Equal([75, 45], day.Blocks);
+    }
+
+    [Fact]
+    public void SixtyBonusMinutesInOneBlockGiveABlockOf120()
+    {
+        // Accepted by the user: a block with Bonus Minutes can be longer than N.
+        var day = Simulate(Rule60, 120, bonusAt: (2, 60));
+        Assert.Equal([120, 60], day.Blocks);
+    }
+
+    [Fact]
+    public void BonusEarlyInABlockMovesTheBreakPointLater()
+    {
+        // 30 Bonus Minutes at 20 of 40 minutes: the Break Point is 70. The next plan has 80 minutes: 2 blocks of 40.
         var day = Simulate(Rule45, 120, bonusAt: (20, 30));
-        Assert.Equal(38, day.Blocks[0]);
-        Assert.Equal((33, 5), day.Warnings[0]);
-        Assert.Equal(150, day.Blocks.Sum());
-        Assert.Equal(4, day.Blocks.Count);
+        Assert.Equal([70, 40, 40], day.Blocks);
+        Assert.Equal((65, 5), day.Warnings[0]);
     }
 
     [Fact]
-    public void BonusLateInABlockKeepsFiveMinutesOfWarning()
+    public void BonusLateInABlockMovesTheBreakPointLater()
     {
-        // At 34 of 40 minutes, no warning went out. +10 gives T = 130 → 44; +30 gives T = 150 → 38, clamped to 39.
         var day = Simulate(Rule45, 120, bonusAt: (34, 30));
-        Assert.Equal(39, day.Blocks[0]);
-        Assert.Equal((34, 5), day.Warnings[0]);
+        Assert.Equal([70, 40, 40], day.Blocks);
+        Assert.Equal((65, 5), day.Warnings[0]);
     }
 
     [Fact]
-    public void BonusAfterTheWarningKeepsTheBreakPoint()
+    public void BonusAfterTheWarningMovesTheBreakAndGivesNewWarnings()
     {
-        // The 5-minute warning went out at 35; the bonus at 37 does not move the Break at 40.
+        // The 5-minute warning went out at 35. The bonus at 37 moves the Break to 70, and the warnings come again.
         var day = Simulate(Rule45, 120, bonusAt: (37, 30));
-        Assert.Equal(40, day.Blocks[0]);
-        Assert.Equal(150, day.Blocks.Sum());
+        Assert.Equal([70, 40, 40], day.Blocks);
+        Assert.Equal([(35, 5), (65, 5), (69, 1)], day.Warnings.Take(3).ToList());
     }
 
     [Fact]
-    public void BonusInTheLastBlockGivesAnotherBlock()
+    public void BonusDuringABreakGoesIntoTheNextBlock()
     {
-        // Blocks 40, 40; the third block starts at minute 101. +30 at minute 110 (9 minutes into it): T = 9 + 31 + 30 = 70.
+        // The first Break runs from minute 40 to 50. +30 at minute 45: the second block is 40 + 30.
+        var day = Simulate(Rule45, 120, bonusAt: (45, 30));
+        Assert.Equal([40, 70, 40], day.Blocks);
+    }
+
+    [Fact]
+    public void BonusInTheLastBlockGivesNoBreak()
+    {
+        // Blocks 40, 40; the third block starts at minute 101. +30 at minute 110: the block is 70, without a Break.
         var day = Simulate(Rule45, 120, bonusAt: (110, 30));
-        Assert.Equal(150, day.Blocks.Sum());
-        Assert.Equal([40, 40, 35, 35], day.Blocks);
+        Assert.Equal([40, 40, 70], day.Blocks);
+        Assert.Equal(4, day.Warnings.Count);
+    }
+
+    [Fact]
+    public void BonusInTheLastBlockOfTheUserCaseGivesNoBreak()
+    {
+        // 120 minutes, 60/15: the second block starts at minute 76. +15 at minute 100 makes it 75 minutes, without a Break.
+        var day = Simulate(Rule60, 120, bonusAt: (100, 15));
+        Assert.Equal([60, 75], day.Blocks);
+    }
+
+    [Fact]
+    public void ANewBasisKeepsTheBonusOfTheCycle()
+    {
+        // Point 75 with 15 Bonus Minutes of the cycle. The Schedule Window end moves (a new basis, no warning): the new plan
+        // puts the 15 minutes into the new Break Point again, so no Break comes earlier.
+        var state = BreakState.Empty with
+        {
+            ContinuousUseMinutes = 10, LastUseUtc = At(10), PlannedUseMinutes = 75, PlanBasis = "2026-12-08|120|-",
+            BonusDay = "2026-12-08", BonusSeenMinutes = 15, CycleBonusMinutes = 15,
+        };
+        var tick = new BreakTick(true, false, 125, null, MinutesUntilAllowanceEnd: 125, MinutesUntilWindowCap: 600,
+            PlanBasis: "2026-12-08|120|22:00", Day: "2026-12-08", BonusMinutes: 15);
+        var next = BreakPlanner.WithBreakPoint(Rule60, state, tick);
+        Assert.Equal(75, next.PlannedUseMinutes);
+        Assert.Equal(15, next.CycleBonusMinutes);
+    }
+
+    [Fact]
+    public void ALowerBonusKeepsTheBreakPoint()
+    {
+        var state = BreakState.Empty with
+        {
+            ContinuousUseMinutes = 10, PlannedUseMinutes = 75, PlanBasis = "b", BonusDay = "d", BonusSeenMinutes = 15, CycleBonusMinutes = 15,
+        };
+        var next = BreakPlanner.WithBreakPoint(Rule60, state, new BreakTick(true, false, 100, null, 100, PlanBasis: "b", Day: "d", BonusMinutes: 5));
+        Assert.Equal(75, next.PlannedUseMinutes);
+        Assert.Equal(5, next.BonusSeenMinutes);
+    }
+
+    [Fact]
+    public void ANewDayCountsTheBonusAsNew()
+    {
+        var state = BreakState.Empty with { BonusDay = "2026-12-07", BonusSeenMinutes = 30, LastUseUtc = At(0) };
+        var next = BreakPlanner.WithBreakPoint(Rule60, state,
+            new BreakTick(true, false, 135, null, 135, PlanBasis: "2026-12-08|120|-", Day: "2026-12-08", BonusMinutes: 15));
+        Assert.Equal(75, next.PlannedUseMinutes);
+        Assert.Equal(("2026-12-08", 15, 15), (next.BonusDay, next.BonusSeenMinutes, next.CycleBonusMinutes));
+    }
+
+    [Fact]
+    public void AStateFromBeforeTheChangeCountsTheBonusAsSeen()
+    {
+        // A stored point without a bonus day: its plan already had today's Bonus Minutes, so they are not new. The basis
+        // of the old format differs, so the cycle gets a new plan of all the remaining time (T = 135: 3 × 45), as before.
+        var state = BreakState.Empty with { ContinuousUseMinutes = 10, PlannedUseMinutes = 45, PlanBasis = "2026-12-08|135|-" };
+        var next = BreakPlanner.WithBreakPoint(Rule60, state,
+            new BreakTick(true, false, 125, null, 125, PlanBasis: "2026-12-08|120|-", Day: "2026-12-08", BonusMinutes: 15));
+        Assert.Equal(45, next.PlannedUseMinutes);
+        Assert.Equal(15, next.BonusSeenMinutes);
+        Assert.Equal(0, next.CycleBonusMinutes);
+    }
+
+    [Fact]
+    public void WithoutAnAllowanceCapTheBonusMovesNothing()
+    {
+        var state = BreakState.Empty with { ContinuousUseMinutes = 10, PlannedUseMinutes = 60, PlanBasis = "2026-12-08|-|-" };
+        var next = BreakPlanner.WithBreakPoint(Rule60, state,
+            new BreakTick(true, false, null, null, null, PlanBasis: "2026-12-08|-|-", Day: "2026-12-08", BonusMinutes: 15));
+        Assert.Equal(60, next.PlannedUseMinutes);
+    }
+
+    [Fact]
+    public void ResetCycleKeepsTheSeenBonus()
+    {
+        var state = BreakState.Empty with
+        {
+            ContinuousUseMinutes = 20, PlannedUseMinutes = 75, BonusDay = "d", BonusSeenMinutes = 15, CycleBonusMinutes = 15,
+        };
+        var reset = state.ResetCycle();
+        Assert.Equal(("d", 15, 0), (reset.BonusDay, reset.BonusSeenMinutes, reset.CycleBonusMinutes));
+        Assert.Equal(15, state.ClearPlan().CycleBonusMinutes);
+        // A cycle without use keeps its Bonus Minutes: none of them were used.
+        Assert.Equal(15, (state with { ContinuousUseMinutes = 0 }).ResetCycle().CycleBonusMinutes);
     }
 
     [Fact]

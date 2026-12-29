@@ -75,11 +75,13 @@ export function formatCountdown(milliseconds: number): string {
 }
 
 /**
- * The line of the Break Plan of today (even-break-pacing, design D8), for example "Heute: 3 × 40 Min., 2 Pausen" or
- * "Heute: 3 × 43–44 Min., 2 Pausen". Null without a plan (or from an older host without the field).
+ * The line of the Break Plan of today (even-break-pacing, design D8), for example "Heute: 3 × 40 Min., 2 Pausen",
+ * "Heute: 3 × 43–44 Min., 2 Pausen" or "Heute: 2 × 60 Min. + 15 Min. Bonus, 1 Pause" (bonus-into-current-block, design
+ * D5). Null without a plan (or from an older host without the field).
  */
 export function breakPlanText(plan: BreakPlan | null | undefined): string | null {
   if (!plan || plan.blocks < 1) return null
-  const shortest = Math.floor(plan.playMinutes / plan.blocks)
-  return t.breakPlan(plan.blocks, shortest, plan.blockMinutes, plan.breaks)
+  const bonus = Math.max(0, plan.bonusMinutes ?? 0)
+  const shortest = Math.floor((plan.playMinutes - bonus) / plan.blocks)
+  return t.breakPlan(plan.blocks, shortest, plan.blockMinutes, plan.breaks, bonus)
 }

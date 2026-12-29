@@ -422,6 +422,19 @@ describe('breakPlanText', () => {
     expect(breakPlanText({ blocks: 1, blockMinutes: 30, breaks: 0, playMinutes: 30 })).toBe('Heute: 1 × 30 Min., keine Pause')
   })
 
+  // bonus-into-current-block, task 4.2: the Bonus Minutes add no block and no Break.
+  it('names the Bonus Minutes on top of the blocks', () => {
+    expect(breakPlanText({ blocks: 2, blockMinutes: 60, breaks: 1, playMinutes: 135, bonusMinutes: 15 })).toBe(
+      'Heute: 2 × 60 Min. + 15 Min. Bonus, 1 Pause',
+    )
+    expect(breakPlanText({ blocks: 3, blockMinutes: 44, breaks: 2, playMinutes: 160, bonusMinutes: 30 })).toBe(
+      'Heute: 3 × 43–44 Min. + 30 Min. Bonus, 2 Pausen',
+    )
+    expect(breakPlanText({ blocks: 3, blockMinutes: 40, breaks: 2, playMinutes: 120, bonusMinutes: 0 })).toBe(
+      'Heute: 3 × 40 Min., 2 Pausen',
+    )
+  })
+
   it('gives no text without a plan', () => {
     expect(breakPlanText(null)).toBeNull()
     expect(breakPlanText(undefined)).toBeNull()

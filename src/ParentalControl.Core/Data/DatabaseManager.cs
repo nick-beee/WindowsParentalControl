@@ -536,6 +536,14 @@ public static class DatabaseManager
             ("break_state", "plan_basis", "ALTER TABLE break_state ADD COLUMN plan_basis TEXT NULL;"),
             ("category_break_state", "planned_play_minutes", "ALTER TABLE category_break_state ADD COLUMN planned_play_minutes INTEGER NULL;"),
             ("category_break_state", "plan_basis", "ALTER TABLE category_break_state ADD COLUMN plan_basis TEXT NULL;"),
+            // bonus-into-current-block (design D2): the day of the seen Bonus Minutes, the seen Bonus Minutes, and the Bonus
+            // Minutes in the Break Point of the cycle. Null: a state from before the change (design D6).
+            ("break_state", "bonus_day", "ALTER TABLE break_state ADD COLUMN bonus_day TEXT NULL;"),
+            ("break_state", "bonus_seen_minutes", "ALTER TABLE break_state ADD COLUMN bonus_seen_minutes INTEGER NULL;"),
+            ("break_state", "cycle_bonus_minutes", "ALTER TABLE break_state ADD COLUMN cycle_bonus_minutes INTEGER NULL;"),
+            ("category_break_state", "bonus_day", "ALTER TABLE category_break_state ADD COLUMN bonus_day TEXT NULL;"),
+            ("category_break_state", "bonus_seen_minutes", "ALTER TABLE category_break_state ADD COLUMN bonus_seen_minutes INTEGER NULL;"),
+            ("category_break_state", "cycle_bonus_minutes", "ALTER TABLE category_break_state ADD COLUMN cycle_bonus_minutes INTEGER NULL;"),
             // category-allow-deny (design D8): the Category Mode, and the truth columns of an App Rule. The columns category
             // and is_blocked keep the Legacy Shape, so an older version reads the same blocks after a rollback. All are
             // nullable, because an older version writes rows without them.

@@ -215,13 +215,16 @@ export const BREAK_BREAK_MINUTES = { min: 5, max: 120 } as const
 
 /**
  * The Break Plan of today (even-break-pacing, design D8): `blocks` blocks for `playMinutes` minutes with `breaks` Breaks.
- * The first blocks have `blockMinutes` minutes; the others are at most 1 minute shorter.
+ * The first blocks have `blockMinutes` minutes; the others are at most 1 minute shorter. `playMinutes` includes today's
+ * `bonusMinutes`, which go into a block and add no block and no Break (bonus-into-current-block, design D5). An older
+ * host sends no `bonusMinutes`.
  */
 export interface BreakPlan {
   blocks: number
   blockMinutes: number
   breaks: number
   playMinutes: number
+  bonusMinutes?: number
 }
 
 /** One item of GET /api/admin/breaks: the Break Rule and the Break state of one Restricted User. */

@@ -33,7 +33,7 @@ public static class TodayBreakPlans
         return Math.Max(reported, granted);
     }
 
-    /// <summary>The Break Plan of the session of the user today, or null.</summary>
+    /// <summary>The Break Plan of the session of the user today, or null. The Bonus Minutes add no block (bonus-into-current-block, design D5).</summary>
     public static BreakPace? Session(DbSession db, string deviceId, PolicyUserRow user, BreakRule rule, DateOnly today)
     {
         var (daily, start, end) = TodayLimit(db, user.Id, today);
@@ -41,11 +41,14 @@ public static class TodayBreakPlans
             TodayBonus(db, deviceId, user.Sid, user.Id, today), start, end);
     }
 
-    /// <summary>The Break Plan of a category of the user today, or null without a Category Limit today.</summary>
+    /// <summary>
+    /// The Break Plan of a category of the user today, or null without a Category Limit today. The Bonus Minutes add no
+    /// block (change <c>bonus-into-current-block</c>, design D5).
+    /// </summary>
     public static BreakPace? Category(DailyLimit? limit, CategoryBreakRule? rule, int bonusMinutes, DateOnly today) =>
         rule is null || limit?.MinutesOn(today) is not { } minutes
             ? null
-            : BreakPacing.CategoryDayPlan(rule.Enabled, rule.UseMinutes, rule.BreakMinutes, minutes + Math.Max(0, bonusMinutes));
+            : BreakPacing.CategoryDayPlan(rule.Enabled, rule.UseMinutes, rule.BreakMinutes, minutes, bonusMinutes);
 
     private static TimeOnly? Time(string text) =>
         TimeOnly.TryParseExact(text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : null;

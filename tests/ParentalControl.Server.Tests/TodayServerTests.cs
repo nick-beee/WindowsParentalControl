@@ -603,6 +603,9 @@ public class TodayServerTests
         JsonElement Plan(JsonElement list) => Assert.Single(list.EnumerateArray()).GetProperty("todayPlan");
         var plan = Plan(await AdminSide.GetJsonAsync(admin, AdminSide.DevicePath(pc, "/breaks")));
         Assert.Equal(150, plan.GetProperty("playMinutes").GetInt32());
+        // bonus-into-current-block, design D5: the 30 Bonus Minutes add no block.
+        Assert.Equal(30, plan.GetProperty("bonusMinutes").GetInt32());
+        Assert.Equal(3, plan.GetProperty("blocks").GetInt32());
 
         // The case of 2026-12-08: an exception of 150 minutes (120 + the bonus by hand) and the Bonus Grant of 30.
         server.Database.Write(db => PolicyRepository.UpsertScheduleException(db, user.Id,

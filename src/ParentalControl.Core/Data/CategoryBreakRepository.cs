@@ -117,7 +117,7 @@ public static class CategoryBreakRepository
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             SELECT category, play_minutes, last_play_utc, break_started_utc, break_ends_utc, suspended_any, warned_5, warned_1,
-                planned_play_minutes, plan_basis
+                planned_play_minutes, plan_basis, bonus_day, bonus_seen_minutes, cycle_bonus_minutes
             FROM category_break_state WHERE user_id = @user
             """;
         cmd.Parameters.AddWithValue("@user", userId);
@@ -136,7 +136,10 @@ public static class CategoryBreakRepository
                 reader.GetInt32(6) != 0,
                 reader.GetInt32(7) != 0,
                 reader.IsDBNull(8) ? null : reader.GetInt32(8),
-                reader.IsDBNull(9) ? null : reader.GetString(9));
+                reader.IsDBNull(9) ? null : reader.GetString(9),
+                reader.IsDBNull(10) ? null : reader.GetString(10),
+                reader.IsDBNull(11) ? 0 : reader.GetInt32(11),
+                reader.IsDBNull(12) ? 0 : reader.GetInt32(12));
         }
         return states;
     }
@@ -148,11 +151,12 @@ public static class CategoryBreakRepository
         cmd.CommandText = """
             INSERT INTO category_break_state
                 (user_id, category, play_minutes, last_play_utc, break_started_utc, break_ends_utc, suspended_any, warned_5, warned_1,
-                 planned_play_minutes, plan_basis)
-            VALUES (@user, @category, @play, @last, @start, @end, @any, @w5, @w1, @planned, @basis)
+                 planned_play_minutes, plan_basis, bonus_day, bonus_seen_minutes, cycle_bonus_minutes)
+            VALUES (@user, @category, @play, @last, @start, @end, @any, @w5, @w1, @planned, @basis, @bonusDay, @bonusSeen, @cycleBonus)
             ON CONFLICT(user_id, category) DO UPDATE SET
                 play_minutes = @play, last_play_utc = @last, break_started_utc = @start, break_ends_utc = @end,
-                suspended_any = @any, warned_5 = @w5, warned_1 = @w1, planned_play_minutes = @planned, plan_basis = @basis
+                suspended_any = @any, warned_5 = @w5, warned_1 = @w1, planned_play_minutes = @planned, plan_basis = @basis,
+                bonus_day = @bonusDay, bonus_seen_minutes = @bonusSeen, cycle_bonus_minutes = @cycleBonus
             """;
         cmd.Parameters.AddWithValue("@user", userId);
         cmd.Parameters.AddWithValue("@category", category.ToString());
@@ -165,6 +169,9 @@ public static class CategoryBreakRepository
         cmd.Parameters.AddWithValue("@w1", state.Warned1 ? 1 : 0);
         cmd.Parameters.AddWithValue("@planned", (object?)state.PlannedPlayMinutes ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@basis", (object?)state.PlanBasis ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@bonusDay", (object?)state.BonusDay ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@bonusSeen", state.BonusSeenMinutes);
+        cmd.Parameters.AddWithValue("@cycleBonus", state.CycleBonusMinutes);
         cmd.ExecuteNonQuery();
     }
 
