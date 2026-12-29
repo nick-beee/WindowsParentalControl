@@ -247,11 +247,20 @@ If the Category Limit of a category ends in the same tick as its Category Break 
 - **THEN** a Games Category Break starts and suspends Minecraft
 
 ### Requirement: Bonus Minutes and Grace Requests do not skip a Category Break
-Bonus Minutes, a Bonus Grant of the Policy Server and an approved Grace Request SHALL NOT change the Category Play Time, SHALL NOT end a running Category Break and SHALL NOT move a Category Break for which a warning went out. Else they can change the Break Plan of a category with a Category Limit, as "The Break Point of a Category Break stays fixed" states. The child SHALL have no request that ends a Category Break.
+Bonus Minutes, a Bonus Grant of the Policy Server and an approved Grace Request SHALL NOT change the Category Play Time, SHALL NOT end a running Category Break, SHALL NOT add a Category Break and SHALL NOT move a Category Break earlier. For a category with a Category Limit, new Bonus Minutes SHALL go into the current block: the system SHALL move the Break Point later by their minutes, also after a warning. The child SHALL have no request that ends a Category Break.
 
 #### Scenario: Bonus during a Category Break
 - **WHEN** a Games Category Break runs until 15:15 and the parent approves 30 Bonus Minutes at 15:05
 - **THEN** the Games Category Break still ends at 15:15 and the game stays suspended until then
+- **AND** the next Games block is 30 minutes longer than the Break Plan gives
+
+#### Scenario: Bonus in the last Games block
+- **WHEN** the Games Category Limit is 100 minutes, the Games rule is 45/10, the third Games block of 33 minutes runs, and the parent approves 30 Bonus Minutes
+- **THEN** the third Games block is 63 minutes, and the child gets no Category Break warning and no Games Category Break before the Games Category Limit ends
+
+#### Scenario: Category without a limit
+- **WHEN** Video has no Category Limit, the Video rule is 30/10, and the parent approves 30 Bonus Minutes
+- **THEN** the Break Point of Video stays 30 minutes
 
 ### Requirement: The parent ends a running Category Break
 The parent SHALL be able to end a running Category Break from the web admin, from Telegram and, in Server Mode, with the Server Command `end_category_break`. Then the system SHALL end the Category Break at once, SHALL set its Category Play Time to 0, and SHALL resume its processes as at the end time.
@@ -288,7 +297,7 @@ When the parent turns a Category Break Rule off or removes it, the system SHALL 
 - **AND** the Category Break starts 5 minutes later
 
 ### Requirement: Category Break state survives a service restart
-The system SHALL store the Category Break Rules, the Category Play Time, the time of the last counted play, the Break Point of the cycle and its basis, the start and the end of a running Category Break, and the warnings sent, per user and category. After a service start, a running Category Break SHALL continue until its stored end time, and the system SHALL suspend the processes of its category again within 70 seconds.
+The system SHALL store the Category Break Rules, the Category Play Time, the time of the last counted play, the Break Point of the cycle and its basis, the Bonus Minutes already in a Break Point, the start and the end of a running Category Break, and the warnings sent, per user and category. After a service start, a running Category Break SHALL continue until its stored end time, and the system SHALL suspend the processes of its category again within 70 seconds.
 
 #### Scenario: Restart during a Category Break
 - **WHEN** a Games Category Break runs until 15:15 and the service restarts at 15:04
@@ -297,6 +306,10 @@ The system SHALL store the Category Break Rules, the Category Play Time, the tim
 #### Scenario: Restart before a Category Break
 - **WHEN** the Category Play Time of Games is 30 minutes and the service restarts at once
 - **THEN** the Category Play Time of Games is 30 minutes after the restart
+
+#### Scenario: Restart after a bonus
+- **WHEN** 30 Bonus Minutes moved the Break Point of Games from 34 to 64 minutes and the service restarts
+- **THEN** the Break Point of Games is still 64 minutes after the restart, and the same 30 Bonus Minutes do not move it again
 
 ### Requirement: Admin API for Category Breaks
 The system SHALL have the routes `GET /api/admin/category-breaks` (the Category Break Rules and the state of each Restricted User, for each App Category except System), `PUT /api/admin/category-breaks/{userId}/{category}` (`enabled`, `useMinutes`, `breakMinutes`) and `POST /api/admin/category-breaks/{userId}/{category}/end`. Each route SHALL require an Admin Session. In Server Mode the routes on the PC SHALL be off, as each local admin route is.
@@ -325,7 +338,7 @@ A value out of range, System or an unknown category SHALL give status 400 and no
 - **THEN** the system answers with status 409 and changes nothing
 
 ### Requirement: Admin card for Category Breaks
-The card "Pausen" of the web admin SHALL show, for each Restricted User, the Category Break Rule of each App Category except System (on or off, N, M) with fields that the parent can change, the state (the Category Play Time, or the end time of a running Category Break), and the Break Plan of today of a rule that is on for a category with a Category Limit. For a running Category Break it SHALL show a button that ends it. All texts SHALL be German.
+The card "Pausen" of the web admin SHALL show, for each Restricted User, the Category Break Rule of each App Category except System (on or off, N, M) with fields that the parent can change, the state (the Category Play Time, or the end time of a running Category Break), and the Break Plan of today of a rule that is on for a category with a Category Limit, with today's Bonus Minutes apart. For a running Category Break it SHALL show a button that ends it. All texts SHALL be German.
 
 #### Scenario: Parent sets a Games break
 - **WHEN** the parent turns on Games for `Kid` with N 60 and M 15 and saves
@@ -337,10 +350,14 @@ The card "Pausen" of the web admin SHALL show, for each Restricted User, the Cat
 
 #### Scenario: Plan of Games
 - **WHEN** the Games rule of `Kid` is on with 45/10 and the Games Category Limit of today is 100 minutes
-- **THEN** the item of Games has `todayPlan` `{ "blocks": 3, "blockMinutes": 34, "breaks": 2, "playMinutes": 100 }` and `breakPointMinutes`, and the card shows "Heute: 3 × 33–34 Min., 2 Pausen"
+- **THEN** the item of Games has `todayPlan` `{ "blocks": 3, "blockMinutes": 34, "breaks": 2, "playMinutes": 100, "bonusMinutes": 0 }` and `breakPointMinutes`, and the card shows "Heute: 3 × 33–34 Min., 2 Pausen"
+
+#### Scenario: Plan of Games with Bonus Minutes
+- **WHEN** the Games rule of `Kid` is on with 45/10, the Games Category Limit of today is 100 minutes, and today's Bonus Minutes are 30
+- **THEN** the item of Games has `todayPlan` `{ "blocks": 3, "blockMinutes": 34, "breaks": 2, "playMinutes": 130, "bonusMinutes": 30 }`, and the card shows "Heute: 3 × 33–34 Min. + 30 Min. Bonus, 2 Pausen"
 
 ### Requirement: Admin card on the Policy Server
-On the Policy Server the card SHALL show the Category Break Rules without the live state, with an end button for each rule that is on, and with the Break Plan of today from the Category Limits of the policy and the Bonus Minutes that the PC sent for today. If the selected PC does not have the feature `category_breaks`, the card SHALL say so and SHALL NOT let the parent turn a rule on.
+On the Policy Server the card SHALL show the Category Break Rules without the live state, with an end button for each rule that is on, and with the Break Plan of today from the Category Limits of the policy and the Bonus Minutes that the PC sent for today, with the same rule for the Bonus Minutes as the PC. If the selected PC does not have the feature `category_breaks`, the card SHALL say so and SHALL NOT let the parent turn a rule on.
 
 #### Scenario: Older PC selected
 - **WHEN** the parent selects a PC on the server that does not have the feature `category_breaks`
@@ -349,7 +366,11 @@ On the Policy Server the card SHALL show the Category Break Rules without the li
 
 #### Scenario: Plan on the server
 - **WHEN** the Games rule of `Kid` is on with 45/10 and the Games Category Limit of today in the policy is 90 minutes
-- **THEN** the item of Games has `todayPlan` `{ "blocks": 2, "blockMinutes": 45, "breaks": 1, "playMinutes": 90 }`
+- **THEN** the item of Games has `todayPlan` `{ "blocks": 2, "blockMinutes": 45, "breaks": 1, "playMinutes": 90, "bonusMinutes": 0 }`
+
+#### Scenario: Plan on the server with Bonus Minutes
+- **WHEN** the Games rule of `Kid` is on with 45/10, the Games Category Limit of today in the policy is 90 minutes, and the PC sent 30 Bonus Minutes for today
+- **THEN** the item of Games has `todayPlan` `{ "blocks": 2, "blockMinutes": 45, "breaks": 1, "playMinutes": 120, "bonusMinutes": 30 }`
 
 ### Requirement: Category Break texts follow the Language Preset
 The session messages of a Category Break (the warning, the start, the message during the break and the end) SHALL be fixed session texts of the Language Preset with the title `break_title`. `{name}` SHALL be the name of the category in the preset, and `{break_end}` the end of the Category Break in the Control Time Zone in the format `HH:mm`. Each text SHALL say that the programs are paused and stay open.
@@ -422,7 +443,7 @@ While the fallback lock of a Category Break runs for a user and a category, beca
 - **AND** after the unlock at 15:06, after the end of the break, the child gets no message of that Category Break that the system sent while the session was locked or between 15:00:10 and 15:05
 
 ### Requirement: The Break Plan of a category with a Category Limit
-If an App Category has a Category Limit today that has not ended, the system SHALL set the Break Point of each cycle of its Category Play Time from a Break Plan: T is the Category Play Time plus the remaining Category Limit with today's Bonus Minutes, k is T / N rounded up, and the Break Point is T / k rounded up. Without a Category Limit, or after it ended, the Break Point SHALL be N.
+If an App Category has a Category Limit today that has not ended, the system SHALL set the Break Point of each cycle of its Category Play Time from a Break Plan: T is the Category Play Time plus the remaining Category Limit, without the Bonus Minutes of the cycle. k is T / N rounded up, and the Break Point is T / k rounded up, plus the Bonus Minutes of the cycle. Without a Category Limit, or after it ended, the Break Point SHALL be N.
 
 #### Scenario: Games limit of 100 minutes
 - **WHEN** the Games Category Limit of today is 100 minutes, the Games rule is 45/10, and the child starts to play
@@ -438,15 +459,17 @@ If an App Category has a Category Limit today that has not ended, the system SHA
 - **THEN** the Break Point of the next cycle of Games is 45 minutes
 
 ### Requirement: The Break Point of a Category Break stays fixed
-The system SHALL keep the Break Point of a cycle of Category Play Time until the cycle ends. It SHALL compute it again only when the Category Limit of today (with its Bonus Minutes) or the day changes, or when the rule changes. After a Category Break warning of the cycle, it SHALL keep the Break Point. Else a new Break Point SHALL be at least the Category Play Time + 5 minutes and at most N.
+The system SHALL keep the Break Point of a cycle of Category Play Time until the cycle ends. It SHALL compute it again only when the Category Limit of today without its Bonus Minutes, the day or the rule changes. After a Category Break warning of the cycle, it SHALL keep the Break Point, except that new Bonus Minutes move it later. Else a new Break Point SHALL be at least the Category Play Time + 5 minutes and at most N plus the Bonus Minutes of the cycle.
 
 #### Scenario: Bonus during a Games block
-- **WHEN** the Break Point of Games is 34 minutes, the Category Play Time is 10 minutes, and the parent approves Bonus Minutes that give a new plan
-- **THEN** the system computes the Break Point of Games again
+- **WHEN** the Games Category Limit is 100 minutes, the Games rule is 45/10, the Break Point of Games is 34 minutes, the Category Play Time is 10 minutes, and the parent approves 30 Bonus Minutes
+- **THEN** the Break Point of Games is 64 minutes
+- **AND** the next Games blocks are 33 and 33 minutes
 
 #### Scenario: Bonus after the warning
-- **WHEN** the Break Point of Games is 34 minutes, the 5-minute warning went out, and the parent approves Bonus Minutes
-- **THEN** the Games Category Break starts at 34 minutes of Category Play Time
+- **WHEN** the Break Point of Games is 34 minutes, the 5-minute warning went out at 29 minutes, and the parent approves 30 Bonus Minutes at 31 minutes
+- **THEN** the Games Category Break starts at 64 minutes of Category Play Time
+- **AND** the child gets the 5-minute and the 1-minute Category Break warnings again before it
 
 ### Requirement: No Category Break shortly before the end of the Category Limit
 The system SHALL NOT start a Category Break and SHALL NOT send a Category Break warning if the Category Limit of its category ends 5 minutes or less after the Break Point. The child then plays to the end of the limit without a Category Break.

@@ -33,7 +33,7 @@ If an App Category has a Category Limit today that has not ended, the system SHA
 - **THEN** the Break Point of the next cycle of Games is 45 minutes
 
 ### Requirement: The Break Point of a Category Break stays fixed
-The system SHALL keep the Break Point of a cycle of Category Play Time until the cycle ends. It SHALL compute it again only when the Category Limit of today without its Bonus Minutes or the day changes, or when the rule changes. A change of the Bonus Minutes alone SHALL NOT give a new plan. After a Category Break warning of the cycle, it SHALL keep the Break Point, except that new Bonus Minutes move it later. Else a new Break Point SHALL be at least the Category Play Time + 5 minutes and at most N plus the Bonus Minutes of the cycle.
+The system SHALL keep the Break Point of a cycle of Category Play Time until the cycle ends. It SHALL compute it again only when the Category Limit of today without its Bonus Minutes, the day or the rule changes. After a Category Break warning of the cycle, it SHALL keep the Break Point, except that new Bonus Minutes move it later. Else a new Break Point SHALL be at least the Category Play Time + 5 minutes and at most N plus the Bonus Minutes of the cycle.
 
 #### Scenario: Bonus during a Games block
 - **WHEN** the Games Category Limit is 100 minutes, the Games rule is 45/10, the Break Point of Games is 34 minutes, the Category Play Time is 10 minutes, and the parent approves 30 Bonus Minutes
@@ -46,7 +46,7 @@ The system SHALL keep the Break Point of a cycle of Category Play Time until the
 - **AND** the child gets the 5-minute and the 1-minute Category Break warnings again before it
 
 ### Requirement: Category Break state survives a service restart
-The system SHALL store the Category Break Rules, the Category Play Time, the time of the last counted play, the Break Point of the cycle and its basis, the Bonus Minutes of the day that a Break Point already has with their day, the Bonus Minutes of the cycle, the start and the end of a running Category Break, and the warnings sent, per user and category. After a service start, a running Category Break SHALL continue until its stored end time, and the system SHALL suspend the processes of its category again within 70 seconds.
+The system SHALL store the Category Break Rules, the Category Play Time, the time of the last counted play, the Break Point of the cycle and its basis, the Bonus Minutes already in a Break Point, the start and the end of a running Category Break, and the warnings sent, per user and category. After a service start, a running Category Break SHALL continue until its stored end time, and the system SHALL suspend the processes of its category again within 70 seconds.
 
 #### Scenario: Restart during a Category Break
 - **WHEN** a Games Category Break runs until 15:15 and the service restarts at 15:04

@@ -114,7 +114,7 @@ The system SHALL store the Break Rule, Continuous Use, the time of the last use,
 - **THEN** the system counts today's Bonus Minutes as already in that Break Point
 
 ### Requirement: Admin API for Breaks
-The system SHALL have the routes `GET /api/admin/breaks` (Break Rule, state and Break Plan of today of each Restricted User), `PUT /api/admin/breaks/{userId}` (`enabled`, `useMinutes`, `breakMinutes`) and `POST /api/admin/breaks/{userId}/end`. Each route SHALL require an Admin Session. A value out of range SHALL give status 400 and no change. A user that is not a Restricted User SHALL give 404. The Break Plan of today SHALL have the blocks and Breaks of the daily allowance without the Bonus Minutes, and today's Bonus Minutes apart.
+The system SHALL have the routes `GET /api/admin/breaks` (Break Rule, state and Break Plan of today of each Restricted User), `PUT /api/admin/breaks/{userId}` (`enabled`, `useMinutes`, `breakMinutes`) and `POST /api/admin/breaks/{userId}/end`. Each route SHALL require an Admin Session. A value out of range SHALL give status 400 and no change. A user that is not a Restricted User SHALL give 404. `todayPlan` SHALL show today's Bonus Minutes apart from the blocks.
 
 #### Scenario: Read the rules
 - **WHEN** the parent sends `GET /api/admin/breaks` with a valid Admin Session
