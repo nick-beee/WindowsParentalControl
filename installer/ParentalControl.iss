@@ -2,7 +2,7 @@
 ; Requires Inno Setup 6.2+ (https://jrsoftware.org/isdownload.php)
 
 #define MyAppName      "Parental Control"
-#define MyAppVersion   "1.8.1"
+#define MyAppVersion   "1.8.2"
 #define MyAppPublisher "ParentalControl"
 #define MyAppExeName   "ParentalControl.Admin.exe"
 #define ServiceExeName "ParentalControl.Service.exe"
