@@ -55,7 +55,7 @@ public static class BreakRepository
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             SELECT continuous_use_minutes, last_use_utc, break_started_utc, break_ends_utc, warned_5, warned_1,
-                planned_use_minutes, plan_basis
+                planned_use_minutes, plan_basis, bonus_day, bonus_seen_minutes, cycle_bonus_minutes
             FROM break_state WHERE user_id = @user
             """;
         cmd.Parameters.AddWithValue("@user", userId);
@@ -69,7 +69,10 @@ public static class BreakRepository
             reader.GetInt32(4) != 0,
             reader.GetInt32(5) != 0,
             reader.IsDBNull(6) ? null : reader.GetInt32(6),
-            reader.IsDBNull(7) ? null : reader.GetString(7));
+            reader.IsDBNull(7) ? null : reader.GetString(7),
+            reader.IsDBNull(8) ? null : reader.GetString(8),
+            reader.IsDBNull(9) ? 0 : reader.GetInt32(9),
+            reader.IsDBNull(10) ? 0 : reader.GetInt32(10));
     }
 
     public static void SaveState(int userId, BreakState state)
@@ -78,11 +81,12 @@ public static class BreakRepository
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO break_state (user_id, continuous_use_minutes, last_use_utc, break_started_utc, break_ends_utc, warned_5, warned_1,
-                planned_use_minutes, plan_basis)
-            VALUES (@user, @use, @last, @start, @end, @w5, @w1, @planned, @basis)
+                planned_use_minutes, plan_basis, bonus_day, bonus_seen_minutes, cycle_bonus_minutes)
+            VALUES (@user, @use, @last, @start, @end, @w5, @w1, @planned, @basis, @bonusDay, @bonusSeen, @cycleBonus)
             ON CONFLICT(user_id) DO UPDATE SET
                 continuous_use_minutes = @use, last_use_utc = @last, break_started_utc = @start,
-                break_ends_utc = @end, warned_5 = @w5, warned_1 = @w1, planned_use_minutes = @planned, plan_basis = @basis
+                break_ends_utc = @end, warned_5 = @w5, warned_1 = @w1, planned_use_minutes = @planned, plan_basis = @basis,
+                bonus_day = @bonusDay, bonus_seen_minutes = @bonusSeen, cycle_bonus_minutes = @cycleBonus
             """;
         cmd.Parameters.AddWithValue("@user", userId);
         cmd.Parameters.AddWithValue("@use", state.ContinuousUseMinutes);
@@ -93,6 +97,9 @@ public static class BreakRepository
         cmd.Parameters.AddWithValue("@w1", state.Warned1 ? 1 : 0);
         cmd.Parameters.AddWithValue("@planned", (object?)state.PlannedUseMinutes ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@basis", (object?)state.PlanBasis ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@bonusDay", (object?)state.BonusDay ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@bonusSeen", state.BonusSeenMinutes);
+        cmd.Parameters.AddWithValue("@cycleBonus", state.CycleBonusMinutes);
         cmd.ExecuteNonQuery();
     }
 }

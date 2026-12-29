@@ -211,7 +211,9 @@ public sealed class BreakEnforcer
             ScheduleEndUtc: inputs.ScheduleEndUtc,
             MinutesUntilAllowanceEnd: inputs.MinutesUntilAllowanceEnd,
             MinutesUntilWindowCap: inputs.MinutesUntilWindowCap,
-            PlanBasis: inputs.PlanBasis);
+            PlanBasis: inputs.PlanBasis,
+            Day: inputs.Day,
+            BonusMinutes: inputs.BonusMinutes);
         return BreakCountdown.SecondsUntilBreak(rule, state, DateTime.UtcNow, tick, secondsSinceCount);
     }
 
@@ -255,7 +257,9 @@ public sealed class BreakEnforcer
             ScheduleEndUtc: inputs.ScheduleEndUtc,
             MinutesUntilAllowanceEnd: inputs.MinutesUntilAllowanceEnd,
             MinutesUntilWindowCap: inputs.MinutesUntilWindowCap,
-            PlanBasis: inputs.PlanBasis);
+            PlanBasis: inputs.PlanBasis,
+            Day: inputs.Day,
+            BonusMinutes: inputs.BonusMinutes);
 
         var result = Apply(user.Id, (rule, state, now) => BreakPlanner.Tick(rule, state, now, tick));
         Run(user, result);
@@ -300,13 +304,18 @@ public sealed class BreakEnforcer
     /// allowance below 1440 minutes.</param>
     /// <param name="MinutesUntilWindowCap">The minutes to the Schedule Window end; null without a schedule or for an end at
     /// 23:59 or later.</param>
-    /// <param name="PlanBasis">The day, the allowance with its Bonus Minutes and the window end.</param>
+    /// <param name="PlanBasis">The day, the allowance without its Bonus Minutes and the window end
+    /// (bonus-into-current-block, design D1: a change of the Bonus Minutes alone gives no new plan).</param>
+    /// <param name="Day">Today in the Control Time Zone (yyyy-MM-dd).</param>
+    /// <param name="BonusMinutes">Today's Bonus Minutes (bonus-into-current-block, design D2).</param>
     internal readonly record struct TickInputs(
         int? MinutesUntilOtherLock,
         DateTime? ScheduleEndUtc,
         int? MinutesUntilAllowanceEnd,
         int? MinutesUntilWindowCap,
-        string PlanBasis);
+        string PlanBasis,
+        string Day,
+        int BonusMinutes);
 
     internal static TickInputs PlanInputs(int userId, Domain.Time.ControlClock clock)
     {
@@ -314,13 +323,15 @@ public sealed class BreakEnforcer
         var today = moment.Today;
         var day = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var limit = ScheduleRepository.GetEffectiveLimit(userId, moment.DayOfWeek, today);
-        if (limit is null) return new TickInputs(null, null, null, null, $"{day}|-|-");
+        if (limit is null) return new TickInputs(null, null, null, null, $"{day}|-|-", day, 0);
 
         var usage = UsageRepository.GetUsage(userId, today);
         var bonus = usage?.BonusMinutes ?? 0;
         var used = UsageLedger.Shared.AllowanceUsed(userId, today);
         var remainingDaily = Math.Max(0, limit.DailyMinutes + bonus - used);
-        var allowanceCap = BreakPacing.AllowanceCap(limit.DailyMinutes, bonus);
+        // bonus-into-current-block, design D1: the basis has the allowance without the Bonus Minutes. The planner puts new
+        // Bonus Minutes into the current block, so they add no Break and move no Break earlier.
+        var allowanceCap = BreakPacing.AllowanceCap(limit.DailyMinutes, 0);
         int? allowanceLeft = allowanceCap is null ? null : remainingDaily;
         var windowCaps = limit.ScheduleEnd < BreakPacing.NoWindowCapEnd;
         var basis = string.Join('|', day,
@@ -328,11 +339,11 @@ public sealed class BreakEnforcer
             windowCaps ? limit.ScheduleEnd.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) : "-");
 
         var now = moment.TimeOfDay;
-        if (now >= limit.ScheduleEnd) return new TickInputs(0, null, allowanceLeft, windowCaps ? 0 : null, basis);
+        if (now >= limit.ScheduleEnd) return new TickInputs(0, null, allowanceLeft, windowCaps ? 0 : null, basis, day, bonus);
         var remainingSchedule = (int)(limit.ScheduleEnd.ToTimeSpan() - now.ToTimeSpan()).TotalMinutes;
         var scheduleEndUtc = clock.ToUtc(today, limit.ScheduleEnd);
         return new TickInputs(Math.Min(remainingDaily, remainingSchedule), scheduleEndUtc, allowanceLeft,
-            windowCaps ? remainingSchedule : null, basis);
+            windowCaps ? remainingSchedule : null, basis, day, bonus);
     }
 
     /// <summary>The Break Plan of the whole day of the user for the web admin (design D8), or null.</summary>

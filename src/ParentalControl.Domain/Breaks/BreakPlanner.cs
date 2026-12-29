@@ -33,11 +33,15 @@ public sealed record BreakResult(BreakState State, IReadOnlyList<BreakAction> Ac
 /// <param name="MinutesUntilOtherLock">The minutes until the Allowance Time or the Schedule Window ends, or null without a limit.</param>
 /// <param name="ScheduleEndUtc">The end of today's Schedule Window, or null without a schedule.</param>
 /// <param name="MinutesUntilAllowanceEnd">The remaining Allowance Time (with today's Bonus Minutes), or null without a
-/// daily allowance below 1440 minutes: then there is no Break Plan (even-break-pacing, design D2).</param>
+/// daily allowance below 1440 minutes: then there is no Break Plan (even-break-pacing, design D2), and the Bonus Minutes
+/// move no Break Point.</param>
 /// <param name="MinutesUntilWindowCap">The minutes until today's Schedule Window end, or null if the window ends at 23:59
 /// or later or there is no schedule (design D3).</param>
-/// <param name="PlanBasis">The basis of the plan: the day, the allowance with its Bonus Minutes and the window end. A new
-/// basis gives a new plan (design D4). Null: the basis never changes.</param>
+/// <param name="PlanBasis">The basis of the plan: the day, the allowance without its Bonus Minutes and the window end. A
+/// new basis gives a new plan (design D4). Null: the basis never changes.</param>
+/// <param name="Day">Today in the Control Time Zone (yyyy-MM-dd): the day of <paramref name="BonusMinutes"/>. Null in a
+/// test without days.</param>
+/// <param name="BonusMinutes">Today's Bonus Minutes (bonus-into-current-block, design D2).</param>
 public readonly record struct BreakTick(
     bool SessionUnlocked,
     bool OtherLockInThisTick,
@@ -45,7 +49,9 @@ public readonly record struct BreakTick(
     DateTime? ScheduleEndUtc,
     int? MinutesUntilAllowanceEnd = null,
     int? MinutesUntilWindowCap = null,
-    string? PlanBasis = null);
+    string? PlanBasis = null,
+    string? Day = null,
+    int BonusMinutes = 0);
 
 /// <summary>The result of an end of a Break by the parent.</summary>
 public enum ParentEndOutcome
@@ -192,23 +198,34 @@ public static class BreakPlanner
     }
 
     /// <summary>
-    /// The state with the Break Point of the cycle (even-break-pacing, design D4). A stored point with the same basis
-    /// stays. After a warning of the cycle, the stored point stays also with a new basis, so the promise to the child
-    /// holds. Else the point comes from the Break Plan of the remaining time, at least 5 minutes ahead and at most N.
+    /// The state with the Break Point of the cycle (even-break-pacing, design D4; bonus-into-current-block, design D2, D3).
+    /// A stored point with the same basis stays. After a warning of the cycle, the stored point stays also with a new
+    /// basis, so the promise to the child holds. New Bonus Minutes move a stored point later by their minutes and clear
+    /// the warnings, so that new warnings come before the later Break. Else the point comes from the Break Plan of the
+    /// remaining time without the Bonus Minutes of the cycle, at least 5 minutes ahead and at most N, plus these Bonus
+    /// Minutes. Bonus Minutes never add a Break and never move a Break earlier.
     /// </summary>
     public static BreakState WithBreakPoint(BreakRule rule, BreakState state, BreakTick tick)
     {
-        if (state.PlannedUseMinutes is not null && (state.PlanBasis == tick.PlanBasis || state.Warned5))
-            return state.PlanBasis == tick.PlanBasis ? state : state with { PlanBasis = tick.PlanBasis };
+        var day = tick.Day ?? "";
+        var bonus = BonusPlacement.Of(state.BonusDay, state.BonusSeenMinutes, state.CycleBonusMinutes,
+            state.PlannedUseMinutes is not null, day, tick.BonusMinutes, tick.MinutesUntilAllowanceEnd is not null);
+        var seen = state with { BonusDay = day, BonusSeenMinutes = Math.Max(0, tick.BonusMinutes), PlanBasis = tick.PlanBasis };
 
-        // A warning from before this change promised N (a state without a stored point).
-        if (state.Warned5)
-            return state with { PlannedUseMinutes = rule.UseMinutes, PlanBasis = tick.PlanBasis };
+        // A warning from before even-break-pacing promised N (a state without a stored point).
+        int? kept = state.PlannedUseMinutes is { } stored && (state.PlanBasis == tick.PlanBasis || state.Warned5) ? stored
+            : state.PlannedUseMinutes is null && state.Warned5 ? rule.UseMinutes
+            : null;
+        if (kept is { } point)
+        {
+            var moved = seen with { PlannedUseMinutes = point + bonus.Unseen, CycleBonusMinutes = bonus.Total };
+            return bonus.Unseen > 0 ? moved with { Warned5 = false, Warned1 = false } : moved;
+        }
 
         var used = state.ContinuousUseMinutes;
-        var pace = BreakPacing.Plan(rule.UseMinutes, rule.BreakMinutes,
-            used + tick.MinutesUntilAllowanceEnd, used + tick.MinutesUntilWindowCap);
-        return state with { PlannedUseMinutes = BreakPacing.BreakPoint(rule.UseMinutes, used, pace), PlanBasis = tick.PlanBasis };
+        var planned = BonusPlacement.NewBreakPoint(rule.UseMinutes, rule.BreakMinutes, used,
+            used + tick.MinutesUntilAllowanceEnd, used + tick.MinutesUntilWindowCap, bonus.Total);
+        return seen with { PlannedUseMinutes = planned, CycleBonusMinutes = bonus.Total };
     }
 
     /// <summary>The Break Point of the state: the stored one, or N before the first tick of the cycle.</summary>

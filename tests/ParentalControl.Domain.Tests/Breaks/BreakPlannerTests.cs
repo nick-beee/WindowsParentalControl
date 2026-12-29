@@ -262,6 +262,20 @@ public class BreakPlannerTests
         Assert.Single(result.Actions.OfType<StartBreak>());
     }
 
+    [Fact]
+    public void BonusDuringABreakChangesNothing()
+    {
+        // bonus-into-current-block: spec scenario "Bonus during a Break". The Bonus Minutes go into the next block.
+        var running = BreakState.Empty with
+        {
+            ContinuousUseMinutes = 45, LastUseUtc = At(0), BreakStartedUtc = At(0), BreakEndsUtc = At(10), Warned5 = true, Warned1 = true,
+        };
+        var tick = Unlocked(untilOtherLock: 90) with { MinutesUntilAllowanceEnd = 90, Day = "d", BonusMinutes = 15 };
+        var result = BreakPlanner.Tick(Rule, running, At(5), tick);
+        Assert.Equal(At(10), result.State.BreakEndsUtc);
+        Assert.Equal(0, result.State.BonusSeenMinutes);
+    }
+
     // --- 1.5 End and changes ---
 
     private static BreakState Running(double start = 0, double minutes = 10) =>

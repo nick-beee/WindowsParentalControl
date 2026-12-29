@@ -32,15 +32,21 @@ public sealed record CategoryBreakResult(CategoryBreakState State, IReadOnlyList
 /// Limits): 0 if it ends in this tick. Null if the category has no limit, or if the limit already ended in an earlier tick
 /// (then only an exe with a longer App Limit can still add play time, and its Category Break applies).</param>
 /// <param name="ScheduleEndUtc">The end of today's Schedule Window, or null without a schedule.</param>
-/// <param name="PlanBasis">The basis of the Break Plan: the day and the Category Limit with its Bonus Minutes. A new basis
-/// gives a new plan (even-break-pacing, design D4, D7). Null: the basis never changes.</param>
+/// <param name="PlanBasis">The basis of the Break Plan: the day and the Category Limit without its Bonus Minutes. A new
+/// basis gives a new plan (even-break-pacing, design D4, D7). Null: the basis never changes.</param>
+/// <param name="Day">Today in the Control Time Zone (yyyy-MM-dd): the day of <paramref name="BonusMinutes"/>. Null in a
+/// test without days.</param>
+/// <param name="BonusMinutes">Today's Bonus Minutes of the Category Limit, 0 without a Category Limit
+/// (bonus-into-current-block, design D2).</param>
 public readonly record struct CategoryBreakTick(
     bool SessionBlocked,
     int? MinutesUntilSessionEnd,
     int? MinutesUntilSessionBreak,
     int? MinutesUntilCategoryLimit,
     DateTime? ScheduleEndUtc,
-    string? PlanBasis = null)
+    string? PlanBasis = null,
+    string? Day = null,
+    int BonusMinutes = 0)
 {
     /// <summary>A tick without a limit, a schedule and a session Break.</summary>
     public static CategoryBreakTick Free { get; } = new(false, null, null, null, null);
@@ -177,29 +183,41 @@ public static class CategoryBreakPlanner
     }
 
     /// <summary>
-    /// The basis of the Break Plan of a category (design D4, D7): the day and the Category Limit with its bonus. A reached
-    /// limit that no longer stops the play (<paramref name="limitEnded"/>) is a basis of its own: the Break Point becomes N.
+    /// The basis of the Break Plan of a category (design D4, D7): the day and the Category Limit without its Bonus Minutes
+    /// (bonus-into-current-block, design D1). A reached limit that no longer stops the play (<paramref name="limitEnded"/>)
+    /// is a basis of its own: the Break Point becomes N.
     /// </summary>
     public static string PlanBasis(string day, int? limitMinutes, bool limitEnded) =>
         $"{day}|{limitMinutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}{(limitEnded ? "|ended" : "")}";
 
     /// <summary>
-    /// The state with the Break Point of the cycle (even-break-pacing, design D4, D7). A stored point with the same basis
-    /// stays; after a warning of the cycle it stays also with a new basis. Else the point comes from the Break Plan of the
-    /// Category Play Time and the remaining Category Limit (N without a limit), at least 5 minutes ahead and at most N.
+    /// The state with the Break Point of the cycle (even-break-pacing, design D4, D7; bonus-into-current-block, design D2,
+    /// D3). A stored point with the same basis stays; after a warning of the cycle it stays also with a new basis. New
+    /// Bonus Minutes move a stored point later by their minutes and clear the warnings. Else the point comes from the Break
+    /// Plan of the Category Play Time and the remaining Category Limit without the Bonus Minutes of the cycle (N without a
+    /// limit), at least 5 minutes ahead and at most N, plus these Bonus Minutes.
     /// </summary>
     public static CategoryBreakState WithBreakPoint(CategoryBreakRule rule, CategoryBreakState state, CategoryBreakTick tick)
     {
-        if (state.PlannedPlayMinutes is not null && (state.PlanBasis == tick.PlanBasis || state.Warned5))
-            return state.PlanBasis == tick.PlanBasis ? state : state with { PlanBasis = tick.PlanBasis };
+        var day = tick.Day ?? "";
+        var bonus = BonusPlacement.Of(state.BonusDay, state.BonusSeenMinutes, state.CycleBonusMinutes,
+            state.PlannedPlayMinutes is not null, day, tick.BonusMinutes, tick.MinutesUntilCategoryLimit is not null);
+        var seen = state with { BonusDay = day, BonusSeenMinutes = Math.Max(0, tick.BonusMinutes), PlanBasis = tick.PlanBasis };
 
-        // A warning from before this change promised N (a state without a stored point).
-        if (state.Warned5)
-            return state with { PlannedPlayMinutes = rule.UseMinutes, PlanBasis = tick.PlanBasis };
+        // A warning from before even-break-pacing promised N (a state without a stored point).
+        int? kept = state.PlannedPlayMinutes is { } stored && (state.PlanBasis == tick.PlanBasis || state.Warned5) ? stored
+            : state.PlannedPlayMinutes is null && state.Warned5 ? rule.UseMinutes
+            : null;
+        if (kept is { } point)
+        {
+            var moved = seen with { PlannedPlayMinutes = point + bonus.Unseen, CycleBonusMinutes = bonus.Total };
+            return bonus.Unseen > 0 ? moved with { Warned5 = false, Warned1 = false } : moved;
+        }
 
         var played = state.PlayMinutes;
-        var pace = BreakPacing.Plan(rule.UseMinutes, rule.BreakMinutes, played + tick.MinutesUntilCategoryLimit, null);
-        return state with { PlannedPlayMinutes = BreakPacing.BreakPoint(rule.UseMinutes, played, pace), PlanBasis = tick.PlanBasis };
+        var planned = BonusPlacement.NewBreakPoint(rule.UseMinutes, rule.BreakMinutes, played,
+            played + tick.MinutesUntilCategoryLimit, null, bonus.Total);
+        return seen with { PlannedPlayMinutes = planned, CycleBonusMinutes = bonus.Total };
     }
 
     /// <summary>The Category Break suspended a process: the end message goes out at its end.</summary>

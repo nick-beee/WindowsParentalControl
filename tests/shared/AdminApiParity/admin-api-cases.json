@@ -948,7 +948,8 @@
             "blocks": 3,
             "blockMinutes": 40,
             "breaks": 2,
-            "playMinutes": 120
+            "playMinutes": 120,
+            "bonusMinutes": 0
           },
           "offToday": false
         }
@@ -977,7 +978,8 @@
           "blocks": 3,
           "blockMinutes": 40,
           "breaks": 2,
-          "playMinutes": 120
+          "playMinutes": 120,
+          "bonusMinutes": 0
         },
         "offToday": false
       },
@@ -1054,7 +1056,8 @@
                 "blocks": 3,
                 "blockMinutes": 40,
                 "breaks": 2,
-                "playMinutes": 120
+                "playMinutes": 120,
+                "bonusMinutes": 0
               }
             }
           ],
@@ -1084,7 +1087,8 @@
           "blocks": 3,
           "blockMinutes": 40,
           "breaks": 2,
-          "playMinutes": 120
+          "playMinutes": 120,
+          "bonusMinutes": 0
         }
       },
       "capture": {

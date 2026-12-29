@@ -570,10 +570,10 @@ public class CategoryBreakPlannerTests
     [Fact]
     public void Nothing_but_play_and_the_parent_changes_a_running_Category_Break()
     {
-        // Spec scenario "Bonus during a Category Break": the planner has no input for Bonus Minutes; the break runs on.
+        // Spec scenario "Bonus during a Category Break": the Bonus Minutes of the tick change no running break.
         var state = Running(0);
         for (var m = 1; m < 15; m++)
-            state = CategoryBreakPlanner.Tick(Games, state, At(m), Free).State;
+            state = CategoryBreakPlanner.Tick(Games, state, At(m), Free with { MinutesUntilCategoryLimit = 60, Day = "d", BonusMinutes = 30 }).State;
         Assert.True(state.IsBreakRunning(At(14.9)));
         Assert.Equal(At(15), state.BreakEndsUtc);
     }

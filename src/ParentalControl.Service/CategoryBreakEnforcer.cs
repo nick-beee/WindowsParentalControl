@@ -153,11 +153,12 @@ public sealed class CategoryBreakEnforcer
         EnsureStarted();
         var list = new List<CategoryBreakStatus>();
         DayLimits? dayLimits = null;
+        var bonus = 0;
         try
         {
             var today = ControlTime.Current.Today;
-            dayLimits = CategoryConfigCache.Current.Calculator.Evaluate(today, UsageLedger.Shared.CategoryUsage(userId, today),
-                UsageRepository.GetUsage(userId, today)?.BonusMinutes ?? 0);
+            bonus = Math.Max(0, UsageRepository.GetUsage(userId, today)?.BonusMinutes ?? 0);
+            dayLimits = CategoryConfigCache.Current.Calculator.Evaluate(today, UsageLedger.Shared.CategoryUsage(userId, today), bonus);
         }
         catch (Exception ex)
         {
@@ -169,8 +170,10 @@ public sealed class CategoryBreakEnforcer
             // A rule that changed outside the enforcer runs its change step here; its actions (an end) must not get lost.
             RunActions(userId, category, result.Actions);
             var s = result.State;
+            // bonus-into-current-block, design D5: the blocks of the limit without the Bonus Minutes, the bonus on top.
             var plan = effective is null ? null
-                : BreakPacing.CategoryDayPlan(effective.Enabled, effective.UseMinutes, effective.BreakMinutes, dayLimits?.CategoryLimit(category)?.LimitMinutes);
+                : BreakPacing.CategoryDayPlan(effective.Enabled, effective.UseMinutes, effective.BreakMinutes,
+                    dayLimits?.CategoryLimit(category)?.LimitMinutes - bonus, bonus);
             // bedtime-extension, design D5: the admin sees the stored rule and the day off as its own flag.
             list.Add(new CategoryBreakStatus(category, CategoryBreakRepository.GetRule(userId, category), s.PlayMinutes, s.BreakStartedUtc,
                 s.BreakEndsUtc, plan, s.PlannedPlayMinutes, BreakEnforcer.IsOffToday(userId)));
@@ -371,15 +374,16 @@ public sealed class CategoryBreakEnforcer
         var (minutesUntilSessionEnd, scheduleEndUtc) = BreakEnforcer.OtherLockTimes(user.Id, clock);
         var minutesUntilSessionBreak = _breaks.MinutesUntilNextBreak(user.Id);
         var today = clock.Today;
-        var dayLimits = config.Calculator.Evaluate(today, UsageLedger.Shared.CategoryUsage(user.Id, today),
-            UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0);
+        var bonus = Math.Max(0, UsageRepository.GetUsage(user.Id, today)?.BonusMinutes ?? 0);
+        var dayLimits = config.Calculator.Evaluate(today, UsageLedger.Shared.CategoryUsage(user.Id, today), bonus);
 
         var day = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         foreach (var category in categories)
         {
-            // even-break-pacing, design D4, D7: the basis of the plan is the day and the Category Limit with its bonus.
-            // A reached limit that no longer stops the play (an exe with a longer App Limit) is a new basis: the Break Point
-            // of the limit plan no longer applies.
+            // even-break-pacing, design D4, D7: the basis of the plan is the day and the Category Limit. A reached limit that
+            // no longer stops the play (an exe with a longer App Limit) is a new basis: the Break Point of the limit plan no
+            // longer applies. bonus-into-current-block, design D1: the basis has the limit without the Bonus Minutes, which
+            // the Category Limit has; the planner puts new Bonus Minutes into the current block.
             var limitMinutes = dayLimits.CategoryLimit(category)?.LimitMinutes;
             var minutesUntilLimit = MinutesUntilCategoryLimit(user.Id, category, dayLimits);
             var tick = new CategoryBreakTick(
@@ -388,7 +392,9 @@ public sealed class CategoryBreakEnforcer
                 MinutesUntilSessionBreak: minutesUntilSessionBreak,
                 MinutesUntilCategoryLimit: minutesUntilLimit,
                 ScheduleEndUtc: scheduleEndUtc,
-                PlanBasis: CategoryBreakPlanner.PlanBasis(day, limitMinutes, limitEnded: limitMinutes is not null && minutesUntilLimit is null));
+                PlanBasis: CategoryBreakPlanner.PlanBasis(day, limitMinutes - bonus, limitEnded: limitMinutes is not null && minutesUntilLimit is null),
+                Day: day,
+                BonusMinutes: limitMinutes is null ? 0 : bonus);
             var result = Apply(user.Id, category, (rule, state, now) => CategoryBreakPlanner.Tick(rule, state, now, tick));
             RunActions(user.Id, category, result.Actions, user, unlocked);
         }

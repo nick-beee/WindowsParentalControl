@@ -107,7 +107,7 @@ public class BreakPacingTests
 
     [Theory]
     [InlineData(120, 0, "08:00", "20:00", 3, 40)]
-    [InlineData(120, 15, "08:00", "20:00", 3, 45)]
+    [InlineData(120, 15, "08:00", "20:00", 3, 40)]
     [InlineData(120, 0, "18:00", "20:00", 3, 34)]
     [InlineData(120, 0, "18:00", "23:59", 3, 40)]
     [InlineData(180, 0, null, null, 4, 45)]
@@ -117,6 +117,25 @@ public class BreakPacingTests
             start is null ? null : TimeOnly.Parse(start), end is null ? null : TimeOnly.Parse(end))!;
         Assert.Equal(blocks, pace.Blocks);
         Assert.Equal(blockMinutes, pace.BlockMinutes);
+    }
+
+    [Fact]
+    public void DayPlanPutsTheBonusOnTopOfTheBlocks()
+    {
+        // bonus-into-current-block, design D5: 120 + 15 with 60/15 is 2 blocks of 60, 1 Break and 15 Bonus Minutes.
+        var pace = BreakPacing.DayPlan(true, 60, 15, 120, 15, new TimeOnly(8, 0), new TimeOnly(20, 0))!;
+        Assert.Equal(new BreakPace(2, 60, 120, 15), pace);
+        Assert.Equal(1, pace.Breaks);
+        Assert.Equal(135, pace.DayMinutes);
+    }
+
+    [Fact]
+    public void DayPlanWithAWindowCapLeavesRoomForTheBonus()
+    {
+        // 18:00 to 20:00 with 120 + 15 and 45/10: the blocks get the window without the 15 minutes (105): 3 × 29.
+        var pace = BreakPacing.DayPlan(true, 45, 10, 120, 15, new TimeOnly(18, 0), new TimeOnly(20, 0))!;
+        Assert.Equal(new BreakPace(3, 29, 85, 15), pace);
+        Assert.Equal(100, pace.DayMinutes);
     }
 
     [Fact]
@@ -137,6 +156,7 @@ public class BreakPacingTests
     public void CategoryDayPlan()
     {
         Assert.Equal(new BreakPace(3, 34, 100), BreakPacing.CategoryDayPlan(true, 45, 10, 100));
+        Assert.Equal(new BreakPace(3, 34, 100, 30), BreakPacing.CategoryDayPlan(true, 45, 10, 100, 30));
         Assert.Null(BreakPacing.CategoryDayPlan(true, 45, 10, null));
         Assert.Null(BreakPacing.CategoryDayPlan(false, 45, 10, 100));
     }

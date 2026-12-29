@@ -2012,7 +2012,9 @@ public sealed class WebServerHost : BackgroundService
         blocks = pace.Blocks,
         blockMinutes = pace.BlockMinutes,
         breaks = pace.Breaks,
-        playMinutes = pace.PlayMinutes,
+        // bonus-into-current-block, design D5: the minutes of the day with the Bonus Minutes; the bonus adds no block.
+        playMinutes = pace.DayMinutes,
+        bonusMinutes = pace.BonusMinutes,
     };
 
     /// <summary>Reads a required whole number. Returns false if the field is missing, not a number or not whole.</summary>

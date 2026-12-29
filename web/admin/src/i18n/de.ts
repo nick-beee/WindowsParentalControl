@@ -276,9 +276,11 @@ export const de = {
   breakRunning: (time: string) => `Pause bis ${time} Uhr`,
   breakUse: (used: number, total: number) => `${used} / ${total} Min. am Stück`,
   breakOff: 'Aus',
-  // even-break-pacing (design D8): the Break Plan of today, e.g. "Heute: 3 × 40 Min., 2 Pausen".
-  breakPlan: (blocks: number, shortest: number, longest: number, breaks: number) =>
-    `Heute: ${blocks} × ${shortest === longest ? longest : `${shortest}–${longest}`} Min., ` +
+  // even-break-pacing (design D8): the Break Plan of today, e.g. "Heute: 3 × 40 Min., 2 Pausen". bonus-into-current-block
+  // (design D5): the Bonus Minutes add no block, e.g. "Heute: 2 × 60 Min. + 15 Min. Bonus, 1 Pause".
+  breakPlan: (blocks: number, shortest: number, longest: number, breaks: number, bonus = 0) =>
+    `Heute: ${blocks} × ${shortest === longest ? longest : `${shortest}–${longest}`} Min.` +
+    (bonus > 0 ? ` + ${bonus} Min. Bonus, ` : ', ') +
     (breaks === 0 ? 'keine Pause' : breaks === 1 ? '1 Pause' : `${breaks} Pausen`),
   breakRangeError: (useMin: number, useMax: number, breakMin: number, breakMax: number) =>
     `N muss zwischen ${useMin} und ${useMax} liegen, M zwischen ${breakMin} und ${breakMax}.`,

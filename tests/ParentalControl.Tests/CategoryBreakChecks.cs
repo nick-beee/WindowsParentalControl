@@ -25,6 +25,7 @@ internal static class CategoryBreakChecks
     public static void Run()
     {
         CheckUpgrade();
+        CheckBonusIntoCurrentBlock();
         CheckEnforcer();
         CheckMessagesAndStart();
         Console.WriteLine("✅ Category Breaks (category-breaks) Passed.");
@@ -52,6 +53,9 @@ internal static class CategoryBreakChecks
                     DROP TABLE category_break_state;
                     ALTER TABLE break_state DROP COLUMN planned_use_minutes;
                     ALTER TABLE break_state DROP COLUMN plan_basis;
+                    ALTER TABLE break_state DROP COLUMN bonus_day;
+                    ALTER TABLE break_state DROP COLUMN bonus_seen_minutes;
+                    ALTER TABLE break_state DROP COLUMN cycle_bonus_minutes;
                     INSERT INTO suspended_processes (pid, start_time_utc, session_id, user_id, category, exe_path, suspended_at, reason)
                         VALUES (4242, '2026-12-01T09:00:00.0000000Z', 1, 1, 'Games', 'C:\Games\game.exe', '2026-12-01T09:01:00Z', 'limit');
                     """;
@@ -103,15 +107,73 @@ internal static class CategoryBreakChecks
             var oldRow = BreakRepository.GetState(uid);
             Debug.Assert(oldRow.ContinuousUseMinutes == 30 && oldRow.Warned5 && oldRow.PlannedUseMinutes is null && oldRow.PlanBasis is null,
                 "even-break-pacing 2.1: an old break_state row should read without a plan");
+            Debug.Assert(oldRow.BonusDay is null && oldRow.BonusSeenMinutes == 0 && oldRow.CycleBonusMinutes == 0,
+                "bonus-into-current-block 2.1: an old break_state row should read without seen Bonus Minutes");
             var sessionPlan = oldRow with { PlannedUseMinutes = 40, PlanBasis = "2026-12-08|120|20:00" };
             BreakRepository.SaveState(uid, sessionPlan);
             Debug.Assert(BreakRepository.GetState(uid) == sessionPlan, "even-break-pacing 2.1: a session plan should round-trip");
+
+            // bonus-into-current-block 2.1: the bonus day, the seen Bonus Minutes and the Bonus Minutes of the cycle round-trip.
+            var sessionBonus = sessionPlan with { PlannedUseMinutes = 75, BonusDay = "2026-12-29", BonusSeenMinutes = 15, CycleBonusMinutes = 15 };
+            BreakRepository.SaveState(uid, sessionBonus);
+            Debug.Assert(BreakRepository.GetState(uid) == sessionBonus, "bonus-into-current-block 2.1: the session bonus fields should round-trip");
+            var categoryBonus = planned with { PlannedPlayMinutes = 64, BonusDay = "2026-12-29", BonusSeenMinutes = 30, CycleBonusMinutes = 30 };
+            CategoryBreakRepository.SaveState(uid, AppCategory.Games, categoryBonus);
+            Debug.Assert(CategoryBreakRepository.GetState(uid, AppCategory.Games) == categoryBonus,
+                "bonus-into-current-block 2.1: the category bonus fields should round-trip");
         }
         finally
         {
             Environment.SetEnvironmentVariable(envName, mainDir);
             SqliteConnection.ClearAllPools();
             try { Directory.Delete(oldDir, true); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// Change bonus-into-current-block, task 2.3: the break tick of the service reads the basis without the Bonus Minutes
+    /// and today's Bonus Minutes, and the Break Countdown puts the bonus into the current block (120 minutes, 60/15, +15).
+    /// </summary>
+    private static void CheckBonusIntoCurrentBlock()
+    {
+        var sid = "S-1-5-21-999999999-999999999-999999999-9996";
+        var user = UserRepository.Upsert(sid, "BonusChild", true);
+        var clock = ParentalControl.Core.ControlTime.Current;
+        var moment = clock.Read();
+        var day = moment.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        LimitRepository.Upsert(new LimitConfig { UserId = user.Id, DailyMinutes = 120, ScheduleStart = new(0, 0), ScheduleEnd = new(23, 59) });
+        ScheduleRepository.SaveDaySchedule(new DaySchedule
+        {
+            UserId = user.Id, DayOfWeek = moment.DayOfWeek, DailyMinutes = 120, ScheduleStart = new(0, 0), ScheduleEnd = new(23, 59),
+        });
+        ScheduleExceptionRepository.DeleteForUserAndDate(user.Id, moment.Today);
+        BreakRepository.SetRule(user.Id, new BreakRule(true, 60, 15));
+        BreakRepository.SaveState(user.Id, BreakState.Empty);
+        var before = UsageRepository.GetUsage(user.Id, moment.Today)?.BonusMinutes ?? 0;
+        var breaks = new BreakEnforcer(Logger);
+        try
+        {
+            var plain = BreakEnforcer.PlanInputs(user.Id, clock);
+            UsageRepository.AddBonusMinutes(user.Id, moment.Today, 15);
+            var inputs = BreakEnforcer.PlanInputs(user.Id, clock);
+            Debug.Assert(inputs.PlanBasis == plain.PlanBasis && inputs.PlanBasis == $"{day}|120|-",
+                "bonus-into-current-block 2.3: the basis should not have the Bonus Minutes, basis " + inputs.PlanBasis);
+            Debug.Assert(inputs.Day == day && inputs.BonusMinutes == before + 15,
+                "bonus-into-current-block 2.3: the tick should get today's Bonus Minutes");
+            // Skipped late in the evening: the window end 23:59 then comes 5 minutes or less after the Break Point.
+            if (before == 0 && inputs.MinutesUntilAllowanceEnd == 135 && inputs.MinutesUntilOtherLock > 80)
+            {
+                // A new cycle with all 15 Bonus Minutes unseen: 2 × 60 and the bonus in the first block gives 75.
+                var seconds = breaks.SecondsUntilNextBreak(user.Id, 0);
+                Debug.Assert(seconds == 75 * 60, "bonus-into-current-block 2.3: the countdown should be 75 minutes, got " + seconds);
+                Debug.Assert(BreakRepository.GetState(user.Id) == BreakState.Empty, "bonus-into-current-block 2.3: the countdown should store nothing");
+            }
+        }
+        finally
+        {
+            UsageRepository.AddBonusMinutes(user.Id, moment.Today, -15);
+            BreakRepository.SetRule(user.Id, new BreakRule(false, 60, 15));
+            ScheduleRepository.DeleteDaySchedule(user.Id, moment.DayOfWeek);
         }
     }
 

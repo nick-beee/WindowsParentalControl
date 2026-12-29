@@ -892,7 +892,9 @@ public static class AdminPolicyApi
         blocks = pace.Blocks,
         blockMinutes = pace.BlockMinutes,
         breaks = pace.Breaks,
-        playMinutes = pace.PlayMinutes,
+        // bonus-into-current-block, design D5: the minutes of the day with the Bonus Minutes; the bonus adds no block.
+        playMinutes = pace.DayMinutes,
+        bonusMinutes = pace.BonusMinutes,
     };
 
     private static BreakPace? SessionPlan(DbSession db, string deviceId, PolicyUserRow user, PolicyBreakRule rule, DateOnly today) =>

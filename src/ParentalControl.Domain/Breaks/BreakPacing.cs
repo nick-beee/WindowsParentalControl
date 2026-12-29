@@ -3,11 +3,16 @@ namespace ParentalControl.Domain.Breaks;
 /// <summary>
 /// A Break Plan: <see cref="Blocks"/> blocks for <see cref="PlayMinutes"/> minutes, with a Break between two blocks.
 /// The first blocks have <see cref="BlockMinutes"/> minutes; the others are at most 1 minute shorter.
+/// <see cref="BonusMinutes"/> are today's Bonus Minutes on top of the blocks (change <c>bonus-into-current-block</c>,
+/// design D5): they go into the current block and add no block and no Break.
 /// </summary>
-public sealed record BreakPace(int Blocks, int BlockMinutes, int PlayMinutes)
+public sealed record BreakPace(int Blocks, int BlockMinutes, int PlayMinutes, int BonusMinutes = 0)
 {
     /// <summary>The number of Breaks of the plan: one between two blocks.</summary>
     public int Breaks => Blocks - 1;
+
+    /// <summary>The minutes of the day: the blocks and the Bonus Minutes.</summary>
+    public int DayMinutes => PlayMinutes + BonusMinutes;
 
     /// <summary>The length of the shortest block (the remainder goes to the first blocks).</summary>
     public int ShortestBlockMinutes => PlayMinutes / Blocks;
@@ -71,23 +76,32 @@ public static class BreakPacing
     }
 
     /// <summary>
-    /// The plan of a whole day for the web admin (design D8): the daily allowance plus today's Bonus Minutes, and the
-    /// Schedule Window from its start to its end. Null for a rule that is off, a daily allowance of
-    /// <see cref="NoAllowanceCapMinutes"/> or more, or no time.
+    /// The plan of a whole day for the web admin (design D8): the blocks and Breaks of the daily allowance without the
+    /// Bonus Minutes, and the Schedule Window from its start to its end, shorter by the Bonus Minutes. Today's Bonus
+    /// Minutes go into a block and add no block and no Break (bonus-into-current-block, design D5). Null for a rule that is
+    /// off, a daily allowance of <see cref="NoAllowanceCapMinutes"/> or more, or no time.
     /// </summary>
     public static BreakPace? DayPlan(bool enabled, int useMinutes, int breakMinutes, int? dailyMinutes, int bonusMinutes,
         TimeOnly? scheduleStart, TimeOnly? scheduleEnd)
     {
-        if (!enabled || AllowanceCap(dailyMinutes, bonusMinutes) is not { } allowance) return null;
+        if (!enabled || AllowanceCap(dailyMinutes, 0) is not { } allowance) return null;
+        var bonus = Math.Max(0, bonusMinutes);
         int? window = null;
         if (scheduleStart is { } start && scheduleEnd is { } end && end < NoWindowCapEnd)
             window = end > start ? (int)(end - start).TotalMinutes : 0;
-        return Plan(useMinutes, breakMinutes, allowance, window);
+        return Plan(useMinutes, breakMinutes, allowance, window - bonus) is { } pace ? pace with { BonusMinutes = bonus } : null;
     }
 
-    /// <summary>The plan of a whole day of a category with a Category Limit (with its Bonus Minutes); null without one.</summary>
-    public static BreakPace? CategoryDayPlan(bool enabled, int useMinutes, int breakMinutes, int? limitMinutes) =>
-        enabled && limitMinutes is { } limit ? Plan(useMinutes, breakMinutes, limit, null) : null;
+    /// <summary>
+    /// The plan of a whole day of a category with a Category Limit: the blocks of the limit without the Bonus Minutes,
+    /// with the Bonus Minutes on top (bonus-into-current-block, design D5). Null without a Category Limit.
+    /// </summary>
+    /// <param name="limitMinutes">Today's Category Limit without the Bonus Minutes, or null.</param>
+    /// <param name="bonusMinutes">Today's Bonus Minutes.</param>
+    public static BreakPace? CategoryDayPlan(bool enabled, int useMinutes, int breakMinutes, int? limitMinutes, int bonusMinutes = 0) =>
+        enabled && limitMinutes is { } limit && Plan(useMinutes, breakMinutes, limit, null) is { } pace
+            ? pace with { BonusMinutes = Math.Max(0, bonusMinutes) }
+            : null;
 
     /// <summary>
     /// The daily allowance with today's Bonus Minutes, or null if there is no allowance or it is
